@@ -15,5 +15,12 @@ class ConfigLoader:
                 "max_file_size_mb": 10,             # Rotate at this size (MB)
                 "keep_last_files": 5,               # Keep N rotated files
                 "performance_profiling": True       # Enable timing hooks for critical operations
+            },
+
+            "stabilizer": {                         # AI prediction smoothing config
+                "buffer_size": 5,                   # Rolling buffer window (N predictions)
+                "minimum_votes": 3,                 # Min votes to consider scene stable
+                "confidence_threshold": 0.80,      # Avg confidence required for event
+                "enable_vote_weighting": False,     # Weight votes by confidence (future)
             }
         }
