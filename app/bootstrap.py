@@ -6,6 +6,8 @@ from app.logger.crash_reporter import CrashReporter, get_crash_reporter
 from app.logger.logger import Logger
 from config.loader import ConfigLoader
 
+# Optional stabilizer import (lazy-loaded, doesn't break if missing)
+
 
 class Bootstrap:
     def __init__(self):
@@ -17,6 +19,7 @@ class Bootstrap:
         self.capture = None
         self.device = None
         self.crash_reporter = None
+        self.stabilizer = None  # SceneStabilizer instance (optional module)
 
     def start(self):
 
@@ -32,6 +35,7 @@ class Bootstrap:
         self.initialize_crash_reporter()  # Initialize crash reporter after logger
 
         self.initialize_ai()
+        self.initialize_stabilizer()  # After AI, before capture diagnostics
 
         self.initialize_capture()
 
@@ -146,6 +150,61 @@ class Bootstrap:
         self.ai = AIEngine(self.event_bus, logger=self.logger)
 
         self.logger.info("AI Engine initialized")
+
+    def initialize_stabilizer(self):
+        """Initialize scene stabilizer after AI engine."""
+        try:
+            from app.stabilizer.scene_stabilizer import SceneStabilizer
+
+            config = self.config.get("stabilizer", {})
+            default_config = {
+                "buffer_size": 5,
+                "minimum_votes": 3,
+                "confidence_threshold": 0.80,
+            }
+            stabilizer_config = {**default_config, **config}
+
+            # Wire AI → Stabilizer subscription (AI publishes SceneDetectedEvent)
+            def _handle_scene_detected(data):
+                """Handle raw SceneDetectedEvent from AI."""
+                scene = data.get("scene")
+                confidence = data.get("confidence")
+
+                if not scene:
+                    return
+
+                ai_logger = Logger("app.ai.ai_engine")
+                ai_logger.info(
+                    "Raw AI prediction: scene=%s, confidence=%.2f",
+                    scene, confidence, method="on_scene_detected"
+                )
+
+            self.event_bus.subscribe("SceneDetectedEvent", _handle_scene_detected)
+
+            # Initialize stabilizer
+            def on_stable_change(event):
+                """Callback when stable scene detected."""
+                if self.stabilizer and callable(self.stabilizer.on_stable_change):
+                    try:
+                        self.stabilizer.on_stable_change(event)
+                    except Exception as e:
+                        self.logger.error("Error in stable change callback: %s", e)
+
+            self.stabilizer = SceneStabilizer(
+                event_bus=self.event_bus,
+                logger=self.logger,
+                config=stabilizer_config,
+                on_stable_change=on_stable_change,
+            )
+
+            self.logger.info("Scene Stabilizer initialized")
+
+        except ImportError as e:
+            self.logger.warning(f"Could not import SceneStabilizer: {e}")
+            self.stabilizer = None
+        except Exception as e:
+            self.logger.error(f"Failed to initialize stabilizer: {e}", exc_info=True)
+            self.stabilizer = None
 
     def initialize_capture(self):
 
