@@ -251,7 +251,8 @@ class Bootstrap:
         while not self._stop_event.is_set():
             try:
                 frame = self.capture.capture_once()
-                if frame is not None:
+                # shortcut: stop landing inside on_frame_captured can still stray; stop-aware publishing is the real fix (future task).
+                if frame is not None and not self._stop_event.is_set():
                     self.ai.on_frame_captured(frame)
             except Exception as e:
                 self.logger.error(f"Pipeline iteration failed: {e}", exc_info=True)

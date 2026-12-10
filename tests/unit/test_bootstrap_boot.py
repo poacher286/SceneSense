@@ -76,6 +76,13 @@ def boot(monkeypatch):
         # stream makes the logging module dump tracebacks on stderr. Park
         # console handlers on a null sink for the session.
         _quiet_console_handlers()
+        # Silence the pipeline thread's AI feed BEFORE start() (T11 pattern,
+        # test_pipeline_integration.py): the thread resolves on_frame_captured
+        # at call time, so stray SceneDetectedEvents cannot reach the bus and
+        # assertions on bus contents are exact, not timing-dependent.
+        monkeypatch.setattr(
+            "app.ai.ai_engine.AIEngine.on_frame_captured", lambda self, frame: None
+        )
         app = Bootstrap(log_level=log_level)
         app.start()
         _quiet_console_handlers()
@@ -219,6 +226,71 @@ def test_pipeline_survives_transient_capture_failure(boot, monkeypatch, caplog):
     assert app._pipeline_thread.is_alive()
     assert any("Pipeline iteration failed" in r.getMessage() for r in caplog.records)
     app.stop()
+
+
+def test_stop_during_inflight_capture_skips_ai_feed(monkeypatch):
+    # I-1: stop() landing while the pipeline is blocked in capture_once must
+    # not let the in-flight iteration publish a stray detection. Patches are
+    # built here (not via the `boot` fixture) so the recorder survives: the
+    # fixture silences AIEngine.on_frame_captured for every boot test.
+    import threading
+
+    from app.capture.capture import ScreenCapture
+
+    # Q2: mss is always mocked, never a real display (same patches as boot).
+    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+
+    ai_calls = []
+    monkeypatch.setattr(
+        "app.ai.ai_engine.AIEngine.on_frame_captured",
+        lambda self, frame: ai_calls.append(frame),
+    )
+
+    boot_call = True
+    capture_blocked = threading.Event()
+    release = threading.Event()
+
+    def staged_capture(self, *args, **kwargs):
+        nonlocal boot_call
+        if boot_call:
+            # First call is boot diagnostics — serve it immediately.
+            boot_call = False
+            return _FakeShot()
+        capture_blocked.set()
+        release.wait(timeout=10.0)
+        return _FakeShot()
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", staged_capture)
+    _quiet_console_handlers()
+    app = Bootstrap()
+    app.start()
+    _quiet_console_handlers()
+    try:
+        assert capture_blocked.wait(timeout=5.0), "pipeline never reached capture"
+        stop_signalled = threading.Event()
+
+        def stopper():
+            # app.stop() would deadlock here (its join waits for a thread we
+            # release below), so signal the same way and join afterwards.
+            app._stop_event.set()
+            stop_signalled.set()
+            app._pipeline_thread.join(timeout=5.0)
+
+        t = threading.Thread(target=stopper)
+        t.start()
+        # The stray window opens once capture returns with stop already set;
+        # wait for the stop signal before releasing, so the red build
+        # deterministically feeds the AI.
+        assert stop_signalled.wait(timeout=5.0), "stop was never signalled"
+        release.set()
+        t.join(timeout=5.0)
+    finally:
+        release.set()
+        app._pipeline_thread.join(timeout=5.0)
+
+    assert not app._pipeline_thread.is_alive()
+    assert ai_calls == []
 
 
 def test_run_forever_returns_after_stop(boot):
