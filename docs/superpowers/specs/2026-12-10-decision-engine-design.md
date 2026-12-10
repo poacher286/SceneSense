@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10  
 **Author:** SceneSense Development Team — Generated with Claude Code  
-**Spec ID:** SS-006 (proposed — verify no collision at plan time; SS-004 is double-claimed per SS-005 spec H1)  
+**Spec ID:** SS-007 (SS-006 is taken by `SCENE_STABILIZER.md` per the SS-005 Q3/H1 renumbering; SS-007 verified as the next free ID on 2026-12-10)  
 **Related:** `docs/implementation/DECISION_ENGINE.md`, `docs/implementation/SCENT_MAPING.md`, SS-005 spec (2026-12-10-boot-repair-and-pipeline-wiring-design.md), `docs/hardware/PROTOCOL.md` (deferred)
 
 ---
@@ -48,7 +48,7 @@ All facts below verified against `main` @ 5819b32 on 2026-12-10.
 #### FR2: Rule pipeline
 The engine applies, in order, per `DECISION_ENGINE.md`:
 1. **Validate:** `scene` is a non-empty string present in the configured `scene_mappings`. Missing/invalid/unknown scene → DEBUG/WARNING log + ignore (never crash, never emit).
-2. **Duplicate:** scene equals the engine's current scene → ignore (when `ignore_duplicates` is true, the default).
+2. **Duplicate:** scene equals the engine's current scene → ignore (when `ignore_duplicates` is true, the default). With the flag false the scene is re-evaluated, not dropped — but it is still not a transition (see D3).
 3. **Transition:** scene differs from current (including the first-ever scene, where current is `None`) → accepted transition.
 4. **Map:** resolve `scene_mappings[scene]` → `{scent, intensity, duration}` (falling back to `default_intensity`/`default_duration` when a mapping entry omits them).
 5. **Cooldown:** if the resolved scent fired within `cooldown_seconds` (default 15, monotonic clock), suppress the `ScentTriggered` publish — the transition itself still stands (see D3).
@@ -105,8 +105,12 @@ Input `"StableSceneDetectedEvent"`; outputs `"SceneChangedEvent"` (new — "Even
 ### D3: Scene state advances on every valid transition; scent emission is cooldown-gated (my interpretation — docs ambiguous)
 `DECISION_ENGINE.md` lists rules in the order validate → duplicate/transition → cooldown → mapping → publish, but a *per-scent* cooldown can only be checked after mapping resolves the scent (its own rule-4 example — Forest→Pine, 5 s, Forest→Pine suppressed — requires mapping first). So the operative order is validate → duplicate → transition → **map** → **cooldown** → publish. When cooldown suppresses the scent, the transition **still stands**: `_current_scene` advances and `SceneChangedEvent` fires. Without this, the next identical event would look like a fresh transition and the cooldown clock would never start.
 
+**Flag-off case (pinned after builder check):** with `ignore_duplicates: False`, a duplicate scene skips the drop but is **not** a transition: mapping and cooldown re-run, `ScentTriggered` may fire (cooldown-gated), and `SceneChangedEvent` does **not** fire — the scene did not change, and an X→X "change" event would misinform every future consumer (the deferred device controller above all). The stabilizer never emits consecutive duplicates (`scene_stabilizer.py:103`), so this path is reachable only via direct publishers and tests — which is why it is pinned here rather than left to accident.
+
 ### D4: Injectable monotonic clock
 `DecisionEngine(..., now_fn=time.monotonic)`. Cooldowns compare `now_fn()` against per-scent fire times. Monotonic (not wall-clock): a system clock adjustment must not resurrect or permanently block a cooldown. Tests inject a fake clock — deterministic, zero sleeps (NFR3). Payload timestamps remain human-readable UTC datetimes (D2); the cooldown clock and payload timestamps are deliberately different sources.
+
+The cooldown timer anchors to the scent's **last actual emission**; a suppressed attempt does not reset it (otherwise continuous flicker between two mapped scenes would suppress the second scent forever).
 
 ### D5: Mappings live in the loader.py config dict (deviation from SCENT_MAPING.md)
 `SCENT_MAPING.md` planned a YAML mapping file. The house config pattern is the `ConfigLoader` dict (`config/loader.py`, stabilizer section precedent), and YAML file loading is itself an unbuilt TASKS #2 item. Decision: the mapping table ships as a `"decision"` config section; the YAML-file idea is noted as a future deviation-closure, not built now.
@@ -126,6 +130,9 @@ Decision-engine init failure → ERROR log + `self.decision = None` + app contin
 ### D10: Intensity scale is 0.0–1.0 here; 0–100 is the device's problem
 `SCENT_MAPING.md` and the mapping table use 0.0–1.0. `PROTOCOL.md` specifies intensity 0–100 on the wire. The conversion belongs to the future device controller (out of scope); the engine never sees the 0–100 scale.
 
+### D11: Placeholder no-op subscriber for "SceneChangedEvent" in v1 (my call — pinned after builder check)
+Nothing consumes `"SceneChangedEvent"` in v1 (the device controller is deferred), and `EventBus.publish` WARNING-logs every publish with no subscribers (`event_bus.py:107-109`) — with the placeholder AI's random scenes that is noise on every transition, muddying the manual acceptance run. Bootstrap therefore adds a one-line no-op placeholder subscriber mirroring the existing `"ScentTriggered"` one (`bootstrap.py:126-132`); it also keeps bus metrics flowing, since a no-subscriber publish returns before metrics are recorded. It gets removed when the device controller subscribes for real.
+
 ### Out of scope (explicitly deferred)
 - Device/serial path: SerialController stays a shell; PROTOCOL.md commands unimplemented (user scope decision: bus-only).
 - ESP32 firmware.
@@ -144,7 +151,7 @@ Decision-engine init failure → ERROR log + `self.decision = None` + app contin
 2. **Q2:** Approach — A (single class, isolated rule methods), B (pluggable rule objects), or C (pure-function core)?  
    *Resolution:* **A** (user: "go with A"). See D1.
 
-*Builder-check questions will be appended here after the fresh-eyes review returns; this is the single question round.*
+3. **Builder check (fresh-eyes subagent, 2026-12-10):** returned three questions — `ignore_duplicates: False` semantics, the SS-006 ID collision (confirmed: `SCENE_STABILIZER.md:4`), and `"SceneChangedEvent"` no-subscriber warning noise. All three settled as calls in this document (D3 flag-off clause, SS-007 header, D11); none changed what gets built, so none became a user question. The check's remaining findings were builder-decidable and left as such (cooldown anchor pinned in D4; `tests/unit/decision/__init__.py`, config coercion, and wiring position left to the builder).
 
 ---
 
@@ -159,7 +166,7 @@ Decision-engine init failure → ERROR log + `self.decision = None` + app contin
   - unknown scene → no events, warning logged, engine still alive
   - cooldown: Forest → Ocean → Forest within window → both `SceneChangedEvent`s fire, second Pine suppressed; after window elapses (fake clock) → Pine re-fires
   - per-scent independence: Pine cooldown does not block Petrichor
-  - `ignore_duplicates: False` → duplicate scene re-evaluated (cooldown still gates)
+  - `ignore_duplicates: False` → duplicate scene: no `SceneChangedEvent`, mapping + cooldown re-run, `ScentTriggered` fires only once the cooldown has elapsed (D3)
   - invalid mapping entry (intensity 1.5, duration 0, empty scent) skipped at init with warning; valid entries work
   - missing config keys → defaults applied (D6/D8 values)
 - [ ] `tests/unit/test_decision_integration.py`: real `EventBus`, real engine — publish `StableSceneDetectedEvent` dicts, observe both output events with exact payload shapes; placeholder-AI labels ⊆ mapping keys holds
@@ -211,4 +218,4 @@ Decision-engine init failure → ERROR log + `self.decision = None` + app contin
 
 ## Approval Status
 
-**Status:** ⏳ **Pending** — draft written 2026-12-10; fresh-eyes builder check in progress. User approval required before implementation (hard gate). Q1/Q2 above are user-decided; D3, D6, D8, D9 and the minor calls are mine — flagged inline for review.
+**Status:** ⏳ **Pending user approval** — draft committed 2026-12-10 (09c549d); builder check complete, its three questions settled inline (Open Questions #3). Q1/Q2 are user-decided; the spec-ID bump to SS-007, D3 (incl. the flag-off clause), the D4 emission-anchor line, D6, D8, D9, and D11 are my calls — flagged inline for review while reading.
