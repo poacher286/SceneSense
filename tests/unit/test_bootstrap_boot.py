@@ -441,5 +441,5 @@ def test_scene_changed_publish_is_warning_free(boot, caplog):
             {"scene": "Forest", "confidence": 0.9, "votes": 5,
              "timestamp": datetime.now(timezone.utc)},
         )
-    assert len(changes) == 1  # red today: the engine is not wired yet
+    assert len(changes) == 1
     assert not any("No subscribers" in r.getMessage() for r in caplog.records)

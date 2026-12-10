@@ -65,5 +65,6 @@ def test_stable_scene_flows_to_both_outputs_real_bus():
         "scene", "scent", "intensity", "duration", "timestamp"
     }
     assert isinstance(scents[0]["timestamp"], datetime)
+    assert isinstance(changes[0]["timestamp"], datetime)
     assert scents[0]["intensity"] == 0.35
     assert scents[0]["duration"] == 2.0
