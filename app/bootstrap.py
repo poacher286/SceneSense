@@ -23,6 +23,7 @@ class Bootstrap:
         self.device = None
         self.crash_reporter = None
         self.stabilizer = None  # SceneStabilizer instance (optional module)
+        self.decision = None  # DecisionEngine instance (SS-007)
         self._stop_event = None
         self._pipeline_thread = None
 
@@ -42,6 +43,7 @@ class Bootstrap:
 
         self.initialize_ai()
         self.initialize_stabilizer()  # After AI, before capture diagnostics
+        self.initialize_decision_engine()  # SS-007: after stabilizer
 
         self.initialize_capture()
 
@@ -55,8 +57,13 @@ class Bootstrap:
         )
         self._pipeline_thread.start()
 
+        degraded = []
         if self.stabilizer is None:
-            print("\nSceneSense is ready (DEGRADED: stabilizer unavailable).\n")
+            degraded.append("stabilizer")
+        if self.decision is None:
+            degraded.append("decision engine")
+        if degraded:
+            print(f"\nSceneSense is ready (DEGRADED: {', '.join(degraded)} unavailable).\n")
         else:
             print("\nSceneSense is ready.\n")
 
@@ -130,6 +137,15 @@ class Bootstrap:
             self.logger.debug(f"Subscribed to {ScentTriggered.__name__} events")
         except Exception as e:
             self.logger.error(f"Failed to subscribe to ScentTriggered events: {e}")
+
+        # Placeholder subscriber: v1 has no SceneChangedEvent consumer yet;
+        # without it every transition logs a "No subscribers" warning (SS-007 D11).
+        # Remove when the device controller subscribes for real.
+        try:
+            self.event_bus.subscribe("SceneChangedEvent", lambda data: None)
+            self.logger.debug("Subscribed to SceneChangedEvent placeholder")
+        except Exception as e:
+            self.logger.error(f"Failed to subscribe SceneChangedEvent placeholder: {e}")
 
         self.logger.info("Event Bus initialized with %d subscribers", len(self.event_bus.metrics))
 
@@ -207,6 +223,37 @@ class Bootstrap:
             f"Stable scene: {data.get('scene')} "
             f"(confidence={data.get('confidence', 0.0):.2f})"
         )
+
+    def initialize_decision_engine(self):
+        """Initialize decision engine after stabilizer (SS-007 FR7)."""
+        try:
+            from app.decision.decision_engine import DecisionEngine
+
+            # Subscribe unconditionally so degraded boots (decision=None)
+            # ignore stable scene events instead of spamming "no subscribers"
+            # warnings (same rationale as the SceneDetectedEvent subscription
+            # in initialize_stabilizer).
+            self.event_bus.subscribe("StableSceneDetectedEvent", self._handle_stable_scene)
+
+            self.decision = DecisionEngine(
+                event_bus=self.event_bus,
+                logger=self.logger,
+                config=self.config.get("decision", {}),
+            )
+
+            self.logger.info("Decision engine initialized")
+
+        except ImportError as e:
+            self.logger.error(f"Could not import DecisionEngine: {e}")
+            self.decision = None
+        except Exception as e:
+            self.logger.error(f"Failed to initialize decision engine: {e}", exc_info=True)
+            self.decision = None
+
+    def _handle_stable_scene(self, data: dict) -> None:
+        """Route stable scenes to the decision engine (no-op when degraded)."""
+        if self.decision is not None:
+            self.decision.on_stable_scene(data)
 
     def initialize_capture(self):
 
