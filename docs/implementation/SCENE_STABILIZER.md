@@ -1,8 +1,10 @@
 # Scene Stabilizer Implementation
 
 **Date:** 2026-11-22  
-**Spec ID:** SS-004  
+**Spec ID:** SS-006  
 **Status:** Complete
+
+> Note: Spec ID renumbered from SS-004 (SS-004 was double-claimed; renumbered per SS-005 Q3).
 
 ---
 

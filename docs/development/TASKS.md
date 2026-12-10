@@ -176,7 +176,7 @@ P0
 
 Status:
 
-🔴
+🟢 — Console + rotating JSON file + timing verified by SS-005 T3/T4 tests.
 
 Tasks:
 
@@ -195,7 +195,7 @@ P0
 
 Status:
 
-🔴
+🟡 — Works post-T5; resize/queue not built.
 
 Tasks:
 
@@ -249,7 +249,7 @@ P0
 
 Status:
 
-🔴
+🟢 — Merged, tested, wired via T6/T8.
 
 Tasks:
 
@@ -295,7 +295,7 @@ P1
 
 Status:
 
-🔴
+🟡 — Pub/sub + metrics fixed via T2; thread-safety subtask not addressed.
 
 Tasks:
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🔴
+🟡 — Suite green incl. new SS-005 suites; coverage/CI not built.
 
 Tasks:
 
