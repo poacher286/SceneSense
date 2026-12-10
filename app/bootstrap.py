@@ -112,8 +112,6 @@ class Bootstrap:
             self.logger.error(
                 f"Failed to create or configure log directory {log_dir}: {e}"
             )
-        except PermissionError as e:
-            self.logger.warning(f"Permission denied for log directory {log_dir}: {e}")
 
         self.logger.info("Logger initialized with level: %s", effective_level)
 

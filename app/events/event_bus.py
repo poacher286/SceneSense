@@ -35,7 +35,11 @@ class EventMetricsSnapshot:
 
 
 class EventBus:
-    """Thread-safe event bus with metrics collection."""
+    """Event bus with metrics collection.
+
+    Not lock-protected: operations are single GIL-atomic dict/list ops only.
+    Real thread-safety (e.g., an RLock) is tracked as a follow-up in TASKS.md.
+    """
 
     def __init__(self, logger: Optional[Logger] = None):
         self._subscribers: Dict[str, List[Callable]] = {}
