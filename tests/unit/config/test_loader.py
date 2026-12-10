@@ -121,3 +121,13 @@ def test_shipped_config_matches_defaults():
     path = REPO_ROOT / "config.yaml"
     assert path.exists(), "repo must ship config.yaml (SS-008 D2)"
     assert yaml.safe_load(path.read_text(encoding="utf-8")) == DEFAULT_CONFIG
+
+
+def test_non_utf8_file_raises_config_error(tmp_path):
+    # Final-review Important #2: a non-UTF-8 config.yaml (e.g. saved as
+    # cp1252) must fail with ConfigError "unreadable", not a raw
+    # UnicodeDecodeError traceback.
+    path = tmp_path / "config.yaml"
+    path.write_bytes(b"capture_fps: 10\n# caf\xe9 comment\n")
+    with pytest.raises(ConfigError, match="unreadable"):
+        ConfigLoader(config_path=path).load()

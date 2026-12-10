@@ -443,3 +443,21 @@ def test_scene_changed_publish_is_warning_free(boot, caplog):
         )
     assert len(changes) == 1
     assert not any("No subscribers" in r.getMessage() for r in caplog.records)
+
+
+def test_main_exits_cleanly_on_invalid_config(monkeypatch, capsys, tmp_path):
+    # Final-review Important #1 / spec SS-008 NFR + Success Criterion 2: an
+    # invalid config.yaml must stop boot with a single actionable message
+    # naming the key and reason — not a raw traceback.
+    import config.loader
+    from app.main import main
+
+    (tmp_path / "config.yaml").write_text("capture_fps: 0\n", encoding="utf-8")
+    monkeypatch.setattr(config.loader, "_REPO_ROOT", tmp_path)
+
+    with pytest.raises(SystemExit) as excinfo:
+        main()
+    assert excinfo.value.code == 1
+    err = capsys.readouterr().err
+    assert "capture_fps" in err
+    assert "Traceback" not in err

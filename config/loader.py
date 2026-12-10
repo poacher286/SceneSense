@@ -205,7 +205,11 @@ class ConfigLoader:
 
     def _read_yaml(self, path: Path) -> dict:
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError) as e:
+            raise ConfigError(f"{path}: unreadable ({e})") from e
+        try:
+            data = yaml.safe_load(text)
         except yaml.YAMLError as e:
             raise ConfigError(f"{path}: invalid YAML ({e})") from e
         if data is None:
