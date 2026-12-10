@@ -1,5 +1,6 @@
 """State machine for scene stabilization."""
 
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 import logging
 
@@ -62,11 +63,12 @@ class SceneStabilizer:
             self.config["confidence_threshold"],
         )
 
-    def process(self, scene: str) -> Optional[StableSceneDetectedEvent]:
+    def process(self, scene: str, confidence: float = 1.0) -> Optional[StableSceneDetectedEvent]:
         """Process a new AI prediction.
 
         Args:
             scene: Scene name from AI output (e.g., "Forest")
+            confidence: Model confidence for this prediction (default 1.0)
 
         Returns:
             StableSceneDetectedEvent if stable scene detected, None otherwise.
@@ -76,8 +78,7 @@ class SceneStabilizer:
             self.logger.warning("Skipping invalid scene: %r", scene)
             return None
 
-        # Add prediction to buffer (use 1.0 as placeholder confidence)
-        self.buffer.add(scene, 1.0)
+        self.buffer.add(scene, confidence)
 
         # Need enough samples before deciding
         if not self.buffer.is_buffer_full:
@@ -91,7 +92,6 @@ class SceneStabilizer:
             self.logger.debug("No clear winner in buffer, continuing to sample")
             return None
 
-        # Check confidence threshold (use 1.0 since we use placeholder)
         if avg_confidence < self.config["confidence_threshold"]:
             self.logger.debug(
                 "Dominant scene %s has avg confidence %.2f, below threshold %.2f",
@@ -112,6 +112,15 @@ class SceneStabilizer:
             # Update state
             self._previous_scene = dominant_scene
             self._initialized = True
+
+            payload = {
+                "scene": dominant_scene,
+                "confidence": avg_confidence,
+                "votes": vote_counts.get(dominant_scene, 0),
+                "timestamp": datetime.now(timezone.utc),
+            }
+            self.event_bus.publish("StableSceneDetectedEvent", payload)
+            self.on_stable_change(event)
 
             return event
 

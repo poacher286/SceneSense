@@ -7,16 +7,28 @@ import logging
 logging.basicConfig(level=logging.WARNING)
 
 
+class MockEventBus:
+    """Single shared bus stub (was 10 identical local copies pre-T8)."""
+
+    def __init__(self):
+        self.published = []
+
+    @staticmethod
+    def subscribe(event_name, callback):
+        pass
+
+    def publish(self, event_name, data):
+        self.published.append((event_name, data))
+
+
+CONFIG = {"buffer_size": 3, "minimum_votes": 2, "confidence_threshold": 0.80}
+
+
 class TestSceneStabilizerWarmup:
     """Test warmup phase where buffer fills before decisions."""
 
     def test_startup_buffer_not_full(self):
         """Test that stabilizer doesn't publish events during warmup."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 3,
@@ -36,11 +48,6 @@ class TestSceneStabilizerWarmup:
 
     def test_buffer_fills_after_min_samples(self):
         """Test that stabilizer transitions to decision mode after warmup."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 3,
@@ -69,11 +76,6 @@ class TestConsistentScene:
 
     def test_consistent_scene_detected(self):
         """Test that stable scene is detected after warmup."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 3,
@@ -101,11 +103,6 @@ class TestSceneTransition:
 
     def test_scene_transition_detected(self):
         """Test that new scene triggers StableSceneDetectedEvent."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 3,
@@ -138,11 +135,6 @@ class TestNoisyThenStable:
 
     def test_noisy_then_stable(self):
         """Test that noise in early predictions doesn't crash stabilizer."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 5,
@@ -167,11 +159,6 @@ class TestInvalidSceneHandling:
 
     def test_empty_scene_ignored(self):
         """Test that empty scene strings are ignored."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 3,
@@ -194,11 +181,6 @@ class TestInvalidInputDoesntCrash:
 
     def test_invalid_scene_value_does_not_crash(self):
         """Verify stabilizer handles invalid inputs gracefully."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 3,
@@ -224,11 +206,6 @@ class TestBufferReset:
 
     def test_reset_clears_buffer(self):
         """Test that reset clears the buffer."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 3,
@@ -259,11 +236,6 @@ class TestPerformance:
 
     def test_process_latency(self):
         """Test that process() completes quickly."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 5,
@@ -290,11 +262,6 @@ class TestIntegration:
 
     def test_full_pipeline(self):
         """Test complete pipeline from empty to stable detection."""
-        class MockEventBus:
-            @staticmethod
-            def subscribe(event_name, callback):
-                pass
-
         mock_event_bus = MockEventBus()
         config = {
             "buffer_size": 5,
@@ -318,6 +285,64 @@ class TestIntegration:
         assert stabilizer.buffer.is_buffer_full
 
 
+class TestConfidenceFiltering:
+    """D7/FR5: real confidence feeds the buffer; the default keeps old behavior."""
+
+    def test_below_threshold_never_stabilizes(self):
+        # Review Focus #2: low confidence must never produce a stable event.
+        bus = MockEventBus()
+        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
+        for _ in range(3):
+            assert stabilizer.process("Forest", 0.5) is None
+        assert bus.published == []
+
+    def test_above_threshold_stabilizes(self):
+        bus = MockEventBus()
+        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
+        result = None
+        for _ in range(3):
+            result = stabilizer.process("Forest", 0.85)
+        assert result is not None
+        assert result.scene == "Forest"
+
+    def test_default_confidence_keeps_existing_behavior(self):
+        # D7: single-arg process() defaults to confidence 1.0.
+        bus = MockEventBus()
+        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
+        for _ in range(3):
+            stabilizer.process("Forest")
+        assert len(bus.published) == 1
+        assert bus.published[0][0] == "StableSceneDetectedEvent"
+
+
+class TestStableEventPublishing:
+    """C3/D5/NFR3: the stabilizer publishes on the bus and fires the callback once."""
+
+    def test_publishes_stable_event_on_bus(self):
+        bus = MockEventBus()
+        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
+        for _ in range(3):
+            stabilizer.process("Forest", 0.9)
+        assert len(bus.published) == 1
+        event_name, payload = bus.published[0]
+        assert event_name == "StableSceneDetectedEvent"
+        assert payload["scene"] == "Forest"
+        assert payload["votes"] == 3
+        assert abs(payload["confidence"] - 0.9) < 1e-9
+        assert "timestamp" in payload
+
+    def test_callback_invoked_once_per_stable_event(self):
+        # NFR3: one stable scene -> exactly one callback (no recursion/loops).
+        bus = MockEventBus()
+        calls = []
+        stabilizer = SceneStabilizer(
+            event_bus=bus, config=CONFIG, on_stable_change=calls.append
+        )
+        for _ in range(4):
+            stabilizer.process("Forest", 0.9)
+        assert len(calls) == 1
+
+
 if __name__ == "__main__":
     import sys
 
@@ -332,6 +357,8 @@ if __name__ == "__main__":
         TestBufferReset(),
         TestPerformance(),
         TestIntegration(),
+        TestConfidenceFiltering(),
+        TestStableEventPublishing(),
     ]
 
     failures = 0
