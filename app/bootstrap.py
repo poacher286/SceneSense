@@ -1,3 +1,5 @@
+import threading
+
 from app.ai.ai_engine import AIEngine
 from app.capture.capture import ScreenCapture
 from app.device.serial_controller import SerialController
@@ -21,6 +23,8 @@ class Bootstrap:
         self.device = None
         self.crash_reporter = None
         self.stabilizer = None  # SceneStabilizer instance (optional module)
+        self._stop_event = None
+        self._pipeline_thread = None
 
     def start(self):
 
@@ -44,6 +48,12 @@ class Bootstrap:
         self.run_capture_diagnostics()
 
         self.initialize_device()
+
+        self._stop_event = threading.Event()
+        self._pipeline_thread = threading.Thread(
+            target=self._pipeline_loop, name="pipeline", daemon=True
+        )
+        self._pipeline_thread.start()
 
         if self.stabilizer is None:
             print("\nSceneSense is ready (DEGRADED: stabilizer unavailable).\n")
@@ -234,3 +244,27 @@ class Bootstrap:
             raise
 
         self.logger.info("Screen capture diagnostics completed.")
+
+    def _pipeline_loop(self) -> None:
+        """Capture -> AI sequentially at capture_fps (D6: one daemon thread)."""
+        interval = 1.0 / max(1, self.config.get("capture_fps", 5))
+        while not self._stop_event.is_set():
+            try:
+                frame = self.capture.capture_once()
+                if frame is not None:
+                    self.ai.on_frame_captured(frame)
+            except Exception as e:
+                self.logger.error(f"Pipeline iteration failed: {e}", exc_info=True)
+            self._stop_event.wait(interval)
+
+    def run_forever(self) -> None:
+        if self._stop_event is None:
+            raise RuntimeError("start() has not been called")
+        self._stop_event.wait()
+
+    def stop(self) -> None:
+        """Signal the pipeline thread to stop and wait for it (idempotent)."""
+        if self._stop_event is not None:
+            self._stop_event.set()
+        if self._pipeline_thread is not None:
+            self._pipeline_thread.join(timeout=5.0)

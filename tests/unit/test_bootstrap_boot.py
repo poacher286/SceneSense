@@ -1,11 +1,34 @@
 """Boot-path tests for Bootstrap (SS-005 T7: FR1, NFR2, Q1 degraded boot)."""
 
 import logging
+import os
+import sys
+import time
 
 import numpy as np
 import pytest
 
 from app.bootstrap import Bootstrap
+
+# Session-wide null sink for console handlers (see _quiet_console_handlers).
+_NULL_STREAM = open(os.devnull, "w")
+
+
+def _quiet_console_handlers():
+    """Park every app console handler on the null sink.
+
+    Deviation from the brief's fixture: Logger caches one stdlib logger +
+    console handler per name forever, each built against the sys.stdout
+    snapshot taken at its creation; pytest's capture swaps sys.stdout per test
+    and closes the old stream, so a pipeline thread logging through the dead
+    stream makes the logging module dump tracebacks on stderr. The rotating
+    file handler (has baseFilename) is left alone."""
+    for stdlib_logger in list(logging.Logger.manager.loggerDict.values()):
+        if not isinstance(stdlib_logger, logging.Logger):
+            continue
+        for handler in stdlib_logger.handlers:
+            if isinstance(handler, logging.StreamHandler):
+                handler.setStream(_NULL_STREAM)
 
 
 class _FakeShot:
@@ -28,9 +51,9 @@ class _FakeMss:
 
 @pytest.fixture
 def boot(monkeypatch):
-    """Boot factory. NO teardown: Bootstrap.stop() does not exist until Task 10,
-    which converts this fixture to yield+finalizer calling stop() on every
-    booted app (daemon threads must not outlive monkeypatch patches)."""
+    """Boot factory; every booted app is stopped at teardown (Task 10) so
+    daemon threads never outlive the monkeypatch patches."""
+    booted = []
 
     def _boot(log_level=None, stabilizer_factory=None):
         # Q2: mss is always mocked, never a real display.
@@ -40,11 +63,23 @@ def boot(monkeypatch):
             monkeypatch.setattr(
                 "app.stabilizer.scene_stabilizer.SceneStabilizer", stabilizer_factory
             )
+        # Deviation from the brief's fixture (rest identical): Logger caches
+        # one stdlib logger + console handler per name forever (scenesense,
+        # app.ai.ai_engine, ...), each built against the sys.stdout snapshot
+        # taken at its creation. pytest's capture swaps sys.stdout per test and
+        # closes the old stream, so a pipeline thread logging through the dead
+        # stream makes the logging module dump tracebacks on stderr. Park
+        # console handlers on a null sink for the session.
+        _quiet_console_handlers()
         app = Bootstrap(log_level=log_level)
         app.start()
+        _quiet_console_handlers()
+        booted.append(app)
         return app
 
-    return _boot
+    yield _boot
+    for app in booted:
+        app.stop()
 
 
 def test_happy_path_boots_with_ready_banner(boot, capsys):
@@ -128,3 +163,95 @@ def test_degraded_boot_ignores_scene_events(boot):
 
     app = boot(stabilizer_factory=broken_factory)
     app.event_bus.publish("SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9})
+
+
+def test_pipeline_thread_alive_after_start(boot):
+    app = boot()
+    assert app._pipeline_thread is not None
+    assert app._pipeline_thread.is_alive()
+
+
+def test_pipeline_loop_captures_at_configured_fps(boot, monkeypatch):
+    # D6/NFR4: capture_fps=5 -> ~0.2s interval; patched BEFORE boot so the
+    # loop never sees the real capture_once.
+    from app.capture.capture import ScreenCapture
+
+    calls = []
+    real_capture = ScreenCapture.capture_once
+
+    def counting_capture(self, *args, **kwargs):
+        calls.append(time.time())
+        return real_capture(self, *args, **kwargs)
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", counting_capture)
+    app = boot()
+    time.sleep(0.5)
+    app.stop()
+    # `calls` includes the boot diagnostics capture (1); the loop must add >=2.
+    assert len(calls) >= 3
+
+
+def test_pipeline_survives_transient_capture_failure(boot, monkeypatch, caplog):
+    # Review Focus #5: a transient capture error is logged and the loop continues.
+    from app.capture.capture import ScreenCapture
+
+    attempts = []
+    real_capture = ScreenCapture.capture_once
+
+    def flaky_capture(self, *args, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 2:
+            # Call 1 is boot diagnostics — raising there would crash start();
+            # loop iteration 1 is call 2 -> raise once, then recover.
+            raise OSError("display slept")
+        return real_capture(self, *args, **kwargs)
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", flaky_capture)
+    with caplog.at_level(logging.ERROR):
+        app = boot()
+        time.sleep(0.6)
+    assert len(attempts) >= 3
+    assert app._pipeline_thread.is_alive()
+    assert any("Pipeline iteration failed" in r.getMessage() for r in caplog.records)
+    app.stop()
+
+
+def test_run_forever_returns_after_stop(boot):
+    import threading
+
+    app = boot()
+    t = threading.Thread(target=app.run_forever)
+    t.start()
+    app.stop()
+    t.join(timeout=2.0)
+    assert not t.is_alive()
+
+
+def test_main_keyboard_interrupt_stops_cleanly(monkeypatch):
+    # Review Focus #3: Ctrl+C -> stop() -> main() returns (exit 0), no traceback.
+    import app.main
+
+    class FakeApp:
+        def __init__(self, log_level=None):
+            self.stopped = False
+
+        def start(self):
+            pass
+
+        def run_forever(self):
+            raise KeyboardInterrupt
+
+        def stop(self):
+            self.stopped = True
+
+    created = []
+
+    def fake_bootstrap(*args, **kwargs):
+        instance = FakeApp(*args, **kwargs)
+        created.append(instance)
+        return instance
+
+    monkeypatch.setattr("app.main.Bootstrap", fake_bootstrap)
+    monkeypatch.setattr(sys, "argv", ["main.py"])
+    app.main.main()  # must not raise
+    assert created[0].stopped is True
