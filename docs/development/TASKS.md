@@ -77,7 +77,7 @@ Phase 1
 
 Overall Progress
 
-Phase 1 implementation (SS-005 complete)
+Phase 1 implementation (SS-007 complete)
 
 Software
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🟡 — 140 tests green; CI gate live (lint + test on every PR); coverage not built.
+🟡 — 141 tests green; CI gate live (lint + test on every PR); coverage not built.
 
 Tasks:
 

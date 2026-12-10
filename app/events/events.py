@@ -30,7 +30,7 @@ class SceneChanged:
 @dataclass(slots=True)
 class ScentTriggered:
     """Published on the bus as "ScentTriggered" (no "Event" suffix — pinned by
-    bootstrap.py:129 and SS-007 D2).
+    bootstrap.py:136 and SS-007 D2).
 
     Bus payload dict: {"scene", "scent", "intensity", "duration", "timestamp"}.
     intensity/duration defaults match the SS-007 D6 config defaults.

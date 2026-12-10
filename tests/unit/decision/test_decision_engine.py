@@ -215,6 +215,19 @@ def test_flag_off_duplicate_reevaluates_without_change_event(make_engine):
     assert [s["scent"] for s in e.scents] == ["Pine", "Pine"]
 
 
+def test_suppressed_attempt_does_not_reset_cooldown_anchor(make_engine):
+    # D4: a cooldown-suppressed attempt must NOT move the emission anchor.
+    e = make_engine(config={**DECISION_CONFIG, "ignore_duplicates": False})
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))  # t=1000: fires, anchor=1000
+    e.clock.advance(10)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))  # 10 < 15: suppressed
+    assert len(e.changes) == 1  # flag-off duplicate never fires SceneChangedEvent
+    e.clock.advance(6)  # elapsed 16 >= 15 from anchor 1000
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert len(e.changes) == 1  # anchor regression would see elapsed 6 and suppress
+    assert [s["scent"] for s in e.scents] == ["Pine", "Pine"]
+
+
 def test_invalid_mapping_entries_skipped_with_warning(make_engine):
     config = {
         "scene_mappings": {
