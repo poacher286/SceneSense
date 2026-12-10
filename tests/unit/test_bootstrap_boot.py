@@ -91,3 +91,40 @@ def test_degraded_boot_when_stabilizer_fails(boot, capsys, caplog):
         r.levelno >= logging.ERROR and "Failed to initialize stabilizer" in r.getMessage()
         for r in caplog.records
     )
+
+
+def test_scene_detected_event_feeds_stabilizer(boot):
+    app = boot()
+    calls = []
+    original = app.stabilizer.process
+
+    def spy(scene, confidence):
+        calls.append((scene, confidence))
+        return original(scene, confidence)
+
+    app.stabilizer.process = spy
+    app.event_bus.publish("SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9})
+    assert ("Forest", 0.9) in calls
+
+
+def test_stable_scene_logged_on_bus(boot, caplog):
+    stable = []
+    app = boot()
+    app.event_bus.subscribe("StableSceneDetectedEvent", lambda data: stable.append(data))
+    with caplog.at_level(logging.INFO):
+        for _ in range(5):
+            app.event_bus.publish(
+                "SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9}
+            )
+    assert len(stable) == 1
+    assert stable[0]["scene"] == "Forest"
+    assert any("Stable scene: Forest" in r.getMessage() for r in caplog.records)
+
+
+def test_degraded_boot_ignores_scene_events(boot):
+    # Green pin: a degraded boot must not raise when scene events arrive.
+    def broken_factory(*args, **kwargs):
+        raise RuntimeError("stabilizer exploded")
+
+    app = boot(stabilizer_factory=broken_factory)
+    app.event_bus.publish("SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9})

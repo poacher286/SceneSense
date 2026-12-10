@@ -164,38 +164,19 @@ class Bootstrap:
             }
             stabilizer_config = {**default_config, **config}
 
-            # Wire AI → Stabilizer subscription (AI publishes SceneDetectedEvent)
-            def _handle_scene_detected(data):
-                """Handle raw SceneDetectedEvent from AI."""
-                scene = data.get("scene")
-                confidence = data.get("confidence")
-
-                if not scene:
-                    return
-
-                ai_logger = Logger("app.ai.ai_engine")
-                ai_logger.info(
-                    "Raw AI prediction: scene=%s, confidence=%.2f",
-                    scene, confidence, method="on_scene_detected"
-                )
-
-            self.event_bus.subscribe("SceneDetectedEvent", _handle_scene_detected)
-
-            # Initialize stabilizer
-            def on_stable_change(event):
-                """Callback when stable scene detected."""
-                if self.stabilizer and callable(self.stabilizer.on_stable_change):
-                    try:
-                        self.stabilizer.on_stable_change(event)
-                    except Exception as e:
-                        self.logger.error("Error in stable change callback: %s", e)
+            # Subscribe unconditionally so degraded boots (stabilizer=None)
+            # ignore scene events instead of spamming "no subscribers" warnings.
+            self.event_bus.subscribe("SceneDetectedEvent", self._handle_scene_detected)
 
             self.stabilizer = SceneStabilizer(
                 event_bus=self.event_bus,
                 logger=self.logger,
                 config=stabilizer_config,
-                on_stable_change=on_stable_change,
             )
+
+            # D5: the bus subscriber IS the logging callback; passing
+            # on_stable_change too would double-log every stable scene.
+            self.event_bus.subscribe("StableSceneDetectedEvent", self._log_stable_scene)
 
             self.logger.info("Scene Stabilizer initialized")
 
@@ -205,6 +186,19 @@ class Bootstrap:
         except Exception as e:
             self.logger.error(f"Failed to initialize stabilizer: {e}", exc_info=True)
             self.stabilizer = None
+
+    def _handle_scene_detected(self, data: dict) -> None:
+        """Feed raw AI detections into the stabilizer (no-op when degraded)."""
+        scene = data.get("scene")
+        confidence = data.get("confidence", 1.0)
+        if scene and self.stabilizer is not None:
+            self.stabilizer.process(scene, confidence)
+
+    def _log_stable_scene(self, data: dict) -> None:
+        self.logger.info(
+            f"Stable scene: {data.get('scene')} "
+            f"(confidence={data.get('confidence', 0.0):.2f})"
+        )
 
     def initialize_capture(self):
 
