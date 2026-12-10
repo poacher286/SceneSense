@@ -10,7 +10,7 @@ class ConfigLoader:
             "logging_config": {
                 "level": "INFO",                    # DEBUG | INFO | WARNING | ERROR
                 "console_format": True,             # Enable colorized console output
-                "file_output": "/logs/scenesense/", # Log file directory
+                "file_output": "logs/scenesense/",  # CWD-relative; absolute breaks non-Windows (CI: /logs denied)
                 "file_name": "app.log",             # Base log filename
                 "max_file_size_mb": 10,             # Rotate at this size (MB)
                 "keep_last_files": 5,               # Keep N rotated files
