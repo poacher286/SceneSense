@@ -113,3 +113,11 @@ def test_valid_overlay_passes(tmp_path):
     config = loader.load()
     assert config["capture_fps"] == 20
     assert config["decision"]["scene_mappings"]["Forest"]["intensity"] == 0.0
+
+
+def test_shipped_config_matches_defaults():
+    # D2/FR3: the repo ships config.yaml; it must stay exactly in sync with
+    # DEFAULT_CONFIG (one source of truth, guarded against drift).
+    path = REPO_ROOT / "config.yaml"
+    assert path.exists(), "repo must ship config.yaml (SS-008 D2)"
+    assert yaml.safe_load(path.read_text(encoding="utf-8")) == DEFAULT_CONFIG
