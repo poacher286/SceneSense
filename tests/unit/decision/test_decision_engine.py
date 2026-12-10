@@ -254,3 +254,21 @@ def test_empty_mappings_engine_ignores_all(make_engine):
     assert e.changes == []
     assert e.scents == []
     assert e.spy.warnings
+
+
+def test_non_numeric_duration_warns_and_skips_without_raising(make_engine):
+    # Review round 1 (Important): a quoted/typed-wrong duration must not crash
+    # construction — warn+skip like every other invalid entry.
+    config = {
+        "scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2.0},
+            "Swamp": {"scent": "Moss", "intensity": 0.30, "duration": "3.0"},
+        }
+    }
+    e = make_engine(config=config)
+    assert any("Swamp" in w for w in e.spy.warnings)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Swamp"))
+    assert e.changes == []
+    assert e.scents == []
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert [s["scent"] for s in e.scents] == ["Pine"]
