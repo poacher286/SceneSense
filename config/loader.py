@@ -63,6 +63,129 @@ def _deep_merge(base: dict, overlay: dict) -> dict:
     return merged
 
 
+_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+
+
+def _is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _validate(config: dict) -> None:
+    """Fail fast on the first invalid value (SS-008 D4); fixed key order, message
+    names the dotted path and the reason."""
+    fps = config["capture_fps"]
+    if not _is_int(fps) or not 1 <= fps <= 60:
+        raise ConfigError(f"capture_fps: must be an integer 1-60 (got {fps!r})")
+
+    port = config["serial_port"]
+    if port is not None and not isinstance(port, str):
+        raise ConfigError(f"serial_port: must be a string or null (got {port!r})")
+
+    model = config["ai_model"]
+    if not isinstance(model, str) or not model:
+        raise ConfigError(f"ai_model: must be a non-empty string (got {model!r})")
+
+    logging_config = config["logging_config"]
+    if not isinstance(logging_config, dict):
+        raise ConfigError(
+            f"logging_config: must be a mapping (got {type(logging_config).__name__})"
+        )
+    level = logging_config["level"]
+    if not isinstance(level, str) or level not in _LOG_LEVELS:
+        raise ConfigError(
+            f"logging_config.level: must be one of {sorted(_LOG_LEVELS)} (got {level!r})"
+        )
+    max_size = logging_config["max_file_size_mb"]
+    if not _is_number(max_size) or not max_size > 0:
+        raise ConfigError(f"logging_config.max_file_size_mb: must be > 0 (got {max_size!r})")
+    keep = logging_config["keep_last_files"]
+    if not _is_int(keep) or keep < 1:
+        raise ConfigError(
+            f"logging_config.keep_last_files: must be an integer >= 1 (got {keep!r})"
+        )
+
+    stabilizer = config["stabilizer"]
+    if not isinstance(stabilizer, dict):
+        raise ConfigError(
+            f"stabilizer: must be a mapping (got {type(stabilizer).__name__})"
+        )
+    buffer_size = stabilizer["buffer_size"]
+    if not _is_int(buffer_size) or buffer_size < 2:
+        raise ConfigError(
+            f"stabilizer.buffer_size: must be an integer >= 2 (got {buffer_size!r})"
+        )
+    min_votes = stabilizer["minimum_votes"]
+    if not _is_int(min_votes) or not 1 <= min_votes <= buffer_size:
+        raise ConfigError(
+            f"stabilizer.minimum_votes: must be an integer 1..{buffer_size} "
+            f"(got {min_votes!r})"
+        )
+    threshold = stabilizer["confidence_threshold"]
+    if not _is_number(threshold) or not 0 <= threshold <= 1:
+        raise ConfigError(
+            f"stabilizer.confidence_threshold: must be a number 0..1 (got {threshold!r})"
+        )
+    if not isinstance(stabilizer["enable_vote_weighting"], bool):
+        raise ConfigError(
+            f"stabilizer.enable_vote_weighting: must be a bool "
+            f"(got {stabilizer['enable_vote_weighting']!r})"
+        )
+
+    decision = config["decision"]
+    if not isinstance(decision, dict):
+        raise ConfigError(f"decision: must be a mapping (got {type(decision).__name__})")
+    cooldown = decision["cooldown_seconds"]
+    if not _is_number(cooldown) or cooldown < 0:
+        raise ConfigError(
+            f"decision.cooldown_seconds: must be a number >= 0 (got {cooldown!r})"
+        )
+    if not isinstance(decision["ignore_duplicates"], bool):
+        raise ConfigError(
+            f"decision.ignore_duplicates: must be a bool "
+            f"(got {decision['ignore_duplicates']!r})"
+        )
+    default_intensity = decision["default_intensity"]
+    if not _is_number(default_intensity) or not 0 <= default_intensity <= 1:
+        raise ConfigError(
+            f"decision.default_intensity: must be a number 0..1 (got {default_intensity!r})"
+        )
+    default_duration = decision["default_duration"]
+    if not _is_number(default_duration) or not default_duration > 0:
+        raise ConfigError(
+            f"decision.default_duration: must be a number > 0 (got {default_duration!r})"
+        )
+    mappings = decision["scene_mappings"]
+    if not isinstance(mappings, dict):
+        raise ConfigError(
+            f"decision.scene_mappings: must be a mapping (got {type(mappings).__name__})"
+        )
+    for scene, entry in mappings.items():
+        path = f"decision.scene_mappings.{scene}"
+        if not isinstance(entry, dict):
+            raise ConfigError(
+                f"{path}: must be a mapping (got {type(entry).__name__})"
+            )
+        scent = entry.get("scent")
+        if not isinstance(scent, str) or not scent:
+            raise ConfigError(f"{path}.scent: must be a non-empty string (got {scent!r})")
+        intensity = entry.get("intensity")
+        if intensity is not None and (
+            not _is_number(intensity) or not 0 <= intensity <= 1
+        ):
+            raise ConfigError(
+                f"{path}.intensity: must be a number 0..1 or null (got {intensity!r})"
+            )
+        duration = entry.get("duration")
+        if duration is not None and (not _is_number(duration) or not duration > 0):
+            raise ConfigError(
+                f"{path}.duration: must be a number > 0 or null (got {duration!r})"
+            )
+
+
 class ConfigLoader:
     def __init__(self, config_path=None, logger=None):
         self.config_path = (
@@ -77,7 +200,7 @@ class ConfigLoader:
             data = self._read_yaml(self.config_path)
             data = self._strip_unknown_keys(data)
             config = _deep_merge(config, data)
-        # Task 2 adds the _validate(config) call here, before the return.
+        _validate(config)
         return config
 
     def _read_yaml(self, path: Path) -> dict:

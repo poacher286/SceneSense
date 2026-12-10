@@ -63,3 +63,53 @@ def test_non_mapping_top_level_raises(tmp_path):
 def test_malformed_yaml_raises(tmp_path):
     with pytest.raises(ConfigError):
         ConfigLoader(config_path=_write(tmp_path, raw="capture_fps: [\n")).load()
+
+
+BAD_CASES = [
+    ({"capture_fps": 0}, "capture_fps"),
+    ({"capture_fps": 61}, "capture_fps"),
+    ({"capture_fps": "fast"}, "capture_fps"),
+    ({"capture_fps": True}, "capture_fps"),            # bool must not pass as int
+    ({"serial_port": 5}, "serial_port"),
+    ({"ai_model": ""}, "ai_model"),
+    ({"logging_config": "loud"}, "logging_config"),   # section must be a mapping
+    ({"logging_config": {"level": "VERBOSE"}}, "level"),
+    ({"logging_config": {"max_file_size_mb": 0}}, "max_file_size_mb"),
+    ({"logging_config": {"keep_last_files": 0}}, "keep_last_files"),
+    ({"stabilizer": {"buffer_size": 1}}, "buffer_size"),
+    ({"stabilizer": {"minimum_votes": 0}}, "minimum_votes"),
+    ({"stabilizer": {"buffer_size": 3, "minimum_votes": 4}}, "minimum_votes"),
+    ({"stabilizer": {"confidence_threshold": 1.5}}, "confidence_threshold"),
+    ({"stabilizer": {"enable_vote_weighting": "yes"}}, "enable_vote_weighting"),
+    ({"decision": {"cooldown_seconds": -1}}, "cooldown_seconds"),
+    ({"decision": {"default_intensity": 1.2}}, "default_intensity"),
+    ({"decision": {"default_duration": 0}}, "default_duration"),
+    ({"decision": {"scene_mappings": "Forest"}}, "scene_mappings"),
+    ({"decision": {"scene_mappings": {"Forest": "Pine"}}}, "Forest"),
+    ({"decision": {"scene_mappings": {"Forest": {"scent": ""}}}}, "scent"),
+    ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 2.0}}}}, "intensity"),
+    ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "duration": 0}}}}, "duration"),
+]
+
+
+@pytest.mark.parametrize("overlay,expected_key", BAD_CASES)
+def test_invalid_values_raise_config_error(tmp_path, overlay, expected_key):
+    loader = ConfigLoader(config_path=_write(tmp_path, data=overlay))
+    with pytest.raises(ConfigError, match=expected_key):
+        loader.load()
+
+
+def test_first_violation_wins_in_fixed_order(tmp_path):
+    loader = ConfigLoader(config_path=_write(tmp_path, data={"capture_fps": 0, "ai_model": ""}))
+    with pytest.raises(ConfigError, match="capture_fps"):
+        loader.load()
+
+
+def test_valid_overlay_passes(tmp_path):
+    loader = ConfigLoader(config_path=_write(tmp_path, data={
+        "capture_fps": 20,
+        "decision": {"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 0.0}}},
+    }))
+    config = loader.load()
+    assert config["capture_fps"] == 20
+    assert config["decision"]["scene_mappings"]["Forest"]["intensity"] == 0.0
