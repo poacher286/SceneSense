@@ -123,7 +123,7 @@ class DecisionEngine:
             return f"intensity must be a float in 0.0..1.0, got {intensity!r}"
         duration = entry.get("duration")
         if duration is not None and (
-            not isinstance(duration, float) or not duration > 0
+            not isinstance(duration, (int, float)) or not duration > 0
         ):
-            return f"duration must be a positive float, got {duration!r}"
+            return f"duration must be > 0, got {duration!r}"
         return None

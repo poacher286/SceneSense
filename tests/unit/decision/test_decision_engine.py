@@ -272,3 +272,18 @@ def test_non_numeric_duration_warns_and_skips_without_raising(make_engine):
     assert e.scents == []
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
     assert [s["scent"] for s in e.scents] == ["Pine"]
+
+
+def test_integer_duration_accepted(make_engine):
+    # Review r2: YAML/JSON parse `duration: 2` as int; it must be accepted (no
+    # scene-named warning) and emitted with that duration value.
+    config = {
+        "scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2},
+        }
+    }
+    e = make_engine(config=config)
+    assert not [w for w in e.spy.warnings if "Forest" in w]
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert e.scents[0]["scent"] == "Pine"
+    assert e.scents[0]["duration"] == 2
