@@ -1,5 +1,6 @@
 """Event bus for SceneSense with metrics and diagnostics."""
 
+import logging
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ class EventBus:
 
     def __init__(self, logger: Optional[Logger] = None):
         self._subscribers: Dict[str, List[Callable]] = {}
+        self._metrics: Dict[str, EventMetrics] = {}
         self.logger = logger or Logger("app.events.event_bus")
         self._metrics_history: List[EventMetricsSnapshot] = deque(maxlen=100)  # Keep last 100 snapshots
 
@@ -148,21 +150,23 @@ class EventBus:
         events = {}
         total_events = 0
         longest_name = ""
-        highest_count_event = ""
+        highest_publish_count = 0
+        highest_count_event = None
 
         for name, metrics in self._metrics.items():
             events[name] = metrics
             total_events += metrics.publish_count
             if len(name) > len(longest_name):
                 longest_name = name
-            if metrics.publish_count > 0 and (highest_count_event == "" or metrics.publish_count > self.get_max_publish_count()):
+            if metrics.publish_count > highest_publish_count:
+                highest_publish_count = metrics.publish_count
                 highest_count_event = name
 
         snapshot = EventMetricsSnapshot(
             events=events,
             total_events_published=total_events,
             longest_event_name=longest_name,
-            highest_publish_count_event=highest_count_event,
+            highest_publish_count_event=highest_count_event or "",
         )
 
         # Store in history for trend analysis
@@ -191,7 +195,7 @@ class EventBus:
                 "average_publish_time_ms": metrics.average_publish_time_ms,
                 "subscribers_count": metrics.subscribers_count,
                 "total_publish_time_ms": metrics.total_publish_time_ms,
-                "last_publish_time": metrics.last_publish_time.isoformat() if metrics.last_publish_time else None,
+                "last_publish_time": metrics.last_publish_time,
             }
 
         return {"error": f"Event '{event_name}' not found"}
