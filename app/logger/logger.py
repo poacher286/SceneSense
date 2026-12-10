@@ -3,6 +3,7 @@
 import json
 import logging
 import logging.handlers  # Import before using handlers.RotatingFileHandler
+import os
 import sys
 import time
 import traceback
@@ -61,19 +62,17 @@ class Logger:
 
         # File handler for rotating logs
         try:
+            log_file = "logs/scenesense/app.log"
+            os.makedirs(os.path.dirname(log_file), exist_ok=True)
             file_handler = _RotatingFileHandler(
-                "logs/scenesense/app.log",
-                maxBytes=10 * 1024 * 1024,  # 10 MB
-                backupCount=5,
-                encoding="utf-8",
+                log_file, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
             )
-            file_handler.setLevel(getattr(logging, self.level.upper()))
-            file_formatter = JsonFormatter(self.name)
-            file_handler.setFormatter(file_formatter)
+            file_handler.setLevel(self.level)  # B2: self.level is already an int
+            file_handler.setFormatter(JsonFormatter(self.name))
             self.logger.addHandler(file_handler)
         except OSError as e:
             # If logs directory can't be created (permission/exists), continue with console only
-            self.logger.warning(f"Cannot create log directory {log_dir}: {e}")
+            self.logger.warning(f"Cannot create log directory {log_file}: {e}")
         except Exception as e:
             # Catch-all for unexpected errors during handler setup
             self.logger.debug(f"Unexpected error in _setup_handlers: {e}")
@@ -221,8 +220,8 @@ class JsonFormatter(logging.Formatter):
 class _RotatingFileHandler(logging.handlers.RotatingFileHandler):
     """Internal rotating file handler (avoid name conflict)."""
 
-    def __init__(self, filename: str, maxBytes=10 * 1024 * 1024, backupCount=5):
-        super().__init__(filename, maxBytes, backupCount)
+    def __init__(self, filename: str, maxBytes=10 * 1024 * 1024, backupCount=5, **kwargs):
+        super().__init__(filename, mode="a", maxBytes=maxBytes, backupCount=backupCount, **kwargs)
 
 
 # Convenience functions for direct logging calls

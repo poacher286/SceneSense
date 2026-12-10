@@ -2,8 +2,14 @@
 
 import json
 import logging
+import os
 
-from app.logger.logger import ConsoleFormatter, JsonFormatter, Logger
+from app.logger.logger import (
+    ConsoleFormatter,
+    JsonFormatter,
+    Logger,
+    _RotatingFileHandler,
+)
 
 
 class _Capture(logging.Handler):
@@ -82,3 +88,49 @@ def test_json_formatter_renders_exc_info():
     record = capture.records[-1]
     payload = json.loads(JsonFormatter("test.jsonexc").format(record))
     assert "ValueError: boom" in payload["stack_trace"]
+
+
+class TestFileHandlerSetup:
+    def test_file_handler_installed_with_correct_params(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        logger = Logger("test.handler.params")
+        file_handlers = [
+            h for h in logger.logger.handlers
+            if isinstance(h, _RotatingFileHandler)
+        ]
+        assert len(file_handlers) == 1
+        handler = file_handlers[0]
+        assert handler.baseFilename.endswith(os.path.join("logs", "scenesense", "app.log"))
+        assert handler.encoding == "utf-8"
+        assert handler.mode == "a"
+        assert handler.maxBytes == 10 * 1024 * 1024
+        assert handler.backupCount == 5
+
+    def test_int_level_accepted(self, tmp_path, monkeypatch):
+        # B2: line 62 did getattr(logging, self.level.upper()) on an int level.
+        monkeypatch.chdir(tmp_path)
+        logger = Logger("test.handler.intlevel", level=logging.DEBUG)
+        file_handlers = [
+            h for h in logger.logger.handlers if isinstance(h, _RotatingFileHandler)
+        ]
+        assert file_handlers[0].level == logging.DEBUG
+
+    def test_message_reaches_file(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        logger = Logger("test.handler.reaches")
+        logger.info("probe-message-42")
+        for h in logger.logger.handlers:
+            h.flush()
+        log_file = tmp_path / "logs" / "scenesense" / "app.log"
+        assert "probe-message-42" in log_file.read_text(encoding="utf-8")
+
+    def test_handler_failure_does_not_raise(self, tmp_path, monkeypatch):
+        # B3: the OSError fallback referenced undefined log_dir -> NameError.
+        monkeypatch.chdir(tmp_path)
+
+        def broken(*args, **kwargs):
+            raise OSError("disk unavailable")
+
+        monkeypatch.setattr("app.logger.logger._RotatingFileHandler", broken)
+        logger = Logger("test.handler.broken")  # must not raise
+        assert len(logger.logger.handlers) == 1  # console only
