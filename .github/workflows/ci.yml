@@ -1,0 +1,49 @@
+name: CI
+
+# Gate for pull requests targeting main. Branch protection on main
+# requires both checks (lint, test) to pass before merging.
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install lint dependency
+        run: python -m pip install ruff==0.17.5
+      - name: Compile check (syntax-clean code)
+        run: python -m compileall -q app tests
+      # The full-repo ruff baseline is ~96 style findings (documented in the
+      # SS-005 plan); the gate here is the rules that catch code that would
+      # fail to run: syntax errors, undefined names, invalid comparisons.
+      - name: Ruff critical rules
+        run: python -m ruff check --select E9,F63,F7,F82 app tests
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # Subset of requirements.txt: app/tests import only colorama, cv2, mss,
+      # numpy, pytest at module level (torch/transformers/PySide6 are never
+      # imported, so CI skips their heavy installs). Keep in sync when adding
+      # a module-level dependency.
+      - name: Install test dependencies
+        run: >-
+          python -m pip install
+          pytest==9.2.0 numpy==2.2.6 opencv-python==5.0.0.93
+          mss==10.2.0 colorama==0.4.6
+      - name: Unit tests
+        run: python -m pytest -q
