@@ -10,7 +10,8 @@ from config.loader import ConfigLoader
 
 
 class Bootstrap:
-    def __init__(self):
+    def __init__(self, log_level: str | None = None):
+        self.log_level = log_level
         self.logger = None
         self.config = None
         self.event_bus = None
@@ -29,7 +30,8 @@ class Bootstrap:
 
         self.load_configuration()  # Load config first so log level can be read from it
 
-        self.initialize_logger()  # Now initialize logger with config-level or CLI arg
+        self.initialize_logger(self.log_level)  # Now initialize logger with config-level or CLI arg
+        self.logger.info("Configuration loaded")  # D3: log after logger exists (was in load_configuration)
 
         self.initialize_event_bus()
         self.initialize_crash_reporter()  # Initialize crash reporter after logger
@@ -43,7 +45,10 @@ class Bootstrap:
 
         self.initialize_device()
 
-        print("\nSceneSense is ready.\n")
+        if self.stabilizer is None:
+            print("\nSceneSense is ready (DEGRADED: stabilizer unavailable).\n")
+        else:
+            print("\nSceneSense is ready.\n")
 
     def initialize_logger(self, log_level: str | None = None):
 
@@ -106,8 +111,6 @@ class Bootstrap:
 
         self.config = ConfigLoader().load()
 
-        self.logger.info("Configuration loaded")
-
     def initialize_event_bus(self):
 
         self.event_bus = EventBus(logger=self.logger)
@@ -126,9 +129,6 @@ class Bootstrap:
         """Initialize crash reporter for unhandled exceptions."""
 
         try:
-            from app.events.events import FrameCaptured, SceneDetected, SceneChanged  # type: ignore
-            event_types = [FrameCaptured, SceneDetected, SceneChanged]
-
             # Wire crash reporter into modules
             self.crash_reporter = get_crash_reporter(logger=self.logger)
 
