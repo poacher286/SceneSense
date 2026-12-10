@@ -28,7 +28,12 @@ def _quiet_console_handlers():
             continue
         for handler in stdlib_logger.handlers:
             if isinstance(handler, logging.StreamHandler):
-                handler.setStream(_NULL_STREAM)
+                try:
+                    # setStream flushes the OLD stream first; a cached handler
+                    # whose stdout was already closed by pytest raises.
+                    handler.setStream(_NULL_STREAM)
+                except ValueError:
+                    pass
 
 
 class _FakeShot:
