@@ -13,6 +13,10 @@ def main():
 
     app = Bootstrap(log_level=log_level)
     app.start()
+    try:
+        app.run_forever()
+    except KeyboardInterrupt:
+        app.stop()
 
 
 if __name__ == "__main__":

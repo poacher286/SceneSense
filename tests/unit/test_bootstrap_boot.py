@@ -1,0 +1,334 @@
+"""Boot-path tests for Bootstrap (SS-005 T7: FR1, NFR2, Q1 degraded boot)."""
+
+import logging
+import os
+import sys
+import time
+
+import numpy as np
+import pytest
+
+from app.bootstrap import Bootstrap
+
+# Session-wide null sink for console handlers (see _quiet_console_handlers).
+_NULL_STREAM = open(os.devnull, "w")
+
+
+def _quiet_console_handlers():
+    """Park every app console handler on the null sink.
+
+    Deviation from the brief's fixture: Logger caches one stdlib logger +
+    console handler per name forever, each built against the sys.stdout
+    snapshot taken at its creation; pytest's capture swaps sys.stdout per test
+    and closes the old stream, so a pipeline thread logging through the dead
+    stream makes the logging module dump tracebacks on stderr. The rotating
+    file handler (has baseFilename) is left alone."""
+    for stdlib_logger in list(logging.Logger.manager.loggerDict.values()):
+        if not isinstance(stdlib_logger, logging.Logger):
+            continue
+        for handler in stdlib_logger.handlers:
+            if isinstance(handler, logging.StreamHandler):
+                try:
+                    # setStream flushes the OLD stream first; a cached handler
+                    # whose stdout was already closed by pytest raises.
+                    handler.setStream(_NULL_STREAM)
+                except ValueError:
+                    pass
+
+
+class _FakeShot:
+    width = 1920
+    height = 1080
+
+    def __array__(self, dtype=None, *args, **kwargs):
+        return np.zeros((1080, 1920, 4), dtype=np.uint8)
+
+
+class _FakeMss:
+    monitors = [
+        {"left": 0, "top": 0, "width": 3840, "height": 2160},
+        {"left": 0, "top": 0, "width": 1920, "height": 1080},
+    ]
+
+    def grab(self, monitor):
+        return _FakeShot()
+
+
+@pytest.fixture
+def boot(monkeypatch):
+    """Boot factory; every booted app is stopped at teardown (Task 10) so
+    daemon threads never outlive the monkeypatch patches."""
+    booted = []
+
+    def _boot(log_level=None, stabilizer_factory=None):
+        # Q2: mss is always mocked, never a real display.
+        monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
+        monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+        if stabilizer_factory is not None:
+            monkeypatch.setattr(
+                "app.stabilizer.scene_stabilizer.SceneStabilizer", stabilizer_factory
+            )
+        # Deviation from the brief's fixture (rest identical): Logger caches
+        # one stdlib logger + console handler per name forever (scenesense,
+        # app.ai.ai_engine, ...), each built against the sys.stdout snapshot
+        # taken at its creation. pytest's capture swaps sys.stdout per test and
+        # closes the old stream, so a pipeline thread logging through the dead
+        # stream makes the logging module dump tracebacks on stderr. Park
+        # console handlers on a null sink for the session.
+        _quiet_console_handlers()
+        # Silence the pipeline thread's AI feed BEFORE start() (T11 pattern,
+        # test_pipeline_integration.py): the thread resolves on_frame_captured
+        # at call time, so stray SceneDetectedEvents cannot reach the bus and
+        # assertions on bus contents are exact, not timing-dependent.
+        monkeypatch.setattr(
+            "app.ai.ai_engine.AIEngine.on_frame_captured", lambda self, frame: None
+        )
+        app = Bootstrap(log_level=log_level)
+        app.start()
+        _quiet_console_handlers()
+        booted.append(app)
+        return app
+
+    yield _boot
+    for app in booted:
+        app.stop()
+
+
+def test_happy_path_boots_with_ready_banner(boot, capsys):
+    boot()
+    out = capsys.readouterr().out
+    assert "SceneSense is ready." in out
+    assert "DEGRADED" not in out
+
+
+def test_happy_path_initializes_all_modules(boot):
+    app = boot()
+    assert app.config is not None
+    assert app.logger is not None
+    assert app.event_bus is not None
+    assert app.crash_reporter is not None
+    assert app.ai is not None
+    assert app.stabilizer is not None
+    assert app.capture is not None
+    assert app.device is not None
+
+
+def test_happy_path_logs_no_errors(boot, caplog):
+    with caplog.at_level(logging.INFO):
+        boot()
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+def test_log_level_forwarded_from_constructor(boot):
+    app = boot(log_level="DEBUG")
+    assert app.logger.level == logging.DEBUG
+
+
+def test_degraded_boot_when_stabilizer_fails(boot, capsys, caplog):
+    # Review Focus #4 / Q1: stabilizer failure must degrade, not kill boot.
+    def broken_factory(*args, **kwargs):
+        raise RuntimeError("stabilizer exploded")
+
+    with caplog.at_level(logging.INFO):
+        app = boot(stabilizer_factory=broken_factory)
+    out = capsys.readouterr().out
+    assert "DEGRADED" in out
+    assert app.stabilizer is None
+    assert any(
+        r.levelno >= logging.ERROR and "Failed to initialize stabilizer" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_scene_detected_event_feeds_stabilizer(boot):
+    app = boot()
+    calls = []
+    original = app.stabilizer.process
+
+    def spy(scene, confidence):
+        calls.append((scene, confidence))
+        return original(scene, confidence)
+
+    app.stabilizer.process = spy
+    app.event_bus.publish("SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9})
+    assert ("Forest", 0.9) in calls
+
+
+def test_stable_scene_logged_on_bus(boot, caplog):
+    stable = []
+    app = boot()
+    app.event_bus.subscribe("StableSceneDetectedEvent", lambda data: stable.append(data))
+    with caplog.at_level(logging.INFO):
+        for _ in range(5):
+            app.event_bus.publish(
+                "SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9}
+            )
+    assert len(stable) == 1
+    assert stable[0]["scene"] == "Forest"
+    assert any("Stable scene: Forest" in r.getMessage() for r in caplog.records)
+
+
+def test_degraded_boot_ignores_scene_events(boot):
+    # Green pin: a degraded boot must not raise when scene events arrive.
+    def broken_factory(*args, **kwargs):
+        raise RuntimeError("stabilizer exploded")
+
+    app = boot(stabilizer_factory=broken_factory)
+    app.event_bus.publish("SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9})
+
+
+def test_pipeline_thread_alive_after_start(boot):
+    app = boot()
+    assert app._pipeline_thread is not None
+    assert app._pipeline_thread.is_alive()
+
+
+def test_pipeline_loop_captures_at_configured_fps(boot, monkeypatch):
+    # D6/NFR4: capture_fps=5 -> ~0.2s interval; patched BEFORE boot so the
+    # loop never sees the real capture_once.
+    from app.capture.capture import ScreenCapture
+
+    calls = []
+    real_capture = ScreenCapture.capture_once
+
+    def counting_capture(self, *args, **kwargs):
+        calls.append(time.time())
+        return real_capture(self, *args, **kwargs)
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", counting_capture)
+    app = boot()
+    time.sleep(0.5)
+    app.stop()
+    # `calls` includes the boot diagnostics capture (1); the loop must add >=2.
+    assert len(calls) >= 3
+
+
+def test_pipeline_survives_transient_capture_failure(boot, monkeypatch, caplog):
+    # Review Focus #5: a transient capture error is logged and the loop continues.
+    from app.capture.capture import ScreenCapture
+
+    attempts = []
+    real_capture = ScreenCapture.capture_once
+
+    def flaky_capture(self, *args, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 2:
+            # Call 1 is boot diagnostics — raising there would crash start();
+            # loop iteration 1 is call 2 -> raise once, then recover.
+            raise OSError("display slept")
+        return real_capture(self, *args, **kwargs)
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", flaky_capture)
+    with caplog.at_level(logging.ERROR):
+        app = boot()
+        time.sleep(0.6)
+    assert len(attempts) >= 3
+    assert app._pipeline_thread.is_alive()
+    assert any("Pipeline iteration failed" in r.getMessage() for r in caplog.records)
+    app.stop()
+
+
+def test_stop_during_inflight_capture_skips_ai_feed(monkeypatch):
+    # I-1: stop() landing while the pipeline is blocked in capture_once must
+    # not let the in-flight iteration publish a stray detection. Patches are
+    # built here (not via the `boot` fixture) so the recorder survives: the
+    # fixture silences AIEngine.on_frame_captured for every boot test.
+    import threading
+
+    from app.capture.capture import ScreenCapture
+
+    # Q2: mss is always mocked, never a real display (same patches as boot).
+    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+
+    ai_calls = []
+    monkeypatch.setattr(
+        "app.ai.ai_engine.AIEngine.on_frame_captured",
+        lambda self, frame: ai_calls.append(frame),
+    )
+
+    boot_call = True
+    capture_blocked = threading.Event()
+    release = threading.Event()
+
+    def staged_capture(self, *args, **kwargs):
+        nonlocal boot_call
+        if boot_call:
+            # First call is boot diagnostics — serve it immediately.
+            boot_call = False
+            return _FakeShot()
+        capture_blocked.set()
+        release.wait(timeout=10.0)
+        return _FakeShot()
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", staged_capture)
+    _quiet_console_handlers()
+    app = Bootstrap()
+    app.start()
+    _quiet_console_handlers()
+    try:
+        assert capture_blocked.wait(timeout=5.0), "pipeline never reached capture"
+        stop_signalled = threading.Event()
+
+        def stopper():
+            # app.stop() would deadlock here (its join waits for a thread we
+            # release below), so signal the same way and join afterwards.
+            app._stop_event.set()
+            stop_signalled.set()
+            app._pipeline_thread.join(timeout=5.0)
+
+        t = threading.Thread(target=stopper)
+        t.start()
+        # The stray window opens once capture returns with stop already set;
+        # wait for the stop signal before releasing, so the red build
+        # deterministically feeds the AI.
+        assert stop_signalled.wait(timeout=5.0), "stop was never signalled"
+        release.set()
+        t.join(timeout=5.0)
+    finally:
+        release.set()
+        app._pipeline_thread.join(timeout=5.0)
+
+    assert not app._pipeline_thread.is_alive()
+    assert ai_calls == []
+
+
+def test_run_forever_returns_after_stop(boot):
+    import threading
+
+    app = boot()
+    t = threading.Thread(target=app.run_forever)
+    t.start()
+    app.stop()
+    t.join(timeout=2.0)
+    assert not t.is_alive()
+
+
+def test_main_keyboard_interrupt_stops_cleanly(monkeypatch):
+    # Review Focus #3: Ctrl+C -> stop() -> main() returns (exit 0), no traceback.
+    import app.main
+
+    class FakeApp:
+        def __init__(self, log_level=None):
+            self.stopped = False
+
+        def start(self):
+            pass
+
+        def run_forever(self):
+            raise KeyboardInterrupt
+
+        def stop(self):
+            self.stopped = True
+
+    created = []
+
+    def fake_bootstrap(*args, **kwargs):
+        instance = FakeApp(*args, **kwargs)
+        created.append(instance)
+        return instance
+
+    monkeypatch.setattr("app.main.Bootstrap", fake_bootstrap)
+    monkeypatch.setattr(sys, "argv", ["main.py"])
+    app.main.main()  # must not raise
+    assert created[0].stopped is True

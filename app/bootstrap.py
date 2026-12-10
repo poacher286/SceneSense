@@ -1,3 +1,5 @@
+import threading
+
 from app.ai.ai_engine import AIEngine
 from app.capture.capture import ScreenCapture
 from app.device.serial_controller import SerialController
@@ -10,7 +12,8 @@ from config.loader import ConfigLoader
 
 
 class Bootstrap:
-    def __init__(self):
+    def __init__(self, log_level: str | None = None):
+        self.log_level = log_level
         self.logger = None
         self.config = None
         self.event_bus = None
@@ -20,6 +23,8 @@ class Bootstrap:
         self.device = None
         self.crash_reporter = None
         self.stabilizer = None  # SceneStabilizer instance (optional module)
+        self._stop_event = None
+        self._pipeline_thread = None
 
     def start(self):
 
@@ -29,7 +34,8 @@ class Bootstrap:
 
         self.load_configuration()  # Load config first so log level can be read from it
 
-        self.initialize_logger()  # Now initialize logger with config-level or CLI arg
+        self.initialize_logger(self.log_level)  # Now initialize logger with config-level or CLI arg
+        self.logger.info("Configuration loaded")  # D3: log after logger exists (was in load_configuration)
 
         self.initialize_event_bus()
         self.initialize_crash_reporter()  # Initialize crash reporter after logger
@@ -43,7 +49,16 @@ class Bootstrap:
 
         self.initialize_device()
 
-        print("\nSceneSense is ready.\n")
+        self._stop_event = threading.Event()
+        self._pipeline_thread = threading.Thread(
+            target=self._pipeline_loop, name="pipeline", daemon=True
+        )
+        self._pipeline_thread.start()
+
+        if self.stabilizer is None:
+            print("\nSceneSense is ready (DEGRADED: stabilizer unavailable).\n")
+        else:
+            print("\nSceneSense is ready.\n")
 
     def initialize_logger(self, log_level: str | None = None):
 
@@ -94,19 +109,15 @@ class Bootstrap:
                             # Keep existing path if can't update it
                             pass  # Log handled by outer except block
         except OSError as e:
-            self.logger.debug(
+            self.logger.error(
                 f"Failed to create or configure log directory {log_dir}: {e}"
             )
-        except PermissionError as e:
-            self.logger.warning(f"Permission denied for log directory {log_dir}: {e}")
 
         self.logger.info("Logger initialized with level: %s", effective_level)
 
     def load_configuration(self):
 
         self.config = ConfigLoader().load()
-
-        self.logger.info("Configuration loaded")
 
     def initialize_event_bus(self):
 
@@ -118,7 +129,7 @@ class Bootstrap:
             self.event_bus.subscribe(ScentTriggered.__name__, lambda data: None)
             self.logger.debug(f"Subscribed to {ScentTriggered.__name__} events")
         except Exception as e:
-            self.logger.warning(f"Failed to subscribe to ScentTriggered events: {e}")
+            self.logger.error(f"Failed to subscribe to ScentTriggered events: {e}")
 
         self.logger.info("Event Bus initialized with %d subscribers", len(self.event_bus.metrics))
 
@@ -126,9 +137,6 @@ class Bootstrap:
         """Initialize crash reporter for unhandled exceptions."""
 
         try:
-            from app.events.events import FrameCaptured, SceneDetected, SceneChanged  # type: ignore
-            event_types = [FrameCaptured, SceneDetected, SceneChanged]
-
             # Wire crash reporter into modules
             self.crash_reporter = get_crash_reporter(logger=self.logger)
 
@@ -138,7 +146,7 @@ class Bootstrap:
                 os.makedirs("logs/crash_reports", exist_ok=True)
                 self.logger.debug(f"Crash reports directory ready: logs/crash_reports")
             except PermissionError as e:
-                self.logger.warning(f"Cannot create crash reports directory: {e}")
+                self.logger.error(f"Cannot create crash reports directory: {e}")
 
             self.logger.info("Crash Reporter initialized")
 
@@ -164,47 +172,41 @@ class Bootstrap:
             }
             stabilizer_config = {**default_config, **config}
 
-            # Wire AI → Stabilizer subscription (AI publishes SceneDetectedEvent)
-            def _handle_scene_detected(data):
-                """Handle raw SceneDetectedEvent from AI."""
-                scene = data.get("scene")
-                confidence = data.get("confidence")
-
-                if not scene:
-                    return
-
-                ai_logger = Logger("app.ai.ai_engine")
-                ai_logger.info(
-                    "Raw AI prediction: scene=%s, confidence=%.2f",
-                    scene, confidence, method="on_scene_detected"
-                )
-
-            self.event_bus.subscribe("SceneDetectedEvent", _handle_scene_detected)
-
-            # Initialize stabilizer
-            def on_stable_change(event):
-                """Callback when stable scene detected."""
-                if self.stabilizer and callable(self.stabilizer.on_stable_change):
-                    try:
-                        self.stabilizer.on_stable_change(event)
-                    except Exception as e:
-                        self.logger.error("Error in stable change callback: %s", e)
+            # Subscribe unconditionally so degraded boots (stabilizer=None)
+            # ignore scene events instead of spamming "no subscribers" warnings.
+            self.event_bus.subscribe("SceneDetectedEvent", self._handle_scene_detected)
 
             self.stabilizer = SceneStabilizer(
                 event_bus=self.event_bus,
                 logger=self.logger,
                 config=stabilizer_config,
-                on_stable_change=on_stable_change,
             )
+
+            # D5: the bus subscriber IS the logging callback; passing
+            # on_stable_change too would double-log every stable scene.
+            self.event_bus.subscribe("StableSceneDetectedEvent", self._log_stable_scene)
 
             self.logger.info("Scene Stabilizer initialized")
 
         except ImportError as e:
-            self.logger.warning(f"Could not import SceneStabilizer: {e}")
+            self.logger.error(f"Could not import SceneStabilizer: {e}")
             self.stabilizer = None
         except Exception as e:
             self.logger.error(f"Failed to initialize stabilizer: {e}", exc_info=True)
             self.stabilizer = None
+
+    def _handle_scene_detected(self, data: dict) -> None:
+        """Feed raw AI detections into the stabilizer (no-op when degraded)."""
+        scene = data.get("scene")
+        confidence = data.get("confidence", 1.0)
+        if scene and self.stabilizer is not None:
+            self.stabilizer.process(scene, confidence)
+
+    def _log_stable_scene(self, data: dict) -> None:
+        self.logger.info(
+            f"Stable scene: {data.get('scene')} "
+            f"(confidence={data.get('confidence', 0.0):.2f})"
+        )
 
     def initialize_capture(self):
 
@@ -240,3 +242,28 @@ class Bootstrap:
             raise
 
         self.logger.info("Screen capture diagnostics completed.")
+
+    def _pipeline_loop(self) -> None:
+        """Capture -> AI sequentially at capture_fps (D6: one daemon thread)."""
+        interval = 1.0 / max(1, self.config.get("capture_fps", 5))
+        while not self._stop_event.is_set():
+            try:
+                frame = self.capture.capture_once()
+                # shortcut: stop landing inside on_frame_captured can still stray; stop-aware publishing is the real fix (future task).
+                if frame is not None and not self._stop_event.is_set():
+                    self.ai.on_frame_captured(frame)
+            except Exception as e:
+                self.logger.error(f"Pipeline iteration failed: {e}", exc_info=True)
+            self._stop_event.wait(interval)
+
+    def run_forever(self) -> None:
+        if self._stop_event is None:
+            raise RuntimeError("start() has not been called")
+        self._stop_event.wait()
+
+    def stop(self) -> None:
+        """Signal the pipeline thread to stop and wait for it (idempotent)."""
+        if self._stop_event is not None:
+            self._stop_event.set()
+        if self._pipeline_thread is not None:
+            self._pipeline_thread.join(timeout=5.0)
