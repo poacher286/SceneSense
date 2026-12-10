@@ -5,9 +5,17 @@ import logging
 import logging.handlers  # Import before using handlers.RotatingFileHandler
 import sys
 import time
+import traceback
 from datetime import UTC, datetime
 
 import colorama
+
+_RESERVED_RECORD_KEYS = frozenset({
+    "args", "asctime", "created", "exc_info", "exc_text", "filename", "funcName",
+    "levelname", "levelno", "lineno", "message", "module", "msecs", "msg", "name",
+    "pathname", "process", "processName", "relativeCreated", "stack_info",
+    "thread", "threadName",
+})
 
 
 class Logger:
@@ -70,30 +78,41 @@ class Logger:
             # Catch-all for unexpected errors during handler setup
             self.logger.debug(f"Unexpected error in _setup_handlers: {e}")
 
-    def debug(self, message: str, **extra):
+    # Parameter named msg (stdlib convention), not message: callers may pass
+    # message= as a flat extra, which _log drops as a reserved key (D1).
+    def debug(self, msg: str, *args, **extra):
         """Log DEBUG level message."""
-        self._log(logging.DEBUG, message, **extra)
+        self._log(logging.DEBUG, msg, *args, **extra)
 
-    def info(self, message: str, **extra):
+    def info(self, msg: str, *args, **extra):
         """Log INFO level message."""
-        self._log(logging.INFO, message, **extra)
+        self._log(logging.INFO, msg, *args, **extra)
 
-    def warning(self, message: str, **extra):
+    def warning(self, msg: str, *args, **extra):
         """Log WARNING level message."""
-        self._log(logging.WARNING, message, **extra)
+        self._log(logging.WARNING, msg, *args, **extra)
 
-    def error(self, message: str, **extra):
+    def error(self, msg: str, *args, **extra):
         """Log ERROR level message."""
-        self._log(logging.ERROR, message, **extra)
+        self._log(logging.ERROR, msg, *args, **extra)
 
     def critical(self, message: str, **extra):
         """Log CRITICAL level message."""
         self._log(logging.CRITICAL, message, **extra)
 
-    def _log(self, level_num: int, message: str, method: str = "", **extra):
+    def _log(self, level_num: int, msg: str, *args, **extra):
         """Internal log method with timing and formatting."""
-        # Use simple logging call for Python 3.11+ compatibility
-        self.logger.log(level_num, message)
+        exc_info = extra.pop("exc_info", False)
+        stack_info = extra.pop("stack_info", False)
+        # D1: keys colliding with LogRecord attributes are rejected (dropped) rather
+        # than renamed; stdlib would raise KeyError on message/asctime overwrites.
+        # Params are named msg/level_num (not message) so flat extras like
+        # message= land in **extra and get dropped below instead of colliding.
+        record_extra = {k: v for k, v in extra.items() if k not in _RESERVED_RECORD_KEYS}
+        self.logger.log(
+            level_num, msg, *args,
+            exc_info=exc_info, stack_info=stack_info, extra=record_extra or None,
+        )
 
     def exception(self, message: str, **extra):
         """Log exception with full stack trace."""
@@ -194,11 +213,7 @@ class JsonFormatter(logging.Formatter):
         if exc_info_val:
             exc_type = exc_info_val[1].__class__.__name__ if exc_info_val[1] else ""
             log_data["exception_type"] = exc_type
-            log_data["stack_trace"] = (
-                "".join(exc_info_val[2])
-                if hasattr(exc_info_val, "__iter__")
-                else str(exc_info_val)
-            )
+            log_data["stack_trace"] = "".join(traceback.format_exception(*exc_info_val))
 
         return json.dumps(log_data, default=str)
 
