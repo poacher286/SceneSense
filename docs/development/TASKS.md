@@ -77,11 +77,11 @@ Phase 1
 
 Overall Progress
 
-Planning & Documentation
+Phase 1 implementation (SS-005 complete)
 
 Software
 
-Not Started
+Pipeline wired: capture → AI → stabilizer → bus; decision engine next
 
 Hardware
 
@@ -103,9 +103,9 @@ In Progress
 | Milestone | Target |
 |-----------|--------|
 | Documentation Complete | ✅ |
-| Initial Application Skeleton | 🔴 |
-| Screen Capture Working | 🔴 |
-| AI Scene Recognition | 🔴 |
+| Initial Application Skeleton | 🟢 — app boots & runs (SS-005) |
+| Screen Capture Working | 🟢 — real display verified 2026-12-10 |
+| AI Scene Recognition | 🔴 — placeholder random scenes; real model deferred |
 | ESP32 Communication | 🔴 |
 | First Working Diffuser | ⚪ |
 | Public Alpha | ⚪ |
@@ -132,7 +132,7 @@ P0
 Status:
 
 ```
-🔴
+🟢 — repo, env, lint/format (ruff), tests, CI (GitHub Actions PR gate)
 ```
 
 Tasks:
@@ -156,7 +156,7 @@ P0
 
 Status:
 
-🔴
+🟡 — loader + defaults work (config/loader.py); YAML file, validation, env overrides not built
 
 Tasks:
 
@@ -195,7 +195,7 @@ P0
 
 Status:
 
-🟡 — Works post-T5; resize/queue not built.
+🟡 — Works post-T5; real-display verified 2026-12-10 (smoke); resize/queue/FPS-limiter not built.
 
 Tasks:
 
@@ -223,7 +223,7 @@ P0
 
 Status:
 
-🔴
+🔴 — placeholder random scenes wired (ai_engine.py); real CLIP deferred
 
 Tasks:
 
@@ -272,7 +272,7 @@ P0
 
 Status:
 
-🔴
+🔴 — next up; designs documented (DECISION_ENGINE.md, SCENT_MAPING.md)
 
 Tasks:
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🟡 — Suite green incl. new SS-005 suites; coverage/CI not built.
+🟡 — 117 tests green; CI gate live (lint + test on every PR); coverage not built.
 
 Tasks:
 
@@ -544,14 +544,14 @@ Remaining documentation work:
 
 Before Phase 1 release:
 
-- [ ] Application launches
-- [ ] Screen capture functional
-- [ ] AI model loads
+- [x] Application launches (2026-12-10 smoke: boot <1 s, Ctrl+C exit 0)
+- [x] Screen capture functional (real display, ~5 fps)
+- [ ] AI model loads (placeholder only)
 - [ ] Scene recognition working
 - [ ] ESP32 communication verified
 - [ ] Diffuser prototype operational
-- [ ] Unit tests passing
-- [ ] Integration tests passing
+- [x] Unit tests passing (117)
+- [x] Integration tests passing (pipeline integration suite)
 - [ ] Documentation complete
 
 ---
@@ -597,6 +597,8 @@ Before Phase 1 release:
 🟢 Testing strategy
 
 🟢 Deployment strategy
+
+🟢 SS-005 Boot repair & pipeline wiring (2026-12-10) — boot, capture → AI → stabilizer → bus pipeline, clean Ctrl+C shutdown, CI gate
 
 ---
 
