@@ -343,6 +343,60 @@ class TestStableEventPublishing:
         assert len(calls) == 1
 
 
+class TestMinimumVotesEnforcement:
+    """D6/FR6: minimum_votes is a gate, not a comment."""
+
+    def test_sub_minimum_plurality_does_not_emit(self):
+        # Five distinct scenes: every scene holds 1 vote, so the tie-break
+        # (max by (votes, name)) picks "Snow" — 1 vote is below minimum_votes 3
+        # and must NOT emit. (The assertion holds for whichever scene wins.)
+        bus = MockEventBus()
+        config = {"buffer_size": 5, "minimum_votes": 3, "confidence_threshold": 0.80}
+        stabilizer = SceneStabilizer(event_bus=bus, config=config)
+        for scene in ["Forest", "Ocean", "Rain", "Fire", "Snow"]:
+            assert stabilizer.process(scene, 0.9) is None
+        assert bus.published == []
+
+    def test_emits_at_exactly_minimum_votes(self):
+        # Boundary guard (passes before AND after the fix — pins what
+        # enforcement must preserve): dominant scene with exactly
+        # minimum_votes votes emits.
+        bus = MockEventBus()
+        config = {"buffer_size": 3, "minimum_votes": 2, "confidence_threshold": 0.80}
+        stabilizer = SceneStabilizer(event_bus=bus, config=config)
+        stabilizer.process("Forest", 0.9)
+        stabilizer.process("Forest", 0.9)
+        result = stabilizer.process("Ocean", 0.9)   # buffer full: Forest 2, Ocean 1
+        assert result is not None
+        assert result.scene == "Forest"
+        assert result.votes == 2
+
+
+class TestLatencyBudget:
+    """D5/FR5: the <500 ms vote-phase budget at 10 fps, proven arithmetically.
+
+    No wall-clock sleeps — see the TestPerformance flake family.
+    """
+
+    def test_vote_phase_fits_500ms_budget_at_10fps(self):
+        interval = 1.0 / 10                       # 10 fps default (SS-008 D5)
+        assert 3 * interval + interval <= 0.5     # 3 votes + one phase-offset frame
+
+        bus = MockEventBus()
+        config = {"buffer_size": 5, "minimum_votes": 3, "confidence_threshold": 0.80}
+        stabilizer = SceneStabilizer(event_bus=bus, config=config)
+        for _ in range(5):
+            stabilizer.process("Forest", 0.9)     # frame 5 emits Forest (5 votes >= 3)
+        ocean = [stabilizer.process("Ocean", 0.9) for _ in range(3)]
+        assert ocean[0] is None                   # buffer F:4,O:1 -> dominant Forest (prev)
+        assert ocean[1] is None                   # buffer F:3,O:2 -> dominant Forest (prev)
+        emitted = ocean[2]                        # buffer F:2,O:3 -> Ocean, 3 votes >= 3
+        assert emitted is not None
+        assert emitted.scene == "Ocean"
+        assert emitted.votes == 3
+        assert len(bus.published) == 2            # Forest once, Ocean once
+
+
 if __name__ == "__main__":
     import sys
 
@@ -359,6 +413,8 @@ if __name__ == "__main__":
         TestIntegration(),
         TestConfidenceFiltering(),
         TestStableEventPublishing(),
+        TestMinimumVotesEnforcement(),
+        TestLatencyBudget(),
     ]
 
     failures = 0

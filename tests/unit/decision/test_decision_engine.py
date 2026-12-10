@@ -300,3 +300,22 @@ def test_integer_duration_accepted(make_engine):
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
     assert e.scents[0]["scent"] == "Pine"
     assert e.scents[0]["duration"] == 2
+
+
+class TestNoneSemantics:
+    """SS-008 D7 (closes the SS-007 parked minor): explicit None falls back."""
+
+    def test_explicit_none_falls_back_to_defaults(self, make_engine):
+        env = make_engine(config={"scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": None, "duration": None}}})
+        env.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+        assert env.scents[0]["intensity"] == 0.40   # engine DEFAULT_CONFIG
+        assert env.scents[0]["duration"] == 2.5
+
+    def test_zero_intensity_is_preserved(self, make_engine):
+        # Discrimination: an `or default` implementation would swallow 0.0.
+        env = make_engine(config={"scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": 0.0}}})
+        env.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+        assert env.scents[0]["intensity"] == 0.0
+        assert env.scents[0]["duration"] == 2.5

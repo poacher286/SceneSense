@@ -292,7 +292,7 @@ class Bootstrap:
 
     def _pipeline_loop(self) -> None:
         """Capture -> AI sequentially at capture_fps (D6: one daemon thread)."""
-        interval = 1.0 / max(1, self.config.get("capture_fps", 5))
+        interval = 1.0 / max(1, self.config.get("capture_fps", 10))
         while not self._stop_event.is_set():
             try:
                 frame = self.capture.capture_once()

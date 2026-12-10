@@ -1,0 +1,34 @@
+# SceneSense configuration — overlaid on the code defaults in config/loader.py
+# (DEFAULT_CONFIG). Unknown keys warn; invalid values stop the app at boot.
+# This file ships synced with the defaults; a test enforces it (SS-008 D2).
+
+capture_fps: 10                  # Frames per second for screen capture
+serial_port: "/dev/tty.usbserial"  # USB port for ESP32
+ai_model: "clip"                 # AI model to use (CLIP, etc.)
+
+logging_config:
+  level: "INFO"                  # DEBUG | INFO | WARNING | ERROR | CRITICAL
+  console_format: true
+  file_output: "logs/scenesense/"
+  file_name: "app.log"
+  max_file_size_mb: 10
+  keep_last_files: 5
+  performance_profiling: true
+
+stabilizer:
+  buffer_size: 5                 # Rolling buffer window (N predictions)
+  minimum_votes: 3               # Min votes to consider scene stable (enforced, SS-008 D6)
+  confidence_threshold: 0.80     # Avg confidence required for event
+  enable_vote_weighting: false
+
+decision:
+  cooldown_seconds: 15           # Per-scent re-trigger cooldown
+  ignore_duplicates: true        # Skip re-triggers for same scene
+  default_intensity: 0.40        # Fallback if a mapping entry omits intensity
+  default_duration: 2.5          # Fallback if a mapping entry omits duration
+  scene_mappings:
+    Forest: {scent: "Pine", intensity: 0.35, duration: 2.0}
+    Rain: {scent: "Petrichor", intensity: 0.45, duration: 3.0}
+    Ocean: {scent: "SeaBreeze", intensity: 0.30, duration: 2.0}
+    Snow: {scent: "ColdMint", intensity: 0.25, duration: 2.0}
+    Fire: {scent: "Smoke", intensity: 0.50, duration: 2.0}

@@ -84,11 +84,15 @@ class DecisionEngine:
         return scene == self._current_scene
 
     def _resolve_scent(self, scene: str) -> dict:
+        # Present-but-None values are treated as absent (SS-008 D7): validation
+        # already uses that semantics; `or default` would swallow a valid 0.0.
         entry = self._mappings[scene]
+        intensity = entry.get("intensity")
+        duration = entry.get("duration")
         return {
             "scent": entry["scent"],
-            "intensity": entry.get("intensity", self.config["default_intensity"]),
-            "duration": entry.get("duration", self.config["default_duration"]),
+            "intensity": self.config["default_intensity"] if intensity is None else intensity,
+            "duration": self.config["default_duration"] if duration is None else duration,
         }
 
     def _cooldown_active(self, scent: str, now: float) -> bool:

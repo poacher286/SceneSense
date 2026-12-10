@@ -1,5 +1,6 @@
 import sys
 from app.bootstrap import Bootstrap
+from config.loader import ConfigError
 
 
 def main():
@@ -12,7 +13,12 @@ def main():
                 log_level = sys.argv[idx]
 
     app = Bootstrap(log_level=log_level)
-    app.start()
+    try:
+        app.start()
+    except ConfigError as e:
+        # SS-008 NFR: one actionable message naming key + reason, not a traceback.
+        print(f"Configuration error: {e}", file=sys.stderr)
+        sys.exit(1)
     try:
         app.run_forever()
     except KeyboardInterrupt:

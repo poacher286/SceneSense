@@ -6,6 +6,26 @@
 
 ---
 
+# Current State (SS-008, 2026-12-10)
+
+What actually ships today:
+
+- **One optional file:** `config.yaml` at the repo root, resolved relative to the
+  repository (never the working directory). Missing file → pure code defaults.
+- **Loader:** `config/loader.py` — `DEFAULT_CONFIG` (code) ← `config.yaml` overlay
+  (recursive merge; unknown keys warn) ← validation. Invalid values raise
+  `ConfigError` at boot naming the key path and reason.
+- **Synced:** the shipped `config.yaml` mirrors `DEFAULT_CONFIG` exactly; a test
+  enforces it.
+- **Defaults worth knowing:** `capture_fps: 10` (SS-008 D5 — the <500 ms vote-phase
+  budget), `stabilizer.minimum_votes: 3` (enforced by `SceneStabilizer`, SS-008 D6).
+
+**Everything below describes the Phase-1 vision** — multi-file layout, config
+manager, hot reloading, cloud sync, environment variables. None of it is
+implemented; examples may show aspirational values.
+
+---
+
 # Table of Contents
 
 1. Purpose
@@ -281,9 +301,9 @@ decision:
 
   ignore_duplicates: true
 
-  default_duration: 2
+  default_duration: 2.5
 
-  default_intensity: 0.35
+  default_intensity: 0.40
 ```
 
 ---
@@ -317,6 +337,8 @@ Ocean:
 
   duration: 2
 ```
+
+Integer durations are valid: the decision engine accepts any number > 0 (int or float).
 
 ---
 

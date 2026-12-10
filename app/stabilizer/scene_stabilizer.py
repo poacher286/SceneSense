@@ -92,6 +92,14 @@ class SceneStabilizer:
             self.logger.debug("No clear winner in buffer, continuing to sample")
             return None
 
+        votes_for_dominant = vote_counts.get(dominant_scene, 0)
+        if votes_for_dominant < self.config["minimum_votes"]:
+            self.logger.debug(
+                "Dominant scene %s has %d votes (< minimum_votes %d), continuing to sample",
+                dominant_scene, votes_for_dominant, self.config["minimum_votes"],
+            )
+            return None
+
         if avg_confidence < self.config["confidence_threshold"]:
             self.logger.debug(
                 "Dominant scene %s has avg confidence %.2f, below threshold %.2f",

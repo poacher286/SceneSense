@@ -77,7 +77,7 @@ Phase 1
 
 Overall Progress
 
-Phase 1 implementation (SS-007 complete)
+Phase 1 implementation (SS-008 complete)
 
 Software
 
@@ -156,7 +156,7 @@ P0
 
 Status:
 
-🟡 — loader + defaults work (config/loader.py); YAML file, validation, env overrides not built
+🟢 — YAML config + loader + validation shipped (SS-008); environment overrides remain open (python-dotenv already available)
 
 Tasks:
 
@@ -601,6 +601,8 @@ Before Phase 1 release:
 🟢 SS-005 Boot repair & pipeline wiring (2026-12-10) — boot, capture → AI → stabilizer → bus pipeline, clean Ctrl+C shutdown, CI gate
 
 🟢 SS-007 Decision engine (2026-12-10) — rule pipeline, per-scent cooldown, mapping table, SceneChangedEvent + ScentTriggered outputs (bus-only)
+
+🟢 SS-008 Config YAML + latency quick-win (2026-12-10) — config.yaml overlay + fail-fast validation, enforced minimum_votes, capture_fps default 10 (<500 ms vote-phase budget), SS-007 parked closures
 
 ---
 

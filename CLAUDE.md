@@ -106,7 +106,7 @@ Configuration is centralized and externalized (default in `config/loader.py`):
 
 ```python
 {
-    "capture_fps": 5,              # Frames per second for screen capture
+    "capture_fps": 10,             # Frames per second for screen capture
     "serial_port": "/dev/tty.usbserial",  # USB port for ESP32
     "ai_model": "clip"             # AI model to use (CLIP, etc.)
 }

@@ -1,0 +1,133 @@
+"""Config loader tests (SS-008): defaults <- optional config.yaml overlay."""
+
+import logging
+from pathlib import Path
+
+import pytest
+import yaml
+
+from config.loader import ConfigLoader, ConfigError, DEFAULT_CONFIG
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _write(tmp_path, data=None, raw=None):
+    path = tmp_path / "config.yaml"
+    path.write_text(raw if raw is not None else yaml.safe_dump(data), encoding="utf-8")
+    return path
+
+
+def test_missing_file_returns_defaults(tmp_path):
+    loader = ConfigLoader(config_path=tmp_path / "nope.yaml")
+    assert loader.load() == DEFAULT_CONFIG
+
+
+def test_empty_file_returns_defaults(tmp_path):
+    assert ConfigLoader(config_path=_write(tmp_path, raw="")).load() == DEFAULT_CONFIG
+
+
+def test_overlay_merges_partially(tmp_path):
+    loader = ConfigLoader(config_path=_write(tmp_path, data={
+        "capture_fps": 20,
+        "stabilizer": {"minimum_votes": 4},
+    }))
+    config = loader.load()
+    assert config["capture_fps"] == 20
+    assert config["stabilizer"]["minimum_votes"] == 4
+    assert config["stabilizer"]["buffer_size"] == 5          # untouched default survives
+    assert config["stabilizer"]["confidence_threshold"] == 0.80
+
+
+def test_unknown_top_level_key_warns_and_is_ignored(tmp_path, caplog):
+    with caplog.at_level(logging.WARNING, logger="config.loader"):
+        config = ConfigLoader(config_path=_write(tmp_path, data={"nope": 1})).load()
+    assert any("nope" in r.getMessage() for r in caplog.records)
+    assert "nope" not in config
+
+
+def test_fps_default_is_10(tmp_path):
+    assert DEFAULT_CONFIG["capture_fps"] == 10
+    assert ConfigLoader(config_path=tmp_path / "nope.yaml").load()["capture_fps"] == 10
+
+
+def test_load_is_cwd_independent(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert ConfigLoader().load() == DEFAULT_CONFIG
+
+
+def test_non_mapping_top_level_raises(tmp_path):
+    with pytest.raises(ConfigError, match="mapping"):
+        ConfigLoader(config_path=_write(tmp_path, raw="- a\n- b\n")).load()
+
+
+def test_malformed_yaml_raises(tmp_path):
+    with pytest.raises(ConfigError):
+        ConfigLoader(config_path=_write(tmp_path, raw="capture_fps: [\n")).load()
+
+
+BAD_CASES = [
+    ({"capture_fps": 0}, "capture_fps"),
+    ({"capture_fps": 61}, "capture_fps"),
+    ({"capture_fps": "fast"}, "capture_fps"),
+    ({"capture_fps": True}, "capture_fps"),            # bool must not pass as int
+    ({"serial_port": 5}, "serial_port"),
+    ({"ai_model": ""}, "ai_model"),
+    ({"logging_config": "loud"}, "logging_config"),   # section must be a mapping
+    ({"logging_config": {"level": "VERBOSE"}}, "level"),
+    ({"logging_config": {"max_file_size_mb": 0}}, "max_file_size_mb"),
+    ({"logging_config": {"keep_last_files": 0}}, "keep_last_files"),
+    ({"stabilizer": {"buffer_size": 1}}, "buffer_size"),
+    ({"stabilizer": {"minimum_votes": 0}}, "minimum_votes"),
+    ({"stabilizer": {"buffer_size": 3, "minimum_votes": 4}}, "minimum_votes"),
+    ({"stabilizer": {"confidence_threshold": 1.5}}, "confidence_threshold"),
+    ({"stabilizer": {"enable_vote_weighting": "yes"}}, "enable_vote_weighting"),
+    ({"decision": {"cooldown_seconds": -1}}, "cooldown_seconds"),
+    ({"decision": {"default_intensity": 1.2}}, "default_intensity"),
+    ({"decision": {"default_duration": 0}}, "default_duration"),
+    ({"decision": {"scene_mappings": "Forest"}}, "scene_mappings"),
+    ({"decision": {"scene_mappings": {"Forest": "Pine"}}}, "Forest"),
+    ({"decision": {"scene_mappings": {"Forest": {"scent": ""}}}}, "scent"),
+    ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 2.0}}}}, "intensity"),
+    ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "duration": 0}}}}, "duration"),
+]
+
+
+@pytest.mark.parametrize("overlay,expected_key", BAD_CASES)
+def test_invalid_values_raise_config_error(tmp_path, overlay, expected_key):
+    loader = ConfigLoader(config_path=_write(tmp_path, data=overlay))
+    with pytest.raises(ConfigError, match=expected_key):
+        loader.load()
+
+
+def test_first_violation_wins_in_fixed_order(tmp_path):
+    loader = ConfigLoader(config_path=_write(tmp_path, data={"capture_fps": 0, "ai_model": ""}))
+    with pytest.raises(ConfigError, match="capture_fps"):
+        loader.load()
+
+
+def test_valid_overlay_passes(tmp_path):
+    loader = ConfigLoader(config_path=_write(tmp_path, data={
+        "capture_fps": 20,
+        "decision": {"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 0.0}}},
+    }))
+    config = loader.load()
+    assert config["capture_fps"] == 20
+    assert config["decision"]["scene_mappings"]["Forest"]["intensity"] == 0.0
+
+
+def test_shipped_config_matches_defaults():
+    # D2/FR3: the repo ships config.yaml; it must stay exactly in sync with
+    # DEFAULT_CONFIG (one source of truth, guarded against drift).
+    path = REPO_ROOT / "config.yaml"
+    assert path.exists(), "repo must ship config.yaml (SS-008 D2)"
+    assert yaml.safe_load(path.read_text(encoding="utf-8")) == DEFAULT_CONFIG
+
+
+def test_non_utf8_file_raises_config_error(tmp_path):
+    # Final-review Important #2: a non-UTF-8 config.yaml (e.g. saved as
+    # cp1252) must fail with ConfigError "unreadable", not a raw
+    # UnicodeDecodeError traceback.
+    path = tmp_path / "config.yaml"
+    path.write_bytes(b"capture_fps: 10\n# caf\xe9 comment\n")
+    with pytest.raises(ConfigError, match="unreadable"):
+        ConfigLoader(config_path=path).load()
