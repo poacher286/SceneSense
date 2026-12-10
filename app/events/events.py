@@ -18,7 +18,10 @@ class SceneDetected:
 
 @dataclass(slots=True)
 class SceneChanged:
-    """Reserved for the decision engine (Phase 2); not yet published."""
+    """Published on the bus as "SceneChangedEvent" (SS-007 FR3; D2 convention).
+
+    Bus payload dict adds: {"previous_scene", "current_scene", "timestamp"}.
+    """
 
     previous_scene: str | None
     current_scene: str
@@ -26,6 +29,13 @@ class SceneChanged:
 
 @dataclass(slots=True)
 class ScentTriggered:
-    """Subscribed on the bus by name: "ScentTriggered" (bootstrap.py:118)."""
+    """Published on the bus as "ScentTriggered" (no "Event" suffix — pinned by
+    bootstrap.py:136 and SS-007 D2).
+
+    Bus payload dict: {"scene", "scent", "intensity", "duration", "timestamp"}.
+    intensity/duration defaults match the SS-007 D6 config defaults.
+    """
 
     scene: str
+    intensity: float = 0.40
+    duration: float = 2.5

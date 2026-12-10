@@ -5,6 +5,7 @@ import os
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 
 import numpy as np
 import pytest
@@ -61,13 +62,17 @@ def boot(monkeypatch):
     daemon threads never outlive the monkeypatch patches."""
     booted = []
 
-    def _boot(log_level=None, stabilizer_factory=None):
+    def _boot(log_level=None, stabilizer_factory=None, decision_engine_factory=None):
         # Q2: mss is always mocked, never a real display.
         monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
         monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
         if stabilizer_factory is not None:
             monkeypatch.setattr(
                 "app.stabilizer.scene_stabilizer.SceneStabilizer", stabilizer_factory
+            )
+        if decision_engine_factory is not None:
+            monkeypatch.setattr(
+                "app.decision.decision_engine.DecisionEngine", decision_engine_factory
             )
         # Deviation from the brief's fixture (rest identical): Logger caches
         # one stdlib logger + console handler per name forever (scenesense,
@@ -112,6 +117,7 @@ def test_happy_path_initializes_all_modules(boot):
     assert app.stabilizer is not None
     assert app.capture is not None
     assert app.device is not None
+    assert app.decision is not None
 
 
 def test_happy_path_logs_no_errors(boot, caplog):
@@ -368,3 +374,72 @@ def test_run_forever_waits_in_slices_so_ctrl_c_is_deliverable(boot, monkeypatch)
         "Ctrl+C (KeyboardInterrupt) is undeliverable while it blocks"
     )
     assert all(w <= 1.0 for w in waits), f"unbounded wait slice: {waits}"
+
+
+def test_decision_engine_wired_on_happy_boot(boot):
+    app = boot()
+    changes = []
+    scents = []
+    app.event_bus.subscribe("SceneChangedEvent", changes.append)
+    app.event_bus.subscribe("ScentTriggered", scents.append)
+    app.event_bus.publish(
+        "StableSceneDetectedEvent",
+        {"scene": "Forest", "confidence": 0.9, "votes": 5,
+         "timestamp": datetime.now(timezone.utc)},
+    )
+    assert len(changes) == 1
+    assert changes[0]["previous_scene"] is None
+    assert changes[0]["current_scene"] == "Forest"
+    assert len(scents) == 1
+    assert scents[0]["scent"] == "Pine"
+    assert scents[0]["intensity"] == 0.35
+    assert scents[0]["duration"] == 2.0
+
+
+def test_degraded_boot_when_decision_engine_fails(boot, capsys, caplog):
+    def broken_factory(*args, **kwargs):
+        raise RuntimeError("decision exploded")
+
+    with caplog.at_level(logging.INFO):
+        app = boot(decision_engine_factory=broken_factory)
+    out = capsys.readouterr().out
+    assert "DEGRADED" in out
+    assert "decision engine" in out
+    assert app.decision is None
+    assert any(
+        r.levelno >= logging.ERROR
+        and "Failed to initialize decision engine" in r.getMessage()
+        for r in caplog.records
+    )
+    # Green pin: a degraded boot must not raise when stable scenes arrive.
+    app.event_bus.publish(
+        "StableSceneDetectedEvent",
+        {"scene": "Forest", "confidence": 0.9, "votes": 5,
+         "timestamp": datetime.now(timezone.utc)},
+    )
+
+
+def test_banner_names_both_degraded_components(boot, capsys):
+    def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    boot(stabilizer_factory=broken, decision_engine_factory=broken)
+    out = capsys.readouterr().out
+    assert "DEGRADED" in out
+    assert "stabilizer" in out
+    assert "decision engine" in out
+
+
+def test_scene_changed_publish_is_warning_free(boot, caplog):
+    # SS-007 D11: the placeholder subscriber keeps v1 publishes warning-free.
+    app = boot()
+    changes = []
+    app.event_bus.subscribe("SceneChangedEvent", changes.append)
+    with caplog.at_level(logging.WARNING):
+        app.event_bus.publish(
+            "StableSceneDetectedEvent",
+            {"scene": "Forest", "confidence": 0.9, "votes": 5,
+             "timestamp": datetime.now(timezone.utc)},
+        )
+    assert len(changes) == 1
+    assert not any("No subscribers" in r.getMessage() for r in caplog.records)

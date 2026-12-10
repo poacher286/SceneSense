@@ -1,0 +1,302 @@
+"""Decision engine unit tests (SS-007 T2)."""
+
+import logging
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from app.decision.decision_engine import DecisionEngine
+from app.events.event_bus import EventBus
+from config.loader import ConfigLoader
+
+DECISION_CONFIG = ConfigLoader().load()["decision"]
+
+
+class FakeClock:
+    """Injectable monotonic clock (spec D4): deterministic cooldown tests, zero sleeps."""
+
+    def __init__(self, start: float = 1000.0):
+        self.now = start
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds: float):
+        self.now += seconds
+
+
+class _StubLogger:
+    # EventBus.publish reads logger.level unconditionally (house pattern,
+    # test_pipeline_integration.py). Engine logs go to _RecordingStubLogger.
+    level = logging.INFO
+
+    def debug(self, message, *args, **extra):
+        pass
+
+    def info(self, message, *args, **extra):
+        pass
+
+    def warning(self, message, *args, **extra):
+        pass
+
+    def error(self, message, *args, **extra):
+        pass
+
+
+class _RecordingStubLogger:
+    """Captures engine log calls; formats %-style args like stdlib."""
+
+    level = logging.INFO
+
+    def __init__(self):
+        self.warnings = []
+        self.debugs = []
+
+    def debug(self, message, *args, **extra):
+        self.debugs.append(message % args if args else message)
+
+    def info(self, message, *args, **extra):
+        pass
+
+    def warning(self, message, *args, **extra):
+        self.warnings.append(message % args if args else message)
+
+    def error(self, message, *args, **extra):
+        self.warnings.append(message % args if args else message)
+
+
+def _stable(scene, confidence=0.9, votes=5):
+    return {
+        "scene": scene,
+        "confidence": confidence,
+        "votes": votes,
+        "timestamp": datetime.now(timezone.utc),
+    }
+
+
+@pytest.fixture
+def make_engine():
+    """Factory: real EventBus + real engine + fake clock + recording logger.
+
+    The fixture wires the subscription exactly as bootstrap does at runtime
+    (subscriber IS the callback, D5), so tests publish on the bus like production.
+    """
+
+    def _make(config=None):
+        bus = EventBus(_StubLogger())
+        spy = _RecordingStubLogger()
+        clock = FakeClock(start=1000.0)
+        changes = []
+        scents = []
+        bus.subscribe("SceneChangedEvent", changes.append)
+        bus.subscribe("ScentTriggered", scents.append)
+        engine = DecisionEngine(
+            bus,
+            config=config if config is not None else DECISION_CONFIG,
+            logger=spy,
+            now_fn=clock,
+        )
+        bus.subscribe("StableSceneDetectedEvent", engine.on_stable_scene)
+        return SimpleNamespace(
+            bus=bus, spy=spy, clock=clock, changes=changes, scents=scents, engine=engine
+        )
+
+    return _make
+
+
+# --- Cycle A: core rules ---
+
+
+def test_first_stable_scene_publishes_change_and_scent(make_engine):
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert len(e.changes) == 1
+    assert e.changes[0]["previous_scene"] is None
+    assert e.changes[0]["current_scene"] == "Forest"
+    assert isinstance(e.changes[0]["timestamp"], datetime)
+    assert len(e.scents) == 1
+    assert e.scents[0]["scene"] == "Forest"
+    assert e.scents[0]["scent"] == "Pine"
+    assert e.scents[0]["intensity"] == 0.35
+    assert e.scents[0]["duration"] == 2.0
+    assert isinstance(e.scents[0]["timestamp"], datetime)
+
+
+def test_duplicate_scene_ignored(make_engine):
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert len(e.changes) == 1
+    assert len(e.scents) == 1
+
+
+def test_transition_publishes_change_and_new_scent(make_engine):
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    e.bus.publish("StableSceneDetectedEvent", _stable("Ocean"))
+    assert [c["current_scene"] for c in e.changes] == ["Forest", "Ocean"]
+    assert e.changes[1]["previous_scene"] == "Forest"
+    assert e.scents[1]["scent"] == "SeaBreeze"
+    assert e.scents[1]["intensity"] == 0.30
+    assert e.scents[1]["duration"] == 2.0
+
+
+def test_unknown_scene_warns_and_ignores(make_engine):
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Desert"))
+    assert e.changes == []
+    assert e.scents == []
+    assert any("Desert" in w for w in e.spy.warnings)
+
+
+def test_invalid_payload_warns_and_never_raises(make_engine):
+    # Review Focus #1: malformed payloads are logged and ignored, never fatal.
+    e = make_engine()
+    for bad in ({}, {"scene": None}, {"scene": 42}, {"scene": ""}):
+        e.bus.publish("StableSceneDetectedEvent", bad)
+    assert e.changes == []
+    assert e.scents == []
+    assert e.spy.warnings
+
+
+# --- Cycle B: cooldown, validation, defaults ---
+
+
+def test_cooldown_suppresses_same_scent_within_window(make_engine):
+    # D3: every transition stands (3 changes); the second Pine is suppressed.
+    e = make_engine()
+    for scene in ("Forest", "Ocean", "Forest"):
+        e.bus.publish("StableSceneDetectedEvent", _stable(scene))
+    assert len(e.changes) == 3
+    assert [c["current_scene"] for c in e.changes] == ["Forest", "Ocean", "Forest"]
+    assert [s["scent"] for s in e.scents] == ["Pine", "SeaBreeze"]
+
+
+def test_cooldown_expires_with_fake_clock(make_engine):
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    e.bus.publish("StableSceneDetectedEvent", _stable("Ocean"))
+    e.clock.advance(15.1)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert len(e.changes) == 3
+    assert [s["scent"] for s in e.scents] == ["Pine", "SeaBreeze", "Pine"]
+
+
+def test_cooldown_boundary_exactly_at_threshold_fires(make_engine):
+    # Review Focus #2: suppression is elapsed < cooldown; exactly at the edge it fires.
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    e.bus.publish("StableSceneDetectedEvent", _stable("Ocean"))
+    e.clock.advance(15.0)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert [s["scent"] for s in e.scents] == ["Pine", "SeaBreeze", "Pine"]
+
+
+def test_per_scent_cooldown_independent(make_engine):
+    # Pine's cooldown must not block Petrichor (and vice versa).
+    e = make_engine()
+    for scene in ("Forest", "Rain", "Forest", "Rain"):
+        e.bus.publish("StableSceneDetectedEvent", _stable(scene))
+    assert len(e.changes) == 4
+    assert [s["scent"] for s in e.scents] == ["Pine", "Petrichor"]
+
+
+def test_flag_off_duplicate_reevaluates_without_change_event(make_engine):
+    # D3: flag off -> duplicate re-evaluated (scent may fire) but NOT a transition.
+    e = make_engine(config={**DECISION_CONFIG, "ignore_duplicates": False})
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert len(e.changes) == 1
+    assert len(e.scents) == 1  # second Pine still within cooldown
+    e.clock.advance(15.1)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert len(e.changes) == 1  # flag-off duplicate never fires SceneChangedEvent
+    assert [s["scent"] for s in e.scents] == ["Pine", "Pine"]
+
+
+def test_suppressed_attempt_does_not_reset_cooldown_anchor(make_engine):
+    # D4: a cooldown-suppressed attempt must NOT move the emission anchor.
+    e = make_engine(config={**DECISION_CONFIG, "ignore_duplicates": False})
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))  # t=1000: fires, anchor=1000
+    e.clock.advance(10)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))  # 10 < 15: suppressed
+    assert len(e.changes) == 1  # flag-off duplicate never fires SceneChangedEvent
+    e.clock.advance(6)  # elapsed 16 >= 15 from anchor 1000
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert len(e.changes) == 1  # anchor regression would see elapsed 6 and suppress
+    assert [s["scent"] for s in e.scents] == ["Pine", "Pine"]
+
+
+def test_invalid_mapping_entries_skipped_with_warning(make_engine):
+    config = {
+        "scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2.0},
+            "Rain": {"scent": "Petrichor", "intensity": 1.5, "duration": 3.0},
+            "Ocean": {"scent": "", "intensity": 0.30, "duration": 2.0},
+            "Snow": {"scent": "ColdMint", "intensity": 0.25, "duration": 0},
+        }
+    }
+    e = make_engine(config=config)
+    assert any("Rain" in w for w in e.spy.warnings)
+    assert any("Ocean" in w for w in e.spy.warnings)
+    assert any("Snow" in w for w in e.spy.warnings)
+    for scene in ("Rain", "Ocean", "Snow"):
+        e.bus.publish("StableSceneDetectedEvent", _stable(scene))
+    assert e.changes == []
+    assert e.scents == []
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert [s["scent"] for s in e.scents] == ["Pine"]
+
+
+def test_missing_config_keys_fall_back_to_defaults(make_engine):
+    # Review Focus #3: entry-level fallback + top-level defaults (D6).
+    config = {"scene_mappings": {"Forest": {"scent": "Pine"}}}
+    e = make_engine(config=config)
+    assert e.engine.config["cooldown_seconds"] == 15
+    assert e.engine.config["ignore_duplicates"] is True
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert e.scents[0]["intensity"] == 0.40
+    assert e.scents[0]["duration"] == 2.5
+
+
+def test_empty_mappings_engine_ignores_all(make_engine):
+    # Review Focus #4: empty mappings -> constructs with a warning, ignores everything.
+    e = make_engine(config={"scene_mappings": {}})
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert e.changes == []
+    assert e.scents == []
+    assert e.spy.warnings
+
+
+def test_non_numeric_duration_warns_and_skips_without_raising(make_engine):
+    # Review round 1 (Important): a quoted/typed-wrong duration must not crash
+    # construction — warn+skip like every other invalid entry.
+    config = {
+        "scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2.0},
+            "Swamp": {"scent": "Moss", "intensity": 0.30, "duration": "3.0"},
+        }
+    }
+    e = make_engine(config=config)
+    assert any("Swamp" in w for w in e.spy.warnings)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Swamp"))
+    assert e.changes == []
+    assert e.scents == []
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert [s["scent"] for s in e.scents] == ["Pine"]
+
+
+def test_integer_duration_accepted(make_engine):
+    # Review r2: YAML/JSON parse `duration: 2` as int; it must be accepted (no
+    # scene-named warning) and emitted with that duration value.
+    config = {
+        "scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2},
+        }
+    }
+    e = make_engine(config=config)
+    assert not [w for w in e.spy.warnings if "Forest" in w]
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert e.scents[0]["scent"] == "Pine"
+    assert e.scents[0]["duration"] == 2

@@ -69,8 +69,8 @@ Game Window → Screen Capture → AI Recognition → Scene Stabilization
 | `config` | Loads configuration from YAML/JSON | `loader.py` |
 | `capture` | Captures screen frames using PyAutoGUI/MSS | `capture.py`, `frame.py`, `monitor.py` |
 | `ai` | Runs scene recognition models (CLIP, etc.) | `ai_engine.py` |
-| `stabilizer` | Smooths AI predictions to reduce noise | *(TODO)* |
-| `decision` | Detects meaningful scene transitions | *(TODO)* |
+| `stabilizer` | Smooths AI predictions to reduce noise | `scene_stabilizer.py` |
+| `decision` | Detects meaningful scene transitions | `decision_engine.py` |
 | `device` | Manages hardware communication via USB serial | `serial_controller.py` |
 | `events` | Event bus for module communication | `event_bus.py`, `events.py` |
 | `ui` | Desktop dashboard UI (PySide6) | *(TODO)* |

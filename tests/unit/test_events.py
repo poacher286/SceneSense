@@ -26,7 +26,7 @@ def test_scent_triggered_fields():
 
 def test_bus_string_mapping_documented():
     # D2: the bus strings are the contract; dataclasses exist so imports resolve.
-    # "ScentTriggered" is subscribed by name in bootstrap.py:118.
+    # "ScentTriggered" is subscribed by name in bootstrap.py:136.
     assert ScentTriggered.__name__ == "ScentTriggered"
     # SceneDetected is published under bus string "SceneDetectedEvent"
     # (ai_engine.py:77); the dataclass name differs by design.
@@ -35,3 +35,11 @@ def test_bus_string_mapping_documented():
 
 def test_frame_captured_still_importable():
     assert FrameCaptured is not None
+
+
+def test_scent_triggered_has_intensity_duration_defaults():
+    # SS-007 FR8: defaults match the D6 config defaults; positional construction stays valid.
+    event = ScentTriggered(scene="Forest")
+    assert event.intensity == 0.40
+    assert event.duration == 2.5
+    assert ScentTriggered("Forest", 0.5, 3.0).duration == 3.0

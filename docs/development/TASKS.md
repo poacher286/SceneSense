@@ -77,11 +77,11 @@ Phase 1
 
 Overall Progress
 
-Phase 1 implementation (SS-005 complete)
+Phase 1 implementation (SS-007 complete)
 
 Software
 
-Pipeline wired: capture → AI → stabilizer → bus; decision engine next
+Pipeline wired end-to-end: capture → AI → stabilizer → decision engine → bus (SS-007)
 
 Hardware
 
@@ -272,7 +272,7 @@ P0
 
 Status:
 
-🔴 — next up; designs documented (DECISION_ENGINE.md, SCENT_MAPING.md)
+🟢 — implemented (SS-007): rule pipeline, per-scent cooldown, mapping table, bus outputs
 
 Tasks:
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🟡 — 117 tests green; CI gate live (lint + test on every PR); coverage not built.
+🟡 — 141 tests green; CI gate live (lint + test on every PR); coverage not built.
 
 Tasks:
 
@@ -599,6 +599,8 @@ Before Phase 1 release:
 🟢 Deployment strategy
 
 🟢 SS-005 Boot repair & pipeline wiring (2026-12-10) — boot, capture → AI → stabilizer → bus pipeline, clean Ctrl+C shutdown, CI gate
+
+🟢 SS-007 Decision engine (2026-12-10) — rule pipeline, per-scent cooldown, mapping table, SceneChangedEvent + ScentTriggered outputs (bus-only)
 
 ---
 
