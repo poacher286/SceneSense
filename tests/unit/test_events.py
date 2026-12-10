@@ -35,3 +35,11 @@ def test_bus_string_mapping_documented():
 
 def test_frame_captured_still_importable():
     assert FrameCaptured is not None
+
+
+def test_scent_triggered_has_intensity_duration_defaults():
+    # SS-007 FR8: defaults match the D6 config defaults; positional construction stays valid.
+    event = ScentTriggered(scene="Forest")
+    assert event.intensity == 0.40
+    assert event.duration == 2.5
+    assert ScentTriggered("Forest", 0.5, 3.0).duration == 3.0
