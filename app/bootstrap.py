@@ -109,7 +109,7 @@ class Bootstrap:
                             # Keep existing path if can't update it
                             pass  # Log handled by outer except block
         except OSError as e:
-            self.logger.debug(
+            self.logger.error(
                 f"Failed to create or configure log directory {log_dir}: {e}"
             )
         except PermissionError as e:
@@ -131,7 +131,7 @@ class Bootstrap:
             self.event_bus.subscribe(ScentTriggered.__name__, lambda data: None)
             self.logger.debug(f"Subscribed to {ScentTriggered.__name__} events")
         except Exception as e:
-            self.logger.warning(f"Failed to subscribe to ScentTriggered events: {e}")
+            self.logger.error(f"Failed to subscribe to ScentTriggered events: {e}")
 
         self.logger.info("Event Bus initialized with %d subscribers", len(self.event_bus.metrics))
 
@@ -148,7 +148,7 @@ class Bootstrap:
                 os.makedirs("logs/crash_reports", exist_ok=True)
                 self.logger.debug(f"Crash reports directory ready: logs/crash_reports")
             except PermissionError as e:
-                self.logger.warning(f"Cannot create crash reports directory: {e}")
+                self.logger.error(f"Cannot create crash reports directory: {e}")
 
             self.logger.info("Crash Reporter initialized")
 
@@ -191,7 +191,7 @@ class Bootstrap:
             self.logger.info("Scene Stabilizer initialized")
 
         except ImportError as e:
-            self.logger.warning(f"Could not import SceneStabilizer: {e}")
+            self.logger.error(f"Could not import SceneStabilizer: {e}")
             self.stabilizer = None
         except Exception as e:
             self.logger.error(f"Failed to initialize stabilizer: {e}", exc_info=True)

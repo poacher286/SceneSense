@@ -134,3 +134,18 @@ class TestFileHandlerSetup:
         monkeypatch.setattr("app.logger.logger._RotatingFileHandler", broken)
         logger = Logger("test.handler.broken")  # must not raise
         assert len(logger.logger.handlers) == 1  # console only
+
+    def test_file_handler_failure_logs_error(self, tmp_path, monkeypatch, caplog):
+        # NFR2: boot-path handler failure must surface at ERROR, not warning.
+        monkeypatch.chdir(tmp_path)
+
+        def broken(*args, **kwargs):
+            raise OSError("disk unavailable")
+
+        monkeypatch.setattr("app.logger.logger._RotatingFileHandler", broken)
+        with caplog.at_level(logging.ERROR):
+            Logger("test.handler.errorlevel")
+        assert any(
+            r.levelno >= logging.ERROR and "Cannot create log" in r.getMessage()
+            for r in caplog.records
+        )

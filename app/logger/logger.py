@@ -72,10 +72,10 @@ class Logger:
             self.logger.addHandler(file_handler)
         except OSError as e:
             # If logs directory can't be created (permission/exists), continue with console only
-            self.logger.warning(f"Cannot create log directory {log_file}: {e}")
+            self.logger.error(f"Cannot create log directory {log_file}: {e}")
         except Exception as e:
             # Catch-all for unexpected errors during handler setup
-            self.logger.debug(f"Unexpected error in _setup_handlers: {e}")
+            self.logger.error(f"Unexpected error in _setup_handlers: {e}")
 
     # Parameter named msg (stdlib convention), not message: callers may pass
     # message= as a flat extra, which _log drops as a reserved key (D1).
