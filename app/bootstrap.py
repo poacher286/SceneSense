@@ -259,7 +259,10 @@ class Bootstrap:
     def run_forever(self) -> None:
         if self._stop_event is None:
             raise RuntimeError("start() has not been called")
-        self._stop_event.wait()
+        # Sliced so Ctrl+C is deliverable: Windows raises KeyboardInterrupt
+        # only at bytecode boundaries; an untimed wait() would swallow it.
+        while not self._stop_event.wait(0.2):
+            pass
 
     def stop(self) -> None:
         """Signal the pipeline thread to stop and wait for it (idempotent)."""

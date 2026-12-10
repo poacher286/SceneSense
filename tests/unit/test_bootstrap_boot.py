@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import threading
 import time
 
 import numpy as np
@@ -332,3 +333,38 @@ def test_main_keyboard_interrupt_stops_cleanly(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["main.py"])
     app.main.main()  # must not raise
     assert created[0].stopped is True
+
+
+def test_run_forever_waits_in_slices_so_ctrl_c_is_deliverable(boot, monkeypatch):
+    # Manual smoke 2026-12-10 (checklist item 3): Ctrl+C in a real terminal did
+    # nothing and logs kept printing. On Windows, CPython raises
+    # KeyboardInterrupt only at bytecode boundaries; a main thread blocked in an
+    # untimed Event.wait() never reaches one, so main.py's except never fires.
+    # Repro: untimed wait -> KI never delivered; sliced wait -> KI delivered.
+    app = boot()
+    waits = []
+    real_wait = app._stop_event.wait
+
+    def spy_wait(timeout=None):
+        waits.append(timeout)
+        return real_wait(timeout)
+
+    monkeypatch.setattr(app._stop_event, "wait", spy_wait)
+    finished = threading.Event()
+
+    def runner():
+        app.run_forever()
+        finished.set()
+
+    t = threading.Thread(target=runner, daemon=True)
+    t.start()
+    time.sleep(0.5)  # let run_forever slice a few times
+    app.stop()  # set the event; runner must return
+    t.join(timeout=5)
+    assert finished.is_set(), "run_forever did not return after stop()"
+    assert waits, "run_forever never observed the stop event"
+    assert all(w is not None for w in waits), (
+        f"run_forever blocked on untimed wait() {waits.count(None)}x - "
+        "Ctrl+C (KeyboardInterrupt) is undeliverable while it blocks"
+    )
+    assert all(w <= 1.0 for w in waits), f"unbounded wait slice: {waits}"
