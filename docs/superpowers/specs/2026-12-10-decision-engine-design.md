@@ -218,4 +218,9 @@ Nothing consumes `"SceneChangedEvent"` in v1 (the device controller is deferred)
 
 ## Approval Status
 
-**Status:** ⏳ **Pending user approval** — draft committed 2026-12-10 (09c549d); builder check complete, its three questions settled inline (Open Questions #3). Q1/Q2 are user-decided; the spec-ID bump to SS-007, D3 (incl. the flag-off clause), the D4 emission-anchor line, D6, D8, D9, and D11 are my calls — flagged inline for review while reading.
+**Status:** ✅ **Approved 2026-12-10** — user approved the spec ("approved"). Builder check complete; its three questions settled inline (Open Questions #3). Q1/Q2 are user-decided; the spec-ID bump to SS-007, D3 (incl. the flag-off clause), the D4 emission-anchor line, D6, D8, D9, and D11 stood as my calls at approval.
+
+Next steps (SS-005 precedent):
+1. Invoke `writing-plans` skill → detailed implementation plan
+2. User approves the implementation approach
+3. Implementation begins with TDD: Phase 1 → gates → Phase 2 → Phase 3
