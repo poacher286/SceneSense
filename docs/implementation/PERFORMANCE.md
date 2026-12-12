@@ -6,6 +6,23 @@
 
 ---
 
+# Current State (SS-010, 2026-12-12)
+
+- **Measured 4K baseline (2026-12-12 E2E, pre-SS-010):** mss grab + NumPy copy
+  p50 56 ms / p90 72 ms; CLIP ViT-B/32 inference p50 87 ms; the old single
+  capture→AI thread with a flat `wait(1/fps)` after the work ran at ~3 fps.
+- **Rate model after SS-010:** iteration cost = grab + resize (+ inference on
+  the AI thread); loop rate = `min(capture_fps, 1/work)` because the capture
+  loop sleeps only the remaining time to the next deadline. Overruns skip
+  missed deadlines — no catch-up burst.
+- **Quorum budget:** 3 votes at `capture_fps=10` ≈ 0.3 s from first to third
+  detection, inside the <500 ms end-to-end criterion; verified manually on
+  hardware (SS-010 T5) from DEBUG "AI prediction" line spacing.
+- **Monitoring surface:** one INFO `Capture metrics:` line every 5 s (fps,
+  capture/resize/inference p50+max, drops); per-frame lines at DEBUG.
+
+---
+
 # Table of Contents
 
 1. Purpose

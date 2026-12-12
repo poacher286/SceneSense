@@ -6,6 +6,28 @@
 
 ---
 
+# Current State (SS-010, 2026-12-12)
+
+- **Thread split:** capture thread (grab + resize, rate-correct deadline) and AI
+  consumer thread run separately, joined by `LatestFrameSlot`
+  (`app/capture/frame_queue.py`): one slot, drop-oldest, `drop_count` exposed.
+  `Bootstrap._capture_loop` / `_ai_loop`; `stop()` sets the stop event and joins
+  both threads.
+- **Resize pipeline:** `capture_max_side` (config, default 1280, validated
+  256–3840) downscales with cv2.INTER_AREA when the source exceeds it; smaller
+  sources are never upscaled.
+- **FPS limiter:** rate-correct deadline — the loop sleeps only the remaining
+  time to the next deadline; an overrun skips missed deadlines instead of
+  replaying them as a catch-up burst.
+- **Metrics:** `CaptureMetrics` (`app/capture/metrics.py`) accumulates stage
+  timings, loop ticks and drops under one lock; the capture loop summarizes to
+  one INFO line every 5 s (`Capture metrics: fps=... drops=...`). Per-frame
+  "Frame captured successfully" and "AI prediction:" lines are DEBUG.
+- Measured 4K baseline before SS-010: ~3 fps loop (grab p50 56 ms + inference
+  p50 87 ms + flat 100 ms wait per iteration). See PERFORMANCE.md.
+
+---
+
 # Table of Contents
 
 1. Purpose
