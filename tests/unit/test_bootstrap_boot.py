@@ -120,6 +120,15 @@ def test_happy_path_initializes_all_modules(boot):
     assert app.decision is not None
 
 
+def test_ai_receives_config_vocabulary(boot):
+    # D6: bootstrap derives the label vocabulary from decision.scene_mappings.
+    from config.loader import ConfigLoader
+
+    app = boot()
+    expected = sorted(ConfigLoader().load()["decision"]["scene_mappings"].keys())
+    assert app.ai.scene_labels == expected
+
+
 def test_happy_path_logs_no_errors(boot, caplog):
     with caplog.at_level(logging.INFO):
         boot()
