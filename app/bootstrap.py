@@ -359,10 +359,14 @@ class Bootstrap:
         s = self._metrics.summary()
         self.logger.info(
             "Capture metrics: fps=%.1f capture p50=%.1fms max=%.1fms "
-            "resize p50=%.1fms inference p50=%.1fms drops=%d",
+            "resize p50=%.1fms max=%.1fms inference p50=%.1fms max=%.1fms drops=%d",
             s["fps"], s["capture_ms_p50"], s["capture_ms_max"],
-            s["resize_ms_p50"], s["inference_ms_p50"], s["drops"],
+            s["resize_ms_p50"], s["resize_ms_max"],
+            s["inference_ms_p50"], s["inference_ms_max"], s["drops"],
         )
+        # Reset so the next line describes only the new interval ("one line
+        # every 5 s" = per-window fps/drops/p50, not a run average).
+        self._metrics.reset_window()
 
     def run_forever(self) -> None:
         if self._stop_event is None:

@@ -580,6 +580,41 @@ def test_metrics_line_emitted_on_interval(boot, caplog):
     assert any("Capture metrics:" in r.getMessage() for r in caplog.records)
 
 
+def test_metrics_line_carries_p50_and_max_for_all_stages(boot, caplog):
+    # SS-010 review: the spec and PERFORMANCE.md promise "capture/resize/
+    # inference p50+max" on the 5 s line; resize max and inference max
+    # were computed but never printed.
+    app = boot()
+    app.stop()
+    # Clear samples the capture thread recorded before stop(), or the p50s
+    # below are medians of real captures + these values.
+    app._metrics.reset_window()
+    app._metrics.record_capture(10.0)
+    app._metrics.record_resize(1.0)
+    app._metrics.record_inference(50.0)
+    app._metrics.record_loop()
+    with caplog.at_level(logging.INFO):
+        app._log_metrics()
+    line = next(
+        r.getMessage() for r in caplog.records if "Capture metrics:" in r.getMessage()
+    )
+    assert "capture p50=10.0ms max=10.0ms" in line
+    assert "resize p50=1.0ms max=1.0ms" in line
+    assert "inference p50=50.0ms max=50.0ms" in line
+
+
+def test_metrics_emit_resets_window(boot):
+    # SS-010 review: fps/drops/p50 must describe the interval since the last
+    # emit ("one INFO line every 5 s"), not the run average since boot.
+    app = boot()
+    app.stop()
+    app._metrics.record_loop()
+    app._metrics.record_drop()
+    app._log_metrics()
+    s = app._metrics.summary()
+    assert s["ticks"] == 0 and s["drops"] == 0
+
+
 def test_ai_keeps_up_at_configured_fps(boot, monkeypatch):
     # The <500 ms quorum criterion needs the AI consumer to keep pace with
     # capture at the configured fps: 3 votes at 10 fps = 0.3 s.

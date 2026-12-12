@@ -328,6 +328,21 @@ class TestTimingContextManager:
 
         # Should complete without error
 
+    def test_timeit_debug_level_goes_to_debug(self, caplog):
+        """SS-010 review: timeit takes a level so per-frame operation lines
+        can be demoted to DEBUG instead of logging at INFO every frame."""
+        logger = Logger(level=logging.DEBUG)
+
+        with caplog.at_level(logging.DEBUG):
+            with logger.timeit("quiet_operation", level=logging.DEBUG):
+                pass
+
+        completed = [
+            r for r in caplog.records if "Operation completed" in r.getMessage()
+        ]
+        assert len(completed) == 1
+        assert completed[0].levelno == logging.DEBUG
+
 
 class TestCrashReporter:
     """Test crash report generation functionality."""

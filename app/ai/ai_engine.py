@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 
 import numpy as np
@@ -113,7 +114,9 @@ class AIEngine:
             if not self._ensure_model():
                 return (None, 0.0)  # load failure already logged once (D4 latch)
             image = self._preprocess(frame_data)
-            with self.logger.timeit("ai_inference"):
+            # DEBUG: at capture rate this line is ~9 INFO lines/s (SS-010);
+            # inference p50/max on the 5 s metrics line carries it at INFO.
+            with self.logger.timeit("ai_inference", level=logging.DEBUG):
                 scene, confidence = self._classify(image)
             return (scene, confidence)
 
