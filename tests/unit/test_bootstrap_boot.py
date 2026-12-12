@@ -193,10 +193,10 @@ def test_degraded_boot_ignores_scene_events(boot):
     app.event_bus.publish("SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9})
 
 
-def test_pipeline_thread_alive_after_start(boot):
+def test_capture_and_ai_threads_alive(boot):
     app = boot()
-    assert app._pipeline_thread is not None
-    assert app._pipeline_thread.is_alive()
+    assert app._capture_thread.is_alive()
+    assert app._ai_thread.is_alive()
 
 
 def test_pipeline_loop_captures_at_configured_fps(boot, monkeypatch):
@@ -239,7 +239,7 @@ def test_pipeline_survives_transient_capture_failure(boot, monkeypatch, caplog):
         app = boot()
         time.sleep(0.6)
     assert len(attempts) >= 3
-    assert app._pipeline_thread.is_alive()
+    assert app._capture_thread.is_alive()
     assert any("Pipeline iteration failed" in r.getMessage() for r in caplog.records)
     app.stop()
 
@@ -291,7 +291,8 @@ def test_stop_during_inflight_capture_skips_ai_feed(monkeypatch):
             # release below), so signal the same way and join afterwards.
             app._stop_event.set()
             stop_signalled.set()
-            app._pipeline_thread.join(timeout=5.0)
+            app._capture_thread.join(timeout=5.0)
+            app._ai_thread.join(timeout=5.0)
 
         t = threading.Thread(target=stopper)
         t.start()
@@ -303,9 +304,11 @@ def test_stop_during_inflight_capture_skips_ai_feed(monkeypatch):
         t.join(timeout=5.0)
     finally:
         release.set()
-        app._pipeline_thread.join(timeout=5.0)
+        app._capture_thread.join(timeout=5.0)
+        app._ai_thread.join(timeout=5.0)
 
-    assert not app._pipeline_thread.is_alive()
+    assert not app._capture_thread.is_alive()
+    assert not app._ai_thread.is_alive()
     assert ai_calls == []
 
 
@@ -470,3 +473,106 @@ def test_main_exits_cleanly_on_invalid_config(monkeypatch, capsys, tmp_path):
     err = capsys.readouterr().err
     assert "capture_fps" in err
     assert "Traceback" not in err
+
+
+def _fake_loader_with(**overrides):
+    # Bootstrap calls ConfigLoader().load(), so the patched name must be a
+    # class whose instance answers .load() — not a bare dict factory.
+    import copy
+
+    from config.loader import DEFAULT_CONFIG
+
+    merged = {**copy.deepcopy(DEFAULT_CONFIG), **overrides}
+
+    class _Loader:
+        def load(self):
+            return merged
+
+    return _Loader
+
+
+def test_rate_correct_deadline_no_flat_wait(boot, monkeypatch):
+    # capture_fps=20 (interval 0.05); work 0.04 -> rate-correct ~10 iters in
+    # 0.5 s, the old flat wait(0.1) would give ~5.
+    from app.capture.capture import ScreenCapture
+
+    monkeypatch.setattr("app.bootstrap.ConfigLoader", _fake_loader_with(capture_fps=20))
+    calls = []
+    # Capture the real method BEFORE replacing the class attribute — after
+    # setattr, ScreenCapture.capture_once IS slow_capture (self-recursion).
+    real_capture = ScreenCapture.capture_once
+
+    def slow_capture(self, *a, **k):
+        calls.append(time.time())
+        time.sleep(0.04)
+        return real_capture(self, *a, **k)
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", slow_capture)
+    app = boot()
+    time.sleep(0.5)
+    app.stop()
+    assert len(calls) - 1 >= 8  # minus the boot diagnostics capture
+
+
+def test_overrun_skips_missed_deadlines(boot, monkeypatch):
+    # work 0.3 s at fps 20: rate-correct loop does ~span/0.3 iterations;
+    # a catch-up burst would run back-to-back extra iterations.
+    from app.capture.capture import ScreenCapture
+
+    monkeypatch.setattr("app.bootstrap.ConfigLoader", _fake_loader_with(capture_fps=20))
+    calls = []
+    real_capture = ScreenCapture.capture_once  # before the class-attr replace
+
+    def overrun_capture(self, *a, **k):
+        calls.append(time.time())
+        time.sleep(0.3)
+        return real_capture(self, *a, **k)
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", overrun_capture)
+    app = boot()
+    time.sleep(0.75)
+    app.stop()
+    assert len(calls) - 1 <= 3
+
+
+def test_slow_consumer_drops_frames(boot, monkeypatch):
+    import threading
+
+    lock_guard = threading.Lock()
+    ai_calls = []
+
+    def slow_ai(self, frame):
+        with lock_guard:
+            ai_calls.append(frame)
+        time.sleep(0.25)
+
+    app = boot()
+    # Patch AFTER boot(): the boot fixture pins on_frame_captured to a no-op
+    # inside boot(), but the AI loop resolves the method at call time.
+    monkeypatch.setattr("app.ai.ai_engine.AIEngine.on_frame_captured", slow_ai)
+    time.sleep(0.6)
+    app.stop()
+    assert app._frame_slot.drop_count >= 2
+    assert len(ai_calls) < 6  # AI is the slow side; capture is not throttled
+
+
+def test_stop_joins_both_threads(boot):
+    app = boot()
+    app.stop()
+    assert not app._capture_thread.is_alive()
+    assert not app._ai_thread.is_alive()
+
+
+def test_ai_keeps_up_at_configured_fps(boot, monkeypatch):
+    # The <500 ms quorum criterion needs the AI consumer to keep pace with
+    # capture at the configured fps: 3 votes at 10 fps = 0.3 s.
+    app = boot()  # default capture_fps=10
+    # Patch AFTER boot(): the boot fixture's no-op pin would otherwise win.
+    ai_calls = []
+    monkeypatch.setattr(
+        "app.ai.ai_engine.AIEngine.on_frame_captured",
+        lambda self, frame: ai_calls.append(frame),
+    )
+    time.sleep(1.0)
+    app.stop()
+    assert len(ai_calls) >= 8

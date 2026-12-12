@@ -1,7 +1,9 @@
 import threading
+import time
 
 from app.ai.ai_engine import AIEngine
 from app.capture.capture import ScreenCapture
+from app.capture.frame_queue import LatestFrameSlot
 from app.device.serial_controller import SerialController
 from app.events.event_bus import EventBus, get_event_bus
 from app.logger.crash_reporter import CrashReporter, get_crash_reporter
@@ -25,7 +27,9 @@ class Bootstrap:
         self.stabilizer = None  # SceneStabilizer instance (optional module)
         self.decision = None  # DecisionEngine instance (SS-007)
         self._stop_event = None
-        self._pipeline_thread = None
+        self._capture_thread = None
+        self._ai_thread = None
+        self._frame_slot = None
 
     def start(self):
 
@@ -52,10 +56,15 @@ class Bootstrap:
         self.initialize_device()
 
         self._stop_event = threading.Event()
-        self._pipeline_thread = threading.Thread(
-            target=self._pipeline_loop, name="pipeline", daemon=True
+        self._frame_slot = LatestFrameSlot()
+        self._capture_thread = threading.Thread(
+            target=self._capture_loop, name="capture", daemon=True
         )
-        self._pipeline_thread.start()
+        self._ai_thread = threading.Thread(
+            target=self._ai_loop, name="ai", daemon=True
+        )
+        self._capture_thread.start()
+        self._ai_thread.start()
 
         degraded = []
         if self.stabilizer is None:
@@ -295,18 +304,37 @@ class Bootstrap:
 
         self.logger.info("Screen capture diagnostics completed.")
 
-    def _pipeline_loop(self) -> None:
-        """Capture -> AI sequentially at capture_fps (D6: one daemon thread)."""
+    def _capture_loop(self) -> None:
+        """Grab + resize at capture_fps into the drop-oldest slot (SS-010)."""
         interval = 1.0 / max(1, self.config.get("capture_fps", 10))
+        deadline = time.perf_counter() + interval
         while not self._stop_event.is_set():
             try:
                 frame = self.capture.capture_once()
-                # shortcut: stop landing inside on_frame_captured can still stray; stop-aware publishing is the real fix (future task).
+                # stop landing mid-grab can still stray; stop-aware put keeps
+                # a stopped pipeline from feeding the AI thread (SS-005 I-1).
                 if frame is not None and not self._stop_event.is_set():
-                    self.ai.on_frame_captured(frame)
+                    self._frame_slot.put(frame)
             except Exception as e:
                 self.logger.error(f"Pipeline iteration failed: {e}", exc_info=True)
-            self._stop_event.wait(interval)
+            now = time.perf_counter()
+            if now < deadline:
+                self._stop_event.wait(deadline - now)
+            now = time.perf_counter()
+            if now >= deadline:
+                # overrun: skip missed deadlines, never replay them as a burst
+                deadline = now + interval
+
+    def _ai_loop(self) -> None:
+        """Consume the newest frame; stale ones are dropped by the slot."""
+        while not self._stop_event.is_set():
+            frame = self._frame_slot.get(timeout=0.25)
+            if frame is None:
+                continue
+            try:
+                self.ai.on_frame_captured(frame)
+            except Exception as e:
+                self.logger.error(f"AI iteration failed: {e}", exc_info=True)
 
     def run_forever(self) -> None:
         if self._stop_event is None:
@@ -320,5 +348,6 @@ class Bootstrap:
         """Signal the pipeline thread to stop and wait for it (idempotent)."""
         if self._stop_event is not None:
             self._stop_event.set()
-        if self._pipeline_thread is not None:
-            self._pipeline_thread.join(timeout=5.0)
+        for thread in (self._capture_thread, self._ai_thread):
+            if thread is not None:
+                thread.join(timeout=5.0)
