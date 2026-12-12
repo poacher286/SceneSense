@@ -11,7 +11,7 @@ Real game scenes are mixtures — rain *in* a forest, snow *over* a forest, fire
 1. **Mixtures expressed:** per-frame per-label scores; a stabilized *active scene set* with enter/exit events.
 2. **Gradual transitions handled:** each label enters and exits exactly once per transition; no oscillation at boundaries (hysteresis).
 3. **Parked gap closed:** Forest and Rain activate on real game renders with calibrated thresholds.
-4. **Scent behavior:** a dominant-scene change drives `SceneChanged` + scent as today; additionally, each *newly entered* scene fires its own scent subject to the existing per-scent cooldown ("rain starting in a forest" smells like rain, without spam). *(My proposal from the conversation; user picked approach A without overriding this — flagged for confirmation.)*
+4. **Scent behavior:** a dominant-scene change drives `SceneChanged` + scent as today; additionally, each *newly entered* scene fires its own scent subject to the existing per-scent cooldown ("rain starting in a forest" smells like rain, without spam). *(Confirmed by the user 2026-12-12: each entered scene fires; dominant-only was offered and rejected.)*
 5. **Preserved:** local-first, zero-shot CLIP (no new dependencies), no extra forward passes per frame, SS-010 latency criteria (cut → stable ≤ 0.5 s at 10 fps), suite + lint green.
 
 ## Non-goals
@@ -96,6 +96,7 @@ Real game scenes are mixtures — rain *in* a forest, snow *over* a forest, fire
 
 From the user:
 - Approach A chosen ("go with A").
+- Goal 4 scent policy confirmed: every newly entered scene fires its own `ScentTriggered` (primary first, bounded by the shared per-scent cooldown); dominant-only offered and rejected.
 
 Settled by the designer during builder-check triage — **all flagged for approval; the user may veto any**:
 - Emission rule: publish on active-set change only; primary-only (rank-wobble) changes publish nothing; `SceneChanged` follows published events' primary. (Resolves a Goal-4-vs-stabilizer divergence the builder check found.)
@@ -103,5 +104,4 @@ Settled by the designer during builder-check triage — **all flagged for approv
 - `confidence_threshold`/`minimum_votes` + `PredictionBuffer` retired (the enter/exit pair replaces them; SS-008 D6 superseded, recorded); SS-010 tuning tests migrate, contract carries over.
 - Calibration assets: copy out of job-tmp to a durable local folder outside the repo (proposed path above), ground-truth-label the AC renders locally, run calibration unattended; mechanism tests = committed CI score-stream pytest; display E2E = user-present session with a throwaway harness.
 
-Open — asked of the user:
-- Goal 4 scent policy: does every newly entered scene fire its own `ScentTriggered` (primary first, bounded by the shared per-scent cooldown), or dominant-only? *(Flagged twice above; awaiting answer.)*
+No open questions remain; the doc is ready for approval.
