@@ -2,6 +2,7 @@
 
 
 from app.stabilizer.scene_stabilizer import SceneStabilizer
+from config.loader import DEFAULT_CONFIG
 import logging
 
 logging.basicConfig(level=logging.WARNING)
@@ -397,6 +398,47 @@ class TestLatencyBudget:
         assert len(bus.published) == 2            # Forest once, Ocean once
 
 
+class TestShippedConfigNoiseRobustness:
+    """Shipped stabilizer tuning (buffer_size 3, minimum_votes 3): a 3-in-a-row
+    quorum must survive wobbling-boundary noise that made the old 5-buffer
+    majority oscillate every tick. Streams are 10 fps ticks (1 prediction/tick)."""
+
+    def _stabilizer(self):
+        return SceneStabilizer(
+            event_bus=MockEventBus(),
+            config=dict(DEFAULT_CONFIG["stabilizer"]),
+            on_stable_change=None,
+        )
+
+    @staticmethod
+    def _events(st, frames):
+        return [
+            (i, e.scene) for i, (scene, conf) in enumerate(frames)
+            if (e := st.process(scene, conf)) is not None
+        ]
+
+    def test_alternating_noise_emits_no_events(self):
+        st = self._stabilizer()
+        frames = [("Snow" if i % 2 == 0 else "Fire", 0.90) for i in range(14)]
+        assert self._events(st, frames) == []
+
+    def test_two_frame_flash_emits_only_startup_event(self):
+        st = self._stabilizer()
+        frames = ([("Snow", 0.95)] * 10 + [("Fire", 0.90)] * 2
+                  + [("Snow", 0.95)] * 10)
+        # Startup S fires once the 3-buffer fills (tick 2); a 2-frame flash
+        # never reaches 3 votes, so no spurious Fire (or return) event.
+        assert self._events(st, frames) == [(2, "Snow")]
+
+    def test_immediate_cut_switches_on_third_prediction(self):
+        st = self._stabilizer()
+        frames = [("Snow", 0.95)] * 8 + [("Fire", 0.90)] * 12
+        # First Fire at tick 8; the event lands on its third vote (tick 10),
+        # i.e. +0.2 s at 10 fps — same cut latency the 5-buffer majority had.
+        fire_ticks = [i for i, s in self._events(st, frames) if s == "Fire"]
+        assert fire_ticks == [10]
+
+
 if __name__ == "__main__":
     import sys
 
@@ -415,6 +457,7 @@ if __name__ == "__main__":
         TestStableEventPublishing(),
         TestMinimumVotesEnforcement(),
         TestLatencyBudget(),
+        TestShippedConfigNoiseRobustness(),
     ]
 
     failures = 0

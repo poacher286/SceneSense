@@ -57,7 +57,7 @@ Add to `config/loader.py`:
 ```python
 {
     "stabilizer": {
-        "buffer_size": 5,                # Rolling buffer window
+        "buffer_size": 3,                # Rolling buffer window
         "minimum_votes": 3,              # Min votes for stable scene
         "confidence_threshold": 0.80,   # Avg confidence required
         "enable_vote_weighting": False,  # Future enhancement
@@ -69,7 +69,7 @@ Add to `config/loader.py`:
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `buffer_size` | int | 5 | Number of predictions to retain in rolling window |
+| `buffer_size` | int | 3 | Number of predictions to retain in rolling window |
 | `minimum_votes` | int | 3 | Minimum votes needed for scene stability |
 | `confidence_threshold` | float | 0.80 | Average confidence threshold (0-1) |
 | `enable_vote_weighting` | bool | False | Weight votes by confidence (future) |
@@ -97,7 +97,7 @@ stabilizer.process(scene) → StableSceneDetectedEvent(...)
 from app.stabilizer import SceneStabilizer
 
 config = {
-    "buffer_size": 5,
+    "buffer_size": 3,
     "minimum_votes": 3,
     "confidence_threshold": 0.80,
 }

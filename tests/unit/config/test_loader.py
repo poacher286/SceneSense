@@ -29,12 +29,12 @@ def test_empty_file_returns_defaults(tmp_path):
 def test_overlay_merges_partially(tmp_path):
     loader = ConfigLoader(config_path=_write(tmp_path, data={
         "capture_fps": 20,
-        "stabilizer": {"minimum_votes": 4},
+        "stabilizer": {"minimum_votes": 2},
     }))
     config = loader.load()
     assert config["capture_fps"] == 20
-    assert config["stabilizer"]["minimum_votes"] == 4
-    assert config["stabilizer"]["buffer_size"] == 5          # untouched default survives
+    assert config["stabilizer"]["minimum_votes"] == 2
+    assert config["stabilizer"]["buffer_size"] == 3          # untouched default survives
     assert config["stabilizer"]["confidence_threshold"] == 0.80
 
 

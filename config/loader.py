@@ -25,7 +25,7 @@ DEFAULT_CONFIG = {
     },
 
     "stabilizer": {                         # AI prediction smoothing config
-        "buffer_size": 5,                   # Rolling buffer window (N predictions)
+        "buffer_size": 3,                   # Rolling buffer window (3-in-a-row quorum)
         "minimum_votes": 3,                 # Min votes to consider scene stable (enforced, SS-008 D6)
         "confidence_threshold": 0.80,      # Avg confidence required for event
         "enable_vote_weighting": False,     # Weight votes by confidence (future)

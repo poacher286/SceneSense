@@ -140,5 +140,7 @@ def test_booted_app_stabilizes_scene_events(booted_app):
         )
     assert len(stable) == 1
     assert stable[0]["scene"] == "Forest"
-    assert stable[0]["votes"] == 5
+    # Shipped buffer_size=3: the 3rd consecutive vote fires the event;
+    # predictions 4-5 are same-scene duplicates (no further events).
+    assert stable[0]["votes"] == 3
     assert abs(stable[0]["confidence"] - 0.9) < 1e-9
