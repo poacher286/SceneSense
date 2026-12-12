@@ -563,6 +563,16 @@ def test_stop_joins_both_threads(boot):
     assert not app._ai_thread.is_alive()
 
 
+def test_metrics_line_emitted_on_interval(boot, caplog):
+    import logging
+
+    app = boot()
+    app._metrics_interval = 0.05
+    with caplog.at_level(logging.INFO):
+        time.sleep(0.25)
+    assert any("Capture metrics:" in r.getMessage() for r in caplog.records)
+
+
 def test_ai_keeps_up_at_configured_fps(boot, monkeypatch):
     # The <500 ms quorum criterion needs the AI consumer to keep pace with
     # capture at the configured fps: 3 votes at 10 fps = 0.3 s.

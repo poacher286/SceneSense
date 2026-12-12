@@ -4,6 +4,7 @@ import time
 from app.ai.ai_engine import AIEngine
 from app.capture.capture import ScreenCapture
 from app.capture.frame_queue import LatestFrameSlot
+from app.capture.metrics import CaptureMetrics
 from app.device.serial_controller import SerialController
 from app.events.event_bus import EventBus, get_event_bus
 from app.logger.crash_reporter import CrashReporter, get_crash_reporter
@@ -30,6 +31,9 @@ class Bootstrap:
         self._capture_thread = None
         self._ai_thread = None
         self._frame_slot = None
+        self._metrics = None
+        self._metrics_interval = 5.0
+        self._last_metrics_emit = 0.0
 
     def start(self):
 
@@ -57,6 +61,8 @@ class Bootstrap:
 
         self._stop_event = threading.Event()
         self._frame_slot = LatestFrameSlot()
+        self._metrics = CaptureMetrics()
+        self._last_metrics_emit = time.monotonic()
         self._capture_thread = threading.Thread(
             target=self._capture_loop, name="capture", daemon=True
         )
@@ -271,7 +277,12 @@ class Bootstrap:
 
     def initialize_capture(self):
 
-        self.capture = ScreenCapture(logger=self.logger)
+        # capture_max_side reaches ScreenCapture only through here (SS-010).
+        self.capture = ScreenCapture(
+            logger=self.logger,
+            capture_max_side=self.config.get("capture_max_side", 1280),
+            metrics=self._metrics,
+        )
 
         self.logger.info("Screen Capture initialized")
 
@@ -314,10 +325,15 @@ class Bootstrap:
                 # stop landing mid-grab can still stray; stop-aware put keeps
                 # a stopped pipeline from feeding the AI thread (SS-005 I-1).
                 if frame is not None and not self._stop_event.is_set():
-                    self._frame_slot.put(frame)
+                    if self._frame_slot.put(frame):
+                        self._metrics.record_drop()
             except Exception as e:
                 self.logger.error(f"Pipeline iteration failed: {e}", exc_info=True)
+            self._metrics.record_loop()
             now = time.perf_counter()
+            if now - self._last_metrics_emit >= self._metrics_interval:
+                self._log_metrics()
+                self._last_metrics_emit = now
             if now < deadline:
                 self._stop_event.wait(deadline - now)
             now = time.perf_counter()
@@ -331,10 +347,21 @@ class Bootstrap:
             frame = self._frame_slot.get(timeout=0.25)
             if frame is None:
                 continue
+            inference_start = time.perf_counter()
             try:
                 self.ai.on_frame_captured(frame)
             except Exception as e:
                 self.logger.error(f"AI iteration failed: {e}", exc_info=True)
+            self._metrics.record_inference((time.perf_counter() - inference_start) * 1000)
+
+    def _log_metrics(self) -> None:
+        s = self._metrics.summary()
+        self.logger.info(
+            "Capture metrics: fps=%.1f capture p50=%.1fms max=%.1fms "
+            "resize p50=%.1fms inference p50=%.1fms drops=%d",
+            s["fps"], s["capture_ms_p50"], s["capture_ms_max"],
+            s["resize_ms_p50"], s["inference_ms_p50"], s["drops"],
+        )
 
     def run_forever(self) -> None:
         if self._stop_event is None:

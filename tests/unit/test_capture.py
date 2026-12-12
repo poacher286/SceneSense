@@ -80,6 +80,7 @@ def test_capture_once_logs_via_instance_logger():
     capture = ScreenCapture(logger=recorder)
     capture.capture_once()
     assert any("Starting capture" in msg for msg, _ in recorder.debug_calls)
-    entry = next(e for e in recorder.info_calls if e[0] == "Frame captured successfully")
+    # SS-010 T4: per-frame capture lines are DEBUG, not INFO.
+    entry = next(e for e in recorder.debug_calls if e[0] == "Frame captured successfully")
     assert entry[1]["method"] == "capture_once"
     assert isinstance(entry[1]["duration_ms"], float)

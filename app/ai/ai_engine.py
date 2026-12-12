@@ -187,7 +187,7 @@ class AIEngine:
             self.logger.debug("No scene prediction for frame; skipping publish")
             return
 
-        self.logger.info(
+        self.logger.debug(
             "AI prediction: scene=%s, confidence=%.2f",
             scene, confidence, method="on_frame_captured"
         )
