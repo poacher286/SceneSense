@@ -58,6 +58,7 @@ class AIEngine:
         self._device = None
         self._load_attempted = False
         self._load_failed = False
+        self._predict_failed = False  # log/report a predict-time failure once (D4 anti-spam)
 
         if not self.scene_labels:
             self.logger.warning(
@@ -117,8 +118,14 @@ class AIEngine:
             return (scene, confidence)
 
         except Exception as e:
-            self.logger.error("AI prediction failed: %s", e)
-            self.crash_reporter.report_exception(e)
+            # D4 anti-spam covers the predict path too: a deterministic failure
+            # (e.g., an odd frame shape) would otherwise log + write a crash
+            # report at capture rate. First occurrence only; later frames
+            # degrade silently to (None, 0.0).
+            if not self._predict_failed:
+                self._predict_failed = True
+                self.logger.error("AI prediction failed: %s", e)
+                self.crash_reporter.report_exception(e)
             return (None, 0.0)
 
     def _load_clip_model(self):

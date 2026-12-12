@@ -185,6 +185,33 @@ def test_load_failure_latches_and_skips_publish(monkeypatch):
     assert len(errors) == 1    # one actionable error, no per-frame spam
 
 
+def test_predict_failure_latches_logging(monkeypatch):
+    # Final review (Important): a DETERMINISTIC predict-time failure — e.g. a
+    # 2-D grayscale frame that makes _preprocess raise on every call — must log
+    # and crash-report ONCE per run, not once per frame at capture rate (the
+    # D4 anti-spam rationale covers the predict path too).
+    errors = []
+    reports = []
+
+    class _CountingLogger:
+        level = logging.INFO
+
+        def debug(self, message, *a, **k): pass
+        def info(self, message, *a, **k): pass
+        def warning(self, message, *a, **k): pass
+        def error(self, message, *a, **k): errors.append(message)
+
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest"]},
+                  logger=_CountingLogger())
+    monkeypatch.setattr(ai.crash_reporter, "report_exception", lambda e: reports.append(e))
+    _fake_bundle(monkeypatch, ai, [[0.0, 0.0]])  # model loads; the frame is the failure
+    gray = np.zeros((4, 4), dtype=np.uint8)      # 2-D -> _preprocess raises
+    assert ai.predict_scene(gray) == (None, 0.0)
+    assert ai.predict_scene(gray) == (None, 0.0)
+    assert len(errors) == 1
+    assert len(reports) == 1
+
+
 def test_timeit_wraps_inference(monkeypatch):
     # D7: inference runs inside logger.timeit("ai_inference").
     stub = _StubLogger()

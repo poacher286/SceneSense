@@ -550,7 +550,7 @@ Before Phase 1 release:
 - [x] Scene recognition working (SS-009 smoke-calibrated)
 - [ ] ESP32 communication verified
 - [ ] Diffuser prototype operational
-- [x] Unit tests passing (196)
+- [x] Unit tests passing (197)
 - [x] Integration tests passing (pipeline integration suite)
 - [ ] Documentation complete
 
