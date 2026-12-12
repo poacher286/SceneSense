@@ -1,0 +1,243 @@
+"""SS-009 engine: constructor contract, vocabulary, preprocessing, inference path."""
+
+import contextlib
+import logging
+import sys
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from app.ai.ai_engine import PROMPT_TEMPLATE, AIEngine
+from app.capture.frame import Frame
+from app.events.event_bus import EventBus
+from config.loader import ConfigLoader
+
+
+class _StubLogger:
+    # House no-op stub (test_decision_integration.py pattern) plus a recording
+    # timeit (D7): the engine wraps inference in logger.timeit("ai_inference").
+    level = logging.INFO
+
+    def __init__(self):
+        self.timed = []
+
+    def debug(self, message, *args, **extra):
+        pass
+
+    def info(self, message, *args, **extra):
+        pass
+
+    def warning(self, message, *args, **extra):
+        pass
+
+    def error(self, message, *args, **extra):
+        pass
+
+    def timeit(self, name):
+        self.timed.append(name)
+        return contextlib.nullcontext()
+
+
+class _FakeProcessor:
+    """Records the kwargs the engine passed; returns {} so the engine's
+    device-move loop is a no-op (the real processor returns torch tensors)."""
+
+    def __init__(self):
+        self.last = None
+
+    def __call__(self, **kwargs):
+        self.last = kwargs
+        return {}
+
+
+class _FakeModel:
+    """Returns fixed logits_per_image like HF CLIPModel; numpy in, numpy out —
+    no torch at the engine's call site."""
+
+    def __init__(self, logits):
+        self.logits = logits
+
+    def __call__(self, **kwargs):
+        return SimpleNamespace(logits_per_image=self.logits)
+
+
+def _fake_bundle(monkeypatch, ai, logits):
+    proc = _FakeProcessor()
+    model = _FakeModel(np.asarray(logits, dtype=float).reshape(1, -1))
+    monkeypatch.setattr(ai, "_load_clip_model", lambda: (model, proc, "cpu"))
+    return proc, model
+
+
+# --- Task 2: constructor, vocabulary, preprocessing -------------------------
+
+
+def test_unsupported_ai_model_rejected():
+    with pytest.raises(ValueError, match="ai_model"):
+        AIEngine(None, config={"ai_model": "onnx", "scene_labels": ["Forest"]})
+
+
+def test_clip_config_accepted():
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest", "Ocean"]})
+    assert ai.scene_labels == ["Forest", "Ocean"]
+    assert ai._prompts == [PROMPT_TEMPLATE.format("Forest"), PROMPT_TEMPLATE.format("Ocean")]
+
+
+def test_3channel_frame_passes_through():
+    img = np.zeros((2, 3, 3), dtype=np.uint8)
+    img[0, 0] = (10, 20, 30)
+    assert AIEngine(None)._preprocess(img)[0, 0].tolist() == [10, 20, 30]
+
+
+def test_bgra_to_rgb_known_array():
+    img = np.zeros((2, 3, 4), dtype=np.uint8)
+    img[:, :, 0], img[:, :, 1], img[:, :, 2], img[:, :, 3] = 11, 22, 33, 44  # B G R A
+    out = AIEngine(None)._preprocess(img)
+    assert out.shape == (2, 3, 3)
+    np.testing.assert_array_equal(out, img[:, :, [2, 1, 0]])  # RGB order, alpha dropped
+
+
+def test_downscale_only_above_512():
+    small = np.zeros((4, 4, 4), dtype=np.uint8)
+    assert AIEngine(None)._preprocess(small).shape == (4, 4, 3)
+    big = np.zeros((1080, 1920, 4), dtype=np.uint8)
+    assert max(AIEngine(None)._preprocess(big).shape[:2]) == 512
+
+
+def test_rejects_bad_shapes():
+    ai = AIEngine(None)
+    with pytest.raises(ValueError):
+        ai._preprocess(np.zeros((4, 4), dtype=np.uint8))       # 2D
+    with pytest.raises(ValueError):
+        ai._preprocess(np.zeros((4, 4, 1), dtype=np.uint8))    # 1 channel
+
+
+# --- Task 3: lazy load, latch, scaled softmax, publish path ------------------
+
+
+def test_frame_reaches_model_and_publishes(monkeypatch):
+    # FR1 + FR3 + Review Focus 2: 4x4 BGRA frame, distinct channel values.
+    bus = EventBus(_StubLogger())
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    labels = sorted(ConfigLoader().load()["decision"]["scene_mappings"])  # 5 labels
+    ai = AIEngine(bus, config={"ai_model": "clip", "scene_labels": labels})
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    img[:, :, 0], img[:, :, 1], img[:, :, 2], img[:, :, 3] = 11, 22, 33, 44
+    proc, _ = _fake_bundle(monkeypatch, ai, [[0.0, 0.0, 9.0, 0.0, 0.0]])
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert len(received) == 1
+    assert received[0]["scene"] == labels[2]
+    assert 0.0 < received[0]["confidence"] <= 1.0
+    np.testing.assert_array_equal(proc.last["images"], img[:, :, [2, 1, 0]])
+    assert [PROMPT_TEMPLATE.format(l) for l in labels] == proc.last["text"]
+
+
+def test_uniform_logits_give_uniform_confidence(monkeypatch):
+    # D5 sanity: 5 equal logits -> ~1/5 each; pins softmax-over-labels math.
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("abcde")})
+    _fake_bundle(monkeypatch, ai, [[0.0] * 5])
+    scene, conf = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert scene in set("abcde") and abs(conf - 0.2) < 0.01
+
+
+def test_scaled_logits_peak_above_gate(monkeypatch):
+    # D5: a clear winner on SCALED logits clears the 0.80 stabilizer gate.
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("abcde")})
+    _fake_bundle(monkeypatch, ai, [[0.0, 0.0, 0.0, 0.0, 20.0]])
+    scene, conf = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert scene == "e" and conf > 0.99
+
+
+def test_load_failure_latches_and_skips_publish(monkeypatch):
+    # FR4 + Review Focus 3: loader raises; two frames -> zero publishes,
+    # loader called exactly once, exactly one error log.
+    errors = []
+
+    class _CountingLogger:
+        level = logging.INFO
+
+        def debug(self, message, *a, **k): pass
+        def info(self, message, *a, **k): pass
+        def warning(self, message, *a, **k): pass
+        def error(self, message, *a, **k): errors.append(message)
+
+    stub = _CountingLogger()
+    bus = EventBus(stub)
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    ai = AIEngine(bus, config={"ai_model": "clip", "scene_labels": ["Forest"]},
+                  logger=stub)
+    monkeypatch.setattr(ai.crash_reporter, "report_exception", lambda e: None)
+    calls = []
+
+    def _fail():
+        calls.append(1)
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr(ai, "_load_clip_model", _fail)
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    assert ai.predict_scene(img) == (None, 0.0)
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert received == []      # nothing published
+    assert len(calls) == 1     # latched: one load attempt for the whole run
+    assert len(errors) == 1    # one actionable error, no per-frame spam
+
+
+def test_predict_failure_latches_logging(monkeypatch):
+    # Final review (Important): a DETERMINISTIC predict-time failure — e.g. a
+    # 2-D grayscale frame that makes _preprocess raise on every call — must log
+    # and crash-report ONCE per run, not once per frame at capture rate (the
+    # D4 anti-spam rationale covers the predict path too).
+    errors = []
+    reports = []
+
+    class _CountingLogger:
+        level = logging.INFO
+
+        def debug(self, message, *a, **k): pass
+        def info(self, message, *a, **k): pass
+        def warning(self, message, *a, **k): pass
+        def error(self, message, *a, **k): errors.append(message)
+
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest"]},
+                  logger=_CountingLogger())
+    monkeypatch.setattr(ai.crash_reporter, "report_exception", lambda e: reports.append(e))
+    _fake_bundle(monkeypatch, ai, [[0.0, 0.0]])  # model loads; the frame is the failure
+    gray = np.zeros((4, 4), dtype=np.uint8)      # 2-D -> _preprocess raises
+    assert ai.predict_scene(gray) == (None, 0.0)
+    assert ai.predict_scene(gray) == (None, 0.0)
+    assert len(errors) == 1
+    assert len(reports) == 1
+
+
+def test_timeit_wraps_inference(monkeypatch):
+    # D7: inference runs inside logger.timeit("ai_inference").
+    stub = _StubLogger()
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("ab")},
+                  logger=stub)
+    _fake_bundle(monkeypatch, ai, [[0.0, 3.0]])
+    ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert "ai_inference" in stub.timed
+
+
+def test_predict_without_frame_returns_none():
+    # Frame check precedes model load (Interfaces order) — no bundle needed.
+    errors = []
+
+    class _ErrLogger(_StubLogger):
+        def error(self, message, *a, **k):
+            errors.append(message)
+
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest"]},
+                  logger=_ErrLogger())
+    assert ai.predict_scene(None) == (None, 0.0)
+    assert len(errors) == 1
+
+
+def test_empty_labels_short_circuit():
+    # Review Focus 5: config=None -> no labels -> (None, 0.0) and torch NEVER imports.
+    ai = AIEngine(None)
+    assert ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8)) == (None, 0.0)
+    assert "torch" not in sys.modules

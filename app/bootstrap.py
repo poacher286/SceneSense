@@ -170,8 +170,13 @@ class Bootstrap:
             self.logger.error(f"Failed to initialize crash reporter: {e}")
 
     def initialize_ai(self):
-
-        self.ai = AIEngine(self.event_bus, logger=self.logger)
+        # D6: the label vocabulary IS the scene_mappings keys — adding a mapping
+        # makes the label recognizable with no code change.
+        ai_config = {
+            "ai_model": self.config.get("ai_model"),
+            "scene_labels": sorted(self.config["decision"]["scene_mappings"].keys()),
+        }
+        self.ai = AIEngine(self.event_bus, config=ai_config, logger=self.logger)
 
         self.logger.info("AI Engine initialized")
 

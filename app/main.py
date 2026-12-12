@@ -15,8 +15,10 @@ def main():
     app = Bootstrap(log_level=log_level)
     try:
         app.start()
-    except ConfigError as e:
+    except (ConfigError, ValueError) as e:
         # SS-008 NFR: one actionable message naming key + reason, not a traceback.
+        # SS-009: ValueError added — AIEngine rejects an unsupported ai_model at
+        # construction with the same one-clear-message treatment.
         print(f"Configuration error: {e}", file=sys.stderr)
         sys.exit(1)
     try:
