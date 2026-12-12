@@ -93,17 +93,32 @@ def booted_app(monkeypatch):
     app.stop()
 
 
-def test_ai_publishes_scene_detected_on_real_bus():
+def test_ai_publishes_scene_detected_on_real_bus(monkeypatch):
+    # Replaces the placeholder-random pin (SS-009 D8): the engine now classifies
+    # real frames, so the test injects a fake model bundle instead — CI never
+    # touches torch or weights. Same contract: published scene in vocabulary,
+    # confidence a float.
+    from types import SimpleNamespace
+
     bus = EventBus(_StubLogger())
     received = []
     bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
-    ai = AIEngine(bus)
+    labels = ["Fire", "Forest", "Ocean", "Rain", "Snow"]
+    ai = AIEngine(bus, config={"ai_model": "clip", "scene_labels": labels})
+    monkeypatch.setattr(
+        ai, "_load_clip_model",
+        lambda: (
+            lambda **kw: SimpleNamespace(logits_per_image=np.array([[0.0, 7.0, 0.0, 0.0, 0.0]])),
+            lambda **kw: {},
+            "cpu",
+        ),
+    )
     frame = Frame(
         image=np.zeros((4, 4, 4), dtype=np.uint8), width=4, height=4, timestamp=time.time()
     )
     ai.on_frame_captured(frame)
     assert len(received) == 1
-    assert received[0]["scene"] in {"Forest", "Ocean", "Rain", "Fire", "Snow"}
+    assert received[0]["scene"] == "Forest"
     assert isinstance(received[0]["confidence"], float)
 
 
