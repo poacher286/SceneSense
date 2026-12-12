@@ -31,7 +31,9 @@ class Bootstrap:
         self._capture_thread = None
         self._ai_thread = None
         self._frame_slot = None
-        self._metrics = None
+        # Created in __init__ (not start()): initialize_capture() hands it to
+        # ScreenCapture before the thread block runs.
+        self._metrics = CaptureMetrics()
         self._metrics_interval = 5.0
         self._last_metrics_emit = 0.0
 
@@ -61,7 +63,6 @@ class Bootstrap:
 
         self._stop_event = threading.Event()
         self._frame_slot = LatestFrameSlot()
-        self._metrics = CaptureMetrics()
         self._last_metrics_emit = time.monotonic()
         self._capture_thread = threading.Thread(
             target=self._capture_loop, name="capture", daemon=True

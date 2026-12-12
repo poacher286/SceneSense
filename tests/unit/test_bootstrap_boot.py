@@ -563,6 +563,13 @@ def test_stop_joins_both_threads(boot):
     assert not app._ai_thread.is_alive()
 
 
+def test_capture_receives_bootstrap_metrics(boot):
+    # SS-010 T4 manual check: ScreenCapture.metrics must be the Bootstrap
+    # accumulator, or stage timings silently record nothing.
+    app = boot()
+    assert app.capture.metrics is app._metrics
+
+
 def test_metrics_line_emitted_on_interval(boot, caplog):
     import logging
 
