@@ -3,7 +3,6 @@
 import logging
 import os
 import time
-from datetime import datetime, timezone
 
 import numpy as np
 import pytest
@@ -125,7 +124,7 @@ def test_ai_publishes_scene_detected_on_real_bus(monkeypatch):
 def test_booted_app_stabilizes_scene_events(booted_app):
     # Determinism contract (report F2): the fixture silences the pipeline
     # thread's AI feed BEFORE start(), so zero stray detections can reach the
-    # stabilizer — the votes/confidence assertions below are exact, not
+    # stabilizer — the set-change/confidence assertions below are exact, not
     # statistical. The loop is stopped here before publishing.
     booted_app.stop()
 
@@ -136,11 +135,10 @@ def test_booted_app_stabilizes_scene_events(booted_app):
     for _ in range(5):
         booted_app.event_bus.publish(
             "SceneDetectedEvent",
-            {"scene": "Forest", "confidence": 0.9, "timestamp": datetime.now(timezone.utc)},
+            {"scene": "Forest", "confidence": 0.9, "scores": {"Forest": 0.9}},
         )
     assert len(stable) == 1
-    assert stable[0]["scene"] == "Forest"
-    # Shipped buffer_size=3: the 3rd consecutive vote fires the event;
-    # predictions 4-5 are same-scene duplicates (no further events).
-    assert stable[0]["votes"] == 3
+    assert stable[0]["primary"] == "Forest"
+    # Shipped window=3: the 3rd consecutive frame fires the event (unanimous
+    # enter); predictions 4-5 add no set change (no further events).
     assert abs(stable[0]["confidence"] - 0.9) < 1e-9

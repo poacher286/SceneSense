@@ -52,7 +52,8 @@ def test_stable_scene_flows_to_both_outputs_real_bus():
     for scene in ("Forest", "Ocean", "Forest"):
         bus.publish(
             "StableSceneDetectedEvent",
-            {"scene": scene, "confidence": 0.9, "votes": 5,
+            {"primary": scene, "entered": [scene], "exited": [],
+             "scores": {scene: 0.9}, "scene": scene, "confidence": 0.9,
              "timestamp": datetime.now(timezone.utc)},
         )
 

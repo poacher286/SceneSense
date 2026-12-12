@@ -10,10 +10,16 @@ class FrameCaptured:
 
 @dataclass(slots=True)
 class SceneDetected:
-    """Raw AI prediction. Published on the bus as "SceneDetectedEvent" (D2)."""
+    """Raw AI prediction. Published on the bus as "SceneDetectedEvent" (D2).
+
+    Bus payload dict: {"scene", "confidence", "scores", "timestamp"}.
+    scores (SS-011): per-label vector {label: prob}; scene/confidence stay as
+    the top-label backward-compat fields.
+    """
 
     scene: str
     confidence: float
+    scores: dict | None = None
 
 
 @dataclass(slots=True)

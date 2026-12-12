@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from config.loader import ConfigLoader, ConfigError, DEFAULT_CONFIG
+from config.loader import DEFAULT_CONFIG, ConfigError, ConfigLoader
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -29,13 +29,13 @@ def test_empty_file_returns_defaults(tmp_path):
 def test_overlay_merges_partially(tmp_path):
     loader = ConfigLoader(config_path=_write(tmp_path, data={
         "capture_fps": 20,
-        "stabilizer": {"minimum_votes": 2},
+        "stabilizer": {"scene_enter_threshold": 0.40},
     }))
     config = loader.load()
     assert config["capture_fps"] == 20
-    assert config["stabilizer"]["minimum_votes"] == 2
+    assert config["stabilizer"]["scene_enter_threshold"] == 0.40
     assert config["stabilizer"]["buffer_size"] == 3          # untouched default survives
-    assert config["stabilizer"]["confidence_threshold"] == 0.80
+    assert config["stabilizer"]["scene_exit_threshold"] == 0.20  # untouched default survives
 
 
 def test_unknown_top_level_key_warns_and_is_ignored(tmp_path, caplog):
@@ -77,10 +77,9 @@ BAD_CASES = [
     ({"logging_config": {"max_file_size_mb": 0}}, "max_file_size_mb"),
     ({"logging_config": {"keep_last_files": 0}}, "keep_last_files"),
     ({"stabilizer": {"buffer_size": 1}}, "buffer_size"),
-    ({"stabilizer": {"minimum_votes": 0}}, "minimum_votes"),
-    ({"stabilizer": {"buffer_size": 3, "minimum_votes": 4}}, "minimum_votes"),
-    ({"stabilizer": {"confidence_threshold": 1.5}}, "confidence_threshold"),
-    ({"stabilizer": {"enable_vote_weighting": "yes"}}, "enable_vote_weighting"),
+    ({"stabilizer": {"scene_enter_threshold": 1.5}}, "scene_enter_threshold"),
+    ({"stabilizer": {"scene_exit_threshold": -0.1}}, "scene_exit_threshold"),
+    ({"stabilizer": {"scene_enter_threshold": 0.2}}, "scene_enter_threshold"),  # 0.2 <= default exit 0.20
     ({"decision": {"cooldown_seconds": -1}}, "cooldown_seconds"),
     ({"decision": {"default_intensity": 1.2}}, "default_intensity"),
     ({"decision": {"default_duration": 0}}, "default_duration"),

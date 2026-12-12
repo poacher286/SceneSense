@@ -1,9 +1,12 @@
-"""Unit tests for SceneStabilizer state machine."""
+"""Unit tests for the SceneStabilizer active-set tracker (SS-011)."""
 
+import logging
+import time
+
+import pytest
 
 from app.stabilizer.scene_stabilizer import SceneStabilizer
 from config.loader import DEFAULT_CONFIG
-import logging
 
 logging.basicConfig(level=logging.WARNING)
 
@@ -22,442 +25,217 @@ class MockEventBus:
         self.published.append((event_name, data))
 
 
-CONFIG = {"buffer_size": 3, "minimum_votes": 2, "confidence_threshold": 0.80}
+CONFIG = {"buffer_size": 3, "scene_enter_threshold": 0.35, "scene_exit_threshold": 0.20}
+LABELS = ("Fire", "Forest", "Ocean", "Rain", "Snow")
 
 
-class TestSceneStabilizerWarmup:
-    """Test warmup phase where buffer fills before decisions."""
+def _vec(**over):
+    """A full 5-label score vector; unspecified labels sit at 0.02 (below exit)."""
+    return {"Fire": 0.02, "Forest": 0.02, "Ocean": 0.02, "Rain": 0.02, "Snow": 0.02, **over}
 
-    def test_startup_buffer_not_full(self):
-        """Test that stabilizer doesn't publish events during warmup."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 3,
-            "minimum_votes": 2,
-            "confidence_threshold": 0.80,
-        }
 
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
+def _st(config=None):
+    return SceneStabilizer(event_bus=MockEventBus(), config=config or dict(CONFIG),
+                           on_stable_change=None)
 
-        # Add single prediction (buffer not full yet)
-        result = stabilizer.process("Forest")
-        assert result is None  # No stable scene yet
 
-    def test_buffer_fills_after_min_samples(self):
-        """Test that stabilizer transitions to decision mode after warmup."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 3,
-            "minimum_votes": 2,
-            "confidence_threshold": 0.80,
-        }
+def _events(st, frames):
+    """(tick, primary) for every published event."""
+    return [(i, e.primary) for i, f in enumerate(frames)
+            if (e := st.process(f)) is not None]
 
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
 
-        # Add first two predictions (still warming up)
+class TestWarmup:
+    def test_window_not_full_returns_none(self):
+        st = _st()
+        assert st.process(_vec(Forest=0.9)) is None
+
+    def test_first_entry_publishes(self):
+        st = _st()
+        results = [st.process(_vec(Forest=0.9)) for _ in range(3)]
+        assert results[0] is None and results[1] is None
+        event = results[2]
+        assert event is not None
+        assert event.primary == "Forest"
+        assert event.entered == ("Forest",)
+        assert event.scene == "Forest"  # backward-compat property
+        assert event.confidence == pytest.approx(0.9)
+
+
+class TestHysteresis:
+    def test_enter_needs_all_window_frames(self):
+        st = _st()
+        frames = [_vec(Forest=0.9), _vec(Forest=0.9), _vec(Forest=0.1)] * 3
+        assert _events(st, frames) == []
+
+    def test_active_label_survives_band_frames(self):
+        # 0.25 frames sit inside the band (>= exit 0.20, < enter 0.35),
+        # interleaved with 0.95 frames: an active label never exits on band frames.
+        st = _st()
+        frames = ([_vec(Snow=0.95)] * 3
+                  + [_vec(Snow=0.25), _vec(Snow=0.95), _vec(Snow=0.25), _vec(Snow=0.95)])
+        assert _events(st, frames) == [(2, "Snow")]
+
+    def test_exit_needs_all_frames_below_exit(self):
+        st = _st()
+        frames = [_vec(Snow=0.95)] * 3 + [_vec(Snow=0.15)] * 3
+        events = [(i, e) for i, f in enumerate(frames)
+                  if (e := st.process(f)) is not None]
+        assert [i for i, _ in events] == [2, 5]
+        assert events[1][1].primary is None
+        assert events[1][1].exited == ("Snow",)
+
+
+class TestMixture:
+    def test_two_labels_enter_together(self):
+        st = _st()
+        event = None
+        for _ in range(3):
+            event = st.process(_vec(Forest=0.6, Rain=0.9))
+        assert event is not None
+        assert event.primary == "Rain"
+        assert event.entered == ("Forest", "Rain")
+        assert set(event.scores) == set(LABELS)
+
+    def test_rank_flip_inside_set_emits_nothing(self):
+        st = _st()
+        frames = ([_vec(Forest=0.6, Rain=0.9)] * 3
+                  + [_vec(Forest=0.85, Rain=0.45), _vec(Forest=0.45, Rain=0.85)] * 3)
+        # Both labels stay >= 0.35 in every frame after warmup: the set never
+        # changes, so the rank flip publishes nothing (total events: 1).
+        assert len(_events(st, frames)) == 1
+
+    def test_set_empties_publishes_primary_none(self):
+        st = _st()
+        frames = [_vec(Snow=0.95)] * 3 + [_vec(Snow=0.02)] * 3
+        events = [(i, e) for i, f in enumerate(frames)
+                  if (e := st.process(f)) is not None]
+        assert [i for i, _ in events] == [2, 5]
+        assert events[1][1].primary is None
+        assert events[1][1].exited == ("Snow",)
+
+
+class TestNoiseRobustnessShippedConfig:
+    """Shipped tuning contract carried over (Ruling 1: unanimous windows).
+
+    Streams are 10 fps ticks (1 prediction/tick); tick numbers reproduce the
+    shipped SS-010 tuning test exactly.
+    """
+
+    def _stabilizer(self):
+        return _st(dict(DEFAULT_CONFIG["stabilizer"]))
+
+    def test_alternating_confident_noise_emits_no_events(self):
+        st = self._stabilizer()
+        frames = [_vec(Snow=0.90, Fire=0.05) if i % 2 == 0
+                  else _vec(Fire=0.90, Snow=0.05) for i in range(14)]
+        assert _events(st, frames) == []
+
+    def test_two_frame_flash_emits_only_startup_event(self):
+        st = self._stabilizer()
+        frames = ([_vec(Snow=0.95)] * 10 + [_vec(Fire=0.90)] * 2
+                  + [_vec(Snow=0.95)] * 10)
+        # Startup S fires once the window fills (tick 2); a 2-frame flash never
+        # reaches 3-in-a-row, so no spurious Fire (or return) event.
+        assert _events(st, frames) == [(2, "Snow")]
+
+    def test_immediate_cut_switches_on_third_prediction(self):
+        st = self._stabilizer()
+        frames = [_vec(Snow=0.95)] * 8 + [_vec(Fire=0.90)] * 12
+        events = [(i, e.primary, e.entered, e.exited)
+                  for i, f in enumerate(frames)
+                  if (e := st.process(f)) is not None]
+        # Fire is recognized on its 3rd consecutive frame (tick 10 — the same
+        # cut latency the shipped tuning had). Snow's exit fires in the SAME
+        # event: the Fire frames carry Snow at 0.02, so the window at tick 10
+        # is 3x below the 0.20 exit threshold (Ruling 1 unanimous; the plan's
+        # separate tick-11 exit event was a simulation slip — see ledger).
+        assert events == [
+            (2, "Snow", ("Snow",), ()),
+            (10, "Fire", ("Fire",), ("Snow",)),
+        ]
+
+
+class TestCrossfade:
+    """SC3: a gradual crossfade produces exactly one enter + one exit per
+    transitioning label, zero oscillation (synthetic score stream — no images,
+    no torch)."""
+
+    def test_crossfade_events(self):
+        forest = [0.90] * 4 + [0.60, 0.50, 0.45, 0.40, 0.30, 0.25, 0.15, 0.10, 0.05]
+        rain = [0.05] * 4 + [0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70]
+        frames = [{**_vec(), "Forest": f, "Rain": r} for f, r in zip(forest, rain)]
+        st = _st()
+        events = [(i, e.primary, e.entered, e.exited)
+                  for i, f in enumerate(frames)
+                  if (e := st.process(f)) is not None]
+        assert events == [
+            (2, "Forest", ("Forest",), ()),
+            (7, "Forest", ("Rain",), ()),
+            (12, "Rain", (), ("Forest",)),
+        ]
+
+
+class TestDegraded:
+    def test_none_scores_feed_nothing(self):
+        st = _st()
+        for _ in range(5):
+            assert st.process(None) is None
         for _ in range(2):
-            result = stabilizer.process("Forest")
-            assert result is None
-
-        # Buffer now full, add third same scene
-        result = stabilizer.process("Forest")
-        # Returns None because same as previous_scene
-
-
-class TestConsistentScene:
-    """Test consistent scene detection."""
-
-    def test_consistent_scene_detected(self):
-        """Test that stable scene is detected after warmup."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 3,
-            "minimum_votes": 2,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        # Fill buffer with same scene
-        for _ in range(3):
-            stabilizer.process("Forest")
-
-        # Publish stable scene event (first time seeing this after warmup)
-        result = stabilizer.process("Forest")
-        # Since _previous_scene was already set, returns None
-
-
-class TestSceneTransition:
-    """Test scene transition handling."""
-
-    def test_scene_transition_detected(self):
-        """Test that new scene triggers StableSceneDetectedEvent."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 3,
-            "minimum_votes": 2,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        # Establish stable Forest scene first (this sets _previous_scene)
-        for _ in range(3):
-            stabilizer.process("Forest")
-
-        result = stabilizer.process("Forest")  # Same as previous, returns None
-
-        # Now transition to Ocean — should publish new event if different from prev
-        for _ in range(2):
-            stabilizer.process("Ocean")
-
-        result = stabilizer.process("Ocean")
-        # Still None because Forest was the previous scene
-
-
-class TestNoisyThenStable:
-    """Test noisy predictions then stabilize."""
-
-    def test_noisy_then_stable(self):
-        """Test that noise in early predictions doesn't crash stabilizer."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 5,
-            "minimum_votes": 3,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        # Noisy predictions: mix of scenes - should not crash
-        for i in range(5):
-            scene = ["Forest", "Ocean"][i % 2]
-            stabilizer.process(scene)
-
-
-class TestInvalidSceneHandling:
-    """Test invalid input handling."""
-
-    def test_empty_scene_ignored(self):
-        """Test that empty scene strings are ignored."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 3,
-            "minimum_votes": 2,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        result = stabilizer.process("")
-        assert result is None
-
-
-class TestInvalidInputDoesntCrash:
-    """Test that invalid input doesn't crash stabilizer."""
-
-    def test_invalid_scene_value_does_not_crash(self):
-        """Verify stabilizer handles invalid inputs gracefully."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 3,
-            "minimum_votes": 2,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        # These should not raise exceptions
-        result1 = stabilizer.process(None)
-        assert result1 is None
-        result2 = stabilizer.process("")
-        assert result2 is None
-
-
-class TestBufferReset:
-    """Test buffer reset functionality."""
-
-    def test_reset_clears_buffer(self):
-        """Test that reset clears the buffer."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 3,
-            "minimum_votes": 2,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        # Fill buffer
-        for _ in range(3):
-            stabilizer.process("Forest")
-
-        # Reset
-        stabilizer.buffer.reset()
-
-        # Verify buffer is empty
-        votes = stabilizer.buffer.get_votes()
-        assert votes == {}
-
-
-class TestPerformance:
-    """Test performance characteristics."""
-
-    def test_process_latency(self):
-        """Test that process() completes quickly."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 5,
-            "minimum_votes": 3,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        import time
-        for _ in range(100):
-            start = time.time()
-            result = stabilizer.process("Forest")
-            elapsed = time.time() - start
-            assert elapsed < 0.001  # Should be sub-millisecond
-
-
-class TestIntegration:
-    """Test full pipeline integration."""
-
-    def test_full_pipeline(self):
-        """Test complete pipeline from empty to stable detection."""
-        mock_event_bus = MockEventBus()
-        config = {
-            "buffer_size": 5,
-            "minimum_votes": 3,
-            "confidence_threshold": 0.80,
-        }
-
-        stabilizer = SceneStabilizer(
-            event_bus=mock_event_bus,
-            config=config,
-            on_stable_change=None,
-        )
-
-        # Phase 1: Warmup (buffer filling)
-        scenes = ["Forest", "Ocean", "Rain", "Fire", "Snow"]
-        for scene in scenes:
-            result = stabilizer.process(scene)
-            # After warmup, result may be None if same as previous or different but buffer not full
-
-        # Verify buffer is full after enough predictions
-        assert stabilizer.buffer.is_buffer_full
-
-
-class TestConfidenceFiltering:
-    """D7/FR5: real confidence feeds the buffer; the default keeps old behavior."""
-
-    def test_below_threshold_never_stabilizes(self):
-        # Review Focus #2: low confidence must never produce a stable event.
-        bus = MockEventBus()
-        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
-        for _ in range(3):
-            assert stabilizer.process("Forest", 0.5) is None
-        assert bus.published == []
-
-    def test_above_threshold_stabilizes(self):
-        bus = MockEventBus()
-        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
-        result = None
-        for _ in range(3):
-            result = stabilizer.process("Forest", 0.85)
-        assert result is not None
-        assert result.scene == "Forest"
-
-    def test_default_confidence_keeps_existing_behavior(self):
-        # D7: single-arg process() defaults to confidence 1.0.
-        bus = MockEventBus()
-        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
-        for _ in range(3):
-            stabilizer.process("Forest")
-        assert len(bus.published) == 1
-        assert bus.published[0][0] == "StableSceneDetectedEvent"
-
-
-class TestStableEventPublishing:
-    """C3/D5/NFR3: the stabilizer publishes on the bus and fires the callback once."""
-
-    def test_publishes_stable_event_on_bus(self):
-        bus = MockEventBus()
-        stabilizer = SceneStabilizer(event_bus=bus, config=CONFIG)
-        for _ in range(3):
-            stabilizer.process("Forest", 0.9)
-        assert len(bus.published) == 1
-        event_name, payload = bus.published[0]
-        assert event_name == "StableSceneDetectedEvent"
-        assert payload["scene"] == "Forest"
-        assert payload["votes"] == 3
-        assert abs(payload["confidence"] - 0.9) < 1e-9
-        assert "timestamp" in payload
-
-    def test_callback_invoked_once_per_stable_event(self):
-        # NFR3: one stable scene -> exactly one callback (no recursion/loops).
-        bus = MockEventBus()
-        calls = []
-        stabilizer = SceneStabilizer(
-            event_bus=bus, config=CONFIG, on_stable_change=calls.append
-        )
-        for _ in range(4):
-            stabilizer.process("Forest", 0.9)
-        assert len(calls) == 1
-
-
-class TestMinimumVotesEnforcement:
-    """D6/FR6: minimum_votes is a gate, not a comment."""
-
-    def test_sub_minimum_plurality_does_not_emit(self):
-        # Five distinct scenes: every scene holds 1 vote, so the tie-break
-        # (max by (votes, name)) picks "Snow" — 1 vote is below minimum_votes 3
-        # and must NOT emit. (The assertion holds for whichever scene wins.)
-        bus = MockEventBus()
-        config = {"buffer_size": 5, "minimum_votes": 3, "confidence_threshold": 0.80}
-        stabilizer = SceneStabilizer(event_bus=bus, config=config)
-        for scene in ["Forest", "Ocean", "Rain", "Fire", "Snow"]:
-            assert stabilizer.process(scene, 0.9) is None
-        assert bus.published == []
-
-    def test_emits_at_exactly_minimum_votes(self):
-        # Boundary guard (passes before AND after the fix — pins what
-        # enforcement must preserve): dominant scene with exactly
-        # minimum_votes votes emits.
-        bus = MockEventBus()
-        config = {"buffer_size": 3, "minimum_votes": 2, "confidence_threshold": 0.80}
-        stabilizer = SceneStabilizer(event_bus=bus, config=config)
-        stabilizer.process("Forest", 0.9)
-        stabilizer.process("Forest", 0.9)
-        result = stabilizer.process("Ocean", 0.9)   # buffer full: Forest 2, Ocean 1
-        assert result is not None
-        assert result.scene == "Forest"
-        assert result.votes == 2
+            assert st.process({}) is None
+        assert st.process("Forest") is None
+        results = [st.process(_vec(Forest=0.9)) for _ in range(3)]
+        assert results[0] is None and results[1] is None
+        assert results[2] is not None
+        assert results[2].primary == "Forest"
 
 
 class TestLatencyBudget:
-    """D5/FR5: the <500 ms vote-phase budget at 10 fps, proven arithmetically.
+    """SC2: the <500 ms set-change budget at 10 fps, proven arithmetically.
 
     No wall-clock sleeps — see the TestPerformance flake family.
     """
 
-    def test_vote_phase_fits_500ms_budget_at_10fps(self):
-        interval = 1.0 / 10                       # 10 fps default (SS-008 D5)
-        assert 3 * interval + interval <= 0.5     # 3 votes + one phase-offset frame
-
-        bus = MockEventBus()
-        config = {"buffer_size": 5, "minimum_votes": 3, "confidence_threshold": 0.80}
-        stabilizer = SceneStabilizer(event_bus=bus, config=config)
-        for _ in range(5):
-            stabilizer.process("Forest", 0.9)     # frame 5 emits Forest (5 votes >= 3)
-        ocean = [stabilizer.process("Ocean", 0.9) for _ in range(3)]
-        assert ocean[0] is None                   # buffer F:4,O:1 -> dominant Forest (prev)
-        assert ocean[1] is None                   # buffer F:3,O:2 -> dominant Forest (prev)
-        emitted = ocean[2]                        # buffer F:2,O:3 -> Ocean, 3 votes >= 3
-        assert emitted is not None
-        assert emitted.scene == "Ocean"
-        assert emitted.votes == 3
-        assert len(bus.published) == 2            # Forest once, Ocean once
+    def test_set_change_fits_500ms_budget_at_10fps(self):
+        interval = 1.0 / 10
+        assert 3 * interval + interval <= 0.5
 
 
-class TestShippedConfigNoiseRobustness:
-    """Shipped stabilizer tuning (buffer_size 3, minimum_votes 3): a 3-in-a-row
-    quorum must survive wobbling-boundary noise that made the old 5-buffer
-    majority oscillate every tick. Streams are 10 fps ticks (1 prediction/tick)."""
+class TestCallback:
+    def test_callback_invoked_once_per_set_change(self):
+        calls = []
+        st = SceneStabilizer(event_bus=MockEventBus(), config=dict(CONFIG),
+                             on_stable_change=calls.append)
+        for _ in range(4):
+            st.process(_vec(Forest=0.9))
+        assert len(calls) == 1
 
-    def _stabilizer(self):
-        return SceneStabilizer(
-            event_bus=MockEventBus(),
-            config=dict(DEFAULT_CONFIG["stabilizer"]),
-            on_stable_change=None,
-        )
 
-    @staticmethod
-    def _events(st, frames):
-        return [
-            (i, e.scene) for i, (scene, conf) in enumerate(frames)
-            if (e := st.process(scene, conf)) is not None
-        ]
-
-    def test_alternating_noise_emits_no_events(self):
-        st = self._stabilizer()
-        frames = [("Snow" if i % 2 == 0 else "Fire", 0.90) for i in range(14)]
-        assert self._events(st, frames) == []
-
-    def test_two_frame_flash_emits_only_startup_event(self):
-        st = self._stabilizer()
-        frames = ([("Snow", 0.95)] * 10 + [("Fire", 0.90)] * 2
-                  + [("Snow", 0.95)] * 10)
-        # Startup S fires once the 3-buffer fills (tick 2); a 2-frame flash
-        # never reaches 3 votes, so no spurious Fire (or return) event.
-        assert self._events(st, frames) == [(2, "Snow")]
-
-    def test_immediate_cut_switches_on_third_prediction(self):
-        st = self._stabilizer()
-        frames = [("Snow", 0.95)] * 8 + [("Fire", 0.90)] * 12
-        # First Fire at tick 8; the event lands on its third vote (tick 10),
-        # i.e. +0.2 s at 10 fps — same cut latency the 5-buffer majority had.
-        fire_ticks = [i for i, s in self._events(st, frames) if s == "Fire"]
-        assert fire_ticks == [10]
+class TestPerformance:
+    def test_process_latency(self):
+        # parked flake: failed once under load in the SS-010 window; passed 3/3
+        # isolated (follow-up issue)
+        st = _st()
+        for _ in range(100):
+            start = time.time()
+            result = st.process(_vec(Forest=0.9))
+            elapsed = time.time() - start
+            assert elapsed < 0.001  # Should be sub-millisecond
 
 
 if __name__ == "__main__":
     import sys
 
-    # Run all tests
     test_suites = [
-        TestSceneStabilizerWarmup(),
-        TestConsistentScene(),
-        TestSceneTransition(),
-        TestNoisyThenStable(),
-        TestInvalidSceneHandling(),
-        TestInvalidInputDoesntCrash(),
-        TestBufferReset(),
-        TestPerformance(),
-        TestIntegration(),
-        TestConfidenceFiltering(),
-        TestStableEventPublishing(),
-        TestMinimumVotesEnforcement(),
+        TestWarmup(),
+        TestHysteresis(),
+        TestMixture(),
+        TestNoiseRobustnessShippedConfig(),
+        TestCrossfade(),
+        TestDegraded(),
         TestLatencyBudget(),
-        TestShippedConfigNoiseRobustness(),
+        TestCallback(),
+        TestPerformance(),
     ]
 
     failures = 0

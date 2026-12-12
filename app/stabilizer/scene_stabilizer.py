@@ -1,24 +1,25 @@
 """State machine for scene stabilization."""
 
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any
 import logging
+from collections import deque
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
 
 from app.events.event_bus import EventBus
-from .prediction_buffer import PredictionBuffer
+
 from ..domain.scene import StableSceneDetectedEvent
 
 
 class SceneStabilizer:
-    """Smooths AI predictions into stable scene states.
+    """Active-scene-set tracker with enter/exit hysteresis (SS-011).
 
-    Prevents flickering by requiring:
-    1. Majority votes in buffer (configurable threshold)
-    2. Confidence above minimum (filters low-confidence predictions)
-
-    State machine logic:
-    - Startup: Buffer fills, waiting for majority
-    - Stable: Scene detected, tracking previous state for transitions
+    A rolling window of per-label score vectors (deque, maxlen=window_len).
+    A label enters when its score clears scene_enter_threshold in ALL window
+    frames and exits when it drops below scene_exit_threshold in ALL frames
+    (Ruling 1: unanimous — majority-of-3 oscillates on confident alternating
+    noise and enters on 2-frame flashes, violating the shipped SS-010
+    contract / SC4). An event is published only when the active set changes;
+    rank flips inside the set publish nothing.
     """
 
     def __init__(
@@ -32,8 +33,9 @@ class SceneStabilizer:
 
         Args:
             event_bus: Existing EventBus instance for publishing events
-            config: Stabilizer configuration (buffer_size, minimum_votes, etc.)
-            on_stable_change: Callback invoked when StableSceneDetectedEvent published
+            config: Stabilizer configuration (buffer_size, scene_enter_threshold,
+                scene_exit_threshold)
+            on_stable_change: Callback invoked when a set-change event is published
             logger: Optional logger instance; defaults to module logger
         """
         self.event_bus = event_bus
@@ -41,95 +43,81 @@ class SceneStabilizer:
             logger if logger is not None
             else logging.getLogger("app.stabilizer.scene_stabilizer")
         )
-        self.config = {
-            "buffer_size": config.get("buffer_size", 3),
-            "minimum_votes": config.get("minimum_votes", 3),
-            "confidence_threshold": float(config.get("confidence_threshold", 0.80)),
-        }
+        self.window_len = max(2, int(config.get("buffer_size", 3)))
+        self.enter_threshold = float(config.get("scene_enter_threshold", 0.35))
+        self.exit_threshold = float(config.get("scene_exit_threshold", 0.20))
 
-        # Internal state
-        self.buffer: PredictionBuffer = PredictionBuffer(max_size=self.config["buffer_size"])
-        self._previous_scene: Optional[str] = None      # Last stabilized scene
-        self._initialized = False                       # True when warmup complete
+        # Internal state: ONE vector window (deque of score dicts), not five
+        # per-label deques — 3 frames x 5 labels is trivial work per tick.
+        self._window: deque[dict[str, float]] = deque(maxlen=self.window_len)
+        self._active: set[str] = set()
+        # no _previous_scene / _initialized: emission is set-change-driven now
 
         # Wire callback
         self.on_stable_change = on_stable_change or (lambda e: None)
 
         self.logger.info(
-            "SceneStabilizer initialized: buffer_size=%d, minimum_votes=%d, "
-            "confidence_threshold=%.2f",
-            self.config["buffer_size"],
-            self.config["minimum_votes"],
-            self.config["confidence_threshold"],
+            "SceneStabilizer initialized: window=%d, enter>=%.2f, exit<%.2f",
+            self.window_len, self.enter_threshold, self.exit_threshold,
         )
 
-    def process(self, scene: str, confidence: float = 1.0) -> Optional[StableSceneDetectedEvent]:
-        """Process a new AI prediction.
+    def process(self, scores: dict[str, float] | None) -> Optional[StableSceneDetectedEvent]:
+        """Feed one frame's per-label score vector (SS-011).
 
         Args:
-            scene: Scene name from AI output (e.g., "Forest")
-            confidence: Model confidence for this prediction (default 1.0)
+            scores: {label: probability} from AIEngine.predict_scene. None and
+                malformed feeds are skipped — they never advance the window.
 
         Returns:
-            StableSceneDetectedEvent if stable scene detected, None otherwise.
+            StableSceneDetectedEvent when the active set changes, None otherwise.
         """
-        # Skip empty/invalid scenes
-        if not scene or not isinstance(scene, str):
-            self.logger.warning("Skipping invalid scene: %r", scene)
+        if not isinstance(scores, dict) or not scores:
+            self.logger.warning("Skipping invalid scores: %r", scores)  # feeds nothing
             return None
 
-        self.buffer.add(scene, confidence)
+        self._window.append(scores)
+        if len(self._window) < self.window_len:
+            return None                                    # warmup: window filling
 
-        # Need enough samples before deciding
-        if not self.buffer.is_buffer_full:
-            return None
+        union = {l for frame in self._window for l in frame}   # Ruling 7
+        entered, exited = set(), set()
+        for label in union:
+            frames = [f.get(label, 0.0) for f in self._window]
+            if label in self._active:
+                if all(s < self.exit_threshold for s in frames):
+                    exited.add(label)
+            elif all(s >= self.enter_threshold for s in frames):
+                entered.add(label)
 
-        # Get dominant scene from buffer
-        vote_counts = self.buffer.get_votes()
-        dominant_scene, avg_confidence = self.buffer.get_dominant_scene()
+        if not entered and not exited:
+            return None                    # set-change-only: rank flips publish nothing
 
-        if not dominant_scene:
-            self.logger.debug("No clear winner in buffer, continuing to sample")
-            return None
+        self._active = (self._active - exited) | entered
+        avg = {l: sum(f.get(l, 0.0) for f in self._window) / len(self._window) for l in union}
+        primary = max(self._active, key=lambda l: (avg[l], l)) if self._active else None
+        event = StableSceneDetectedEvent(
+            primary=primary,
+            entered=tuple(sorted(entered)),
+            exited=tuple(sorted(exited)),
+            scores=avg,
+            timestamp=datetime.now(timezone.utc),
+        )
 
-        votes_for_dominant = vote_counts.get(dominant_scene, 0)
-        if votes_for_dominant < self.config["minimum_votes"]:
-            self.logger.debug(
-                "Dominant scene %s has %d votes (< minimum_votes %d), continuing to sample",
-                dominant_scene, votes_for_dominant, self.config["minimum_votes"],
-            )
-            return None
+        self.logger.info(
+            "Stable scene set: primary=%s entered=%s exited=%s",
+            primary, sorted(entered), sorted(exited),
+        )
 
-        if avg_confidence < self.config["confidence_threshold"]:
-            self.logger.debug(
-                "Dominant scene %s has avg confidence %.2f, below threshold %.2f",
-                dominant_scene, avg_confidence, self.config["confidence_threshold"]
-            )
-            return None
+        payload = {
+            "primary": primary,
+            "entered": list(event.entered),
+            "exited": list(event.exited),
+            "scores": avg,
+            "scene": primary,  # backward compat for the decision engine until T4
+            "confidence": avg.get(primary) if primary else None,
+            "timestamp": event.timestamp,
+        }
+        self.event_bus.publish("StableSceneDetectedEvent", payload)
+        self.on_stable_change(event)
 
-        # Scene is stable - publish event if different from previous
-        if dominant_scene != self._previous_scene:
-            event = StableSceneDetectedEvent(
-                scene=dominant_scene,
-                confidence=avg_confidence,
-                votes=vote_counts.get(dominant_scene, 0),
-            )
-
-            self.logger.info("Stable scene detected: %s (confidence=%.2f)", dominant_scene, avg_confidence)
-
-            # Update state
-            self._previous_scene = dominant_scene
-            self._initialized = True
-
-            payload = {
-                "scene": dominant_scene,
-                "confidence": avg_confidence,
-                "votes": vote_counts.get(dominant_scene, 0),
-                "timestamp": datetime.now(timezone.utc),
-            }
-            self.event_bus.publish("StableSceneDetectedEvent", payload)
-            self.on_stable_change(event)
-
-            return event
-
-        return None  # Same scene as before - no new event needed
+        return event

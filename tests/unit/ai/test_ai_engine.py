@@ -136,20 +136,39 @@ def test_frame_reaches_model_and_publishes(monkeypatch):
     assert [PROMPT_TEMPLATE.format(l) for l in labels] == proc.last["text"]
 
 
+def test_publishes_scores_vector(monkeypatch):
+    # SS-011: the event payload carries the full per-label vector; scene/confidence
+    # stay for backward compat (design: Recognition).
+    bus = EventBus(_StubLogger())
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    labels = ["Fire", "Forest", "Ocean", "Rain", "Snow"]
+    ai = AIEngine(bus, config={"ai_model": "clip", "scene_labels": labels})
+    _fake_bundle(monkeypatch, ai, [[0.0, 0.0, 9.0, 0.0, 0.0]])
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert len(received) == 1
+    assert received[0]["scores"][labels[2]] > 0.99
+    assert abs(sum(received[0]["scores"].values()) - 1.0) < 1e-6
+    assert received[0]["scene"] == labels[2]          # backward-compat fields kept
+    assert abs(received[0]["confidence"] - received[0]["scores"][labels[2]]) < 1e-9
+
+
 def test_uniform_logits_give_uniform_confidence(monkeypatch):
     # D5 sanity: 5 equal logits -> ~1/5 each; pins softmax-over-labels math.
     ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("abcde")})
     _fake_bundle(monkeypatch, ai, [[0.0] * 5])
-    scene, conf = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
-    assert scene in set("abcde") and abs(conf - 0.2) < 0.01
+    scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert set(scores) == set("abcde")
+    assert all(abs(v - 0.2) < 0.01 for v in scores.values())
 
 
-def test_scaled_logits_peak_above_gate(monkeypatch):
-    # D5: a clear winner on SCALED logits clears the 0.80 stabilizer gate.
+def test_scaled_logits_winner_takes_most(monkeypatch):
+    # D5: a clear winner on SCALED logits takes nearly the whole probability mass.
     ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("abcde")})
     _fake_bundle(monkeypatch, ai, [[0.0, 0.0, 0.0, 0.0, 20.0]])
-    scene, conf = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
-    assert scene == "e" and conf > 0.99
+    scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert scores["e"] > 0.99
 
 
 def test_load_failure_latches_and_skips_publish(monkeypatch):
@@ -180,7 +199,7 @@ def test_load_failure_latches_and_skips_publish(monkeypatch):
 
     monkeypatch.setattr(ai, "_load_clip_model", _fail)
     img = np.zeros((4, 4, 4), dtype=np.uint8)
-    assert ai.predict_scene(img) == (None, 0.0)
+    assert ai.predict_scene(img) is None
     ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
     assert received == []      # nothing published
     assert len(calls) == 1     # latched: one load attempt for the whole run
@@ -208,8 +227,8 @@ def test_predict_failure_latches_logging(monkeypatch):
     monkeypatch.setattr(ai.crash_reporter, "report_exception", lambda e: reports.append(e))
     _fake_bundle(monkeypatch, ai, [[0.0, 0.0]])  # model loads; the frame is the failure
     gray = np.zeros((4, 4), dtype=np.uint8)      # 2-D -> _preprocess raises
-    assert ai.predict_scene(gray) == (None, 0.0)
-    assert ai.predict_scene(gray) == (None, 0.0)
+    assert ai.predict_scene(gray) is None
+    assert ai.predict_scene(gray) is None
     assert len(errors) == 1
     assert len(reports) == 1
 
@@ -247,12 +266,12 @@ def test_predict_without_frame_returns_none():
 
     ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest"]},
                   logger=_ErrLogger())
-    assert ai.predict_scene(None) == (None, 0.0)
+    assert ai.predict_scene(None) is None
     assert len(errors) == 1
 
 
 def test_empty_labels_short_circuit():
-    # Review Focus 5: config=None -> no labels -> (None, 0.0) and torch NEVER imports.
+    # Review Focus 5: config=None -> no labels -> None and torch NEVER imports.
     ai = AIEngine(None)
-    assert ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8)) == (None, 0.0)
+    assert ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8)) is None
     assert "torch" not in sys.modules

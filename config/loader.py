@@ -25,11 +25,10 @@ DEFAULT_CONFIG = {
         "performance_profiling": True       # Enable timing hooks for critical operations
     },
 
-    "stabilizer": {                         # AI prediction smoothing config
-        "buffer_size": 3,                   # Rolling buffer window (3-in-a-row quorum)
-        "minimum_votes": 3,                 # Min votes to consider scene stable (enforced, SS-008 D6)
-        "confidence_threshold": 0.80,      # Avg confidence required for event
-        "enable_vote_weighting": False,     # Weight votes by confidence (future)
+    "stabilizer": {                         # Per-label presence tracking (SS-011)
+        "buffer_size": 3,                   # Rolling window length (per-label quorum)
+        "scene_enter_threshold": 0.35,      # ALL window frames >= this -> label enters (calibration-tentative)
+        "scene_exit_threshold": 0.20,       # ALL window frames < this -> label exits; < enter = hysteresis band
     },
 
     "decision": {                         # Scent trigger rules (SS-007; DECISION_ENGINE.md + SCENT_MAPING.md)
@@ -123,21 +122,20 @@ def _validate(config: dict) -> None:
         raise ConfigError(
             f"stabilizer.buffer_size: must be an integer >= 2 (got {buffer_size!r})"
         )
-    min_votes = stabilizer["minimum_votes"]
-    if not _is_int(min_votes) or not 1 <= min_votes <= buffer_size:
+    enter = stabilizer["scene_enter_threshold"]
+    if not _is_number(enter) or not 0 <= enter <= 1:
         raise ConfigError(
-            f"stabilizer.minimum_votes: must be an integer 1..{buffer_size} "
-            f"(got {min_votes!r})"
+            f"stabilizer.scene_enter_threshold: must be a number 0..1 (got {enter!r})"
         )
-    threshold = stabilizer["confidence_threshold"]
-    if not _is_number(threshold) or not 0 <= threshold <= 1:
+    exit_ = stabilizer["scene_exit_threshold"]
+    if not _is_number(exit_) or not 0 <= exit_ <= 1:
         raise ConfigError(
-            f"stabilizer.confidence_threshold: must be a number 0..1 (got {threshold!r})"
+            f"stabilizer.scene_exit_threshold: must be a number 0..1 (got {exit_!r})"
         )
-    if not isinstance(stabilizer["enable_vote_weighting"], bool):
+    if enter <= exit_:
         raise ConfigError(
-            f"stabilizer.enable_vote_weighting: must be a bool "
-            f"(got {stabilizer['enable_vote_weighting']!r})"
+            f"stabilizer.scene_enter_threshold: must be greater than "
+            f"scene_exit_threshold (got {enter!r} <= {exit_!r})"
         )
 
     decision = config["decision"]

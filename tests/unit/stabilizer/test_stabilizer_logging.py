@@ -25,7 +25,7 @@ class _StubBus:
         pass
 
 
-CONFIG = {"buffer_size": 3, "minimum_votes": 2, "confidence_threshold": 0.80}
+CONFIG = {"buffer_size": 3, "scene_enter_threshold": 0.35, "scene_exit_threshold": 0.20}
 
 
 def test_injected_logger_receives_init_message():
@@ -37,8 +37,8 @@ def test_injected_logger_receives_init_message():
 def test_injected_logger_receives_warning():
     recorder = _Recorder()
     stabilizer = SceneStabilizer(event_bus=_StubBus(), config=CONFIG, logger=recorder)
-    stabilizer.process("")
-    assert any("Skipping invalid scene" in msg for msg, _ in recorder.warning_calls)
+    stabilizer.process(None)
+    assert any("Skipping invalid scores" in msg for msg, _ in recorder.warning_calls)
 
 
 def test_construction_without_logger_works():

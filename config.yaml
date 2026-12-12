@@ -17,10 +17,9 @@ logging_config:
   performance_profiling: true
 
 stabilizer:
-  buffer_size: 3                 # Rolling buffer window (3-in-a-row quorum)
-  minimum_votes: 3               # Min votes to consider scene stable (enforced, SS-008 D6)
-  confidence_threshold: 0.80     # Avg confidence required for event
-  enable_vote_weighting: false
+  buffer_size: 3                 # Rolling window length (per-label quorum)
+  scene_enter_threshold: 0.35    # Score >= this in ALL window frames -> label enters
+  scene_exit_threshold: 0.20     # Score < this in ALL window frames -> label exits
 
 decision:
   cooldown_seconds: 15           # Per-scent re-trigger cooldown
