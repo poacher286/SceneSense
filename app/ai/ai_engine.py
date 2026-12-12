@@ -1,6 +1,4 @@
-import logging
 from datetime import UTC, datetime
-from pathlib import Path
 
 import numpy as np
 
@@ -182,9 +180,6 @@ class AIEngine:
             # once at their source — per-frame error logging would spam at 10 fps (D4).
             self.logger.debug("No scene prediction for frame; skipping publish")
             return
-
-        # Publish raw prediction via event bus
-        from app.events.events import SceneDetected  # type: ignore
 
         self.logger.info(
             "AI prediction: scene=%s, confidence=%.2f",
