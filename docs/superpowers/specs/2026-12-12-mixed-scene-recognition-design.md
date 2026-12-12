@@ -52,7 +52,8 @@ Real game scenes are mixtures — rain *in* a forest, snow *over* a forest, fire
 
 - Replace single-dominant majority voting with a **per-label presence tracker**: a rolling window of length `buffer_size` (3, per the SS-011 tuning) of that label's scores.
 - A label **enters** when its score is ≥ `scene_enter_threshold` in a majority of window frames; **exits** when < `scene_exit_threshold` in a majority. `enter > exit` forms the hysteresis band that kills boundary flicker.
-- Publish `StableSceneDetectedEvent` on any active-set change: `{primary, entered[], exited[], scores}` where `primary` is the highest-scoring active label (None if the set is empty). `scene`/`confidence` fields for the dominant label are kept for backward compatibility.
+- Publish `StableSceneDetectedEvent` **only on active-set change** (some label entered or exited): `{primary, entered[], exited[], scores}` where `primary` is the highest-scoring active label computed over the window (None if the set is empty). `scene`/`confidence` fields for the dominant label are kept for backward compatibility.
+- **A primary-only change publishes nothing** *(settled — flagged for approval)*: a rank flip inside the set (rain overtaking forest) emits no event — per-frame rank wobble on a genuinely mixed scene would otherwise spam events (the SS-011 anti-goal), and the secondary's scent already fired on its entry (Goal 4), so there is nothing to re-announce. `SceneChanged` fires only when a published event's `primary` differs from the previous one.
 - First event after warmup fires when the active set goes empty → non-empty.
 
 ### Decision (app/decision/decision_engine.py)
@@ -60,24 +61,29 @@ Real game scenes are mixtures — rain *in* a forest, snow *over* a forest, fire
 - `on_stable_scene` consumes the new payload. `SceneChanged` + the existing transition/duplicate rules apply to `primary` exactly as today.
 - Scent: resolve and fire for **each newly entered scene** (primary first, then secondaries by score). The existing per-scent `cooldown_seconds` (15 default) bounds repetition — this is what makes a mid-forest rainstorm smell like rain at most once per cooldown.
 - Exited scenes take no action; their scent simply stops re-firing.
+- **An empty active set clears the current scene** *(settled — flagged for approval)*: when `primary` becomes None the engine resets `_current_scene`, so re-entry after a menu, loading screen, or HUD-heavy frame is a fresh transition (fires scent) instead of a suppressed duplicate. A menu is not a scene; silence on return would read as broken.
+- Degraded inference never empties the set: a latched load failure (or a per-frame `None` score) feeds nothing into the windows, so no enter/exit is computed (SS-009 D4 behavior preserved).
 
 ### Config (config/loader.py + config.yaml)
 
 - New `stabilizer.scene_enter_threshold` (calibration-tentative ~0.35) and `stabilizer.scene_exit_threshold` (~0.20); validated floats in 0..1 with `enter > exit`; drift-synced.
-- `buffer_size` (3) is reused as the per-label window length. `enable_vote_weighting` stays as-is (unused) or is dropped — builder's call.
+- `buffer_size` (3) is reused as the per-label window length.
+- **`confidence_threshold` (0.80) and `minimum_votes` are retired** *(settled — flagged for approval)*: the per-label enter/exit pair replaces both gates; keeping the 0.80 gate layered on top would resurrect the mixed-scene silence this design exists to fix. Both keys leave `DEFAULT_CONFIG`, `config.yaml`, and `_validate`; `PredictionBuffer` and its tests are deleted. This supersedes the SS-008 D6 enforcement mechanism (recorded here, not silently); the shipped-config drift guard (SS-008 D2) stays. User overlays carrying the old keys hit the existing unknown-key warning path. The SS-010 tuning tests (`TestShippedConfigNoiseRobustness` and friends) migrate to the new tracker's mechanism — the noise-robustness contract carries over, the plumbing changes.
+- `enable_vote_weighting` stays as-is (unused) or is dropped — builder's call.
 
 ### Calibration (one-time, local assets only)
 
-- Tune enter/exit thresholds on: the AC game renders (local-only, copyrighted — **never committed**), the user's royalty-free calibration photos, and synthetic blends (`cv2.addWeighted` crossfades like the SS-009 E2E). Note: job-tmp copies of these assets do not persist — calibration sessions must re-acquire or keep them in a durable local folder outside the repo.
-- Targets: every one of the five labels activates on ≥ 80% of its real renders; a crossfade replay produces exactly one enter + one exit per label; an alternating-noise replay produces zero events.
-- Thresholds land as config defaults; the *mechanism* is tested with synthetic score streams (no images, no torch in CI).
+- **Assets first** *(settled — flagged for approval)*: copy the royalty-free calibration photos and the AC renders out of job-tmp (they do not persist across job cleanup) into a durable local folder outside the repo — proposed: `C:/Users/poach/scenesense-calibration/` (user-correctable) — and run a ground-truth labeling pass over the AC renders (visual inspection, recorded in a `labels.json` inside that folder, **never committed**) so "≥ 80% of real renders" is a measured number, not a vibe.
+- Tune enter/exit thresholds on: the labeled AC game renders (local-only, copyrighted — **never committed**), the royalty-free calibration photos, and synthetic blends (`cv2.addWeighted` crossfades like the SS-009 E2E). Calibration runs unattended: torch + the cached CLIP model are in the venv.
+- Targets: every one of the five labels activates on ≥ 80% of its labeled real renders; a crossfade replay produces exactly one enter + one exit per label; an alternating-noise replay produces zero events.
+- Thresholds land as config defaults; the *mechanism* is tested with synthetic score streams — committed CI pytest in the `stabilizer_sim.py` precedent's style (drives the real stabilizer with synthetic score vectors; no images, no torch). Real-display verification (SS-009/SS-010-style E2E: cut + crossfade on screen through the running app) is a **user-present session task** in the plan, with a throwaway harness (not committed).
 
 ## Success criteria
 
 1. Forest and Rain renders activate on the harness (the parked gap, measured).
 2. Immediate cut → stable event ≤ 0.5 s at 10 fps (SS-010 criterion preserved).
-3. Gradual crossfade: exactly one enter + one exit per label, zero oscillation.
-4. Alternating boundary noise: zero events (SS-010 tuning behavior carries over).
+3. Gradual crossfade: exactly one enter + one exit per label, zero oscillation — proven by the committed CI score-stream tests and re-verified in a user-present display session.
+4. Alternating boundary noise: zero events (the SS-010 tuning contract carries over to the new tracker).
 5. Full suite + lint green; existing decision-engine rule tests pass against the adapted payload.
 
 ## Left to the builder (plan phase)
@@ -86,7 +92,16 @@ Real game scenes are mixtures — rain *in* a forest, snow *over* a forest, fire
 - Tracker data structure (five per-label windows vs one vector window — both satisfy the tests; pick the simpler).
 - Event field names and the migration of existing stabilizer/decision tests to the new payload.
 
-## Decisions made in conversation
+## Decisions made in conversation and builder check
 
-- Approach A chosen by the user ("go with A").
-- Scent policy for mixtures: dominant-change semantics **plus** newly-entered secondaries firing their own scent under the existing cooldown — my proposal, not explicitly confirmed; see Goal 4 flag.
+From the user:
+- Approach A chosen ("go with A").
+
+Settled by the designer during builder-check triage — **all flagged for approval; the user may veto any**:
+- Emission rule: publish on active-set change only; primary-only (rank-wobble) changes publish nothing; `SceneChanged` follows published events' primary. (Resolves a Goal-4-vs-stabilizer divergence the builder check found.)
+- Empty active set clears the decision engine's current scene (menu/loading return = fresh transition); degraded inference never empties the set.
+- `confidence_threshold`/`minimum_votes` + `PredictionBuffer` retired (the enter/exit pair replaces them; SS-008 D6 superseded, recorded); SS-010 tuning tests migrate, contract carries over.
+- Calibration assets: copy out of job-tmp to a durable local folder outside the repo (proposed path above), ground-truth-label the AC renders locally, run calibration unattended; mechanism tests = committed CI score-stream pytest; display E2E = user-present session with a throwaway harness.
+
+Open — asked of the user:
+- Goal 4 scent policy: does every newly entered scene fire its own `ScentTriggered` (primary first, bounded by the shared per-scent cooldown), or dominant-only? *(Flagged twice above; awaiting answer.)*
