@@ -77,7 +77,7 @@ Phase 1
 
 Overall Progress
 
-Phase 1 implementation (SS-008 complete)
+Phase 1 implementation (SS-009 complete)
 
 Software
 
@@ -89,7 +89,7 @@ Prototype Design
 
 AI
 
-Research Complete
+Real CLIP recognition shipped (SS-009)
 
 Documentation
 
@@ -105,7 +105,7 @@ In Progress
 | Documentation Complete | ✅ |
 | Initial Application Skeleton | 🟢 — app boots & runs (SS-005) |
 | Screen Capture Working | 🟢 — real display verified 2026-12-10 |
-| AI Scene Recognition | 🔴 — placeholder random scenes; real model deferred |
+| AI Scene Recognition | 🟢 — real CLIP zero-shot (SS-009, 2026-12-12) |
 | ESP32 Communication | 🔴 |
 | First Working Diffuser | ⚪ |
 | Public Alpha | ⚪ |
@@ -223,7 +223,7 @@ P0
 
 Status:
 
-🔴 — placeholder random scenes wired (ai_engine.py); real CLIP deferred
+🟢 — real CLIP zero-shot shipped (SS-009): lazy ViT-B/32 load, config-derived vocabulary, latched degradation, smoke-calibrated prompts
 
 Tasks:
 
@@ -546,11 +546,11 @@ Before Phase 1 release:
 
 - [x] Application launches (2026-12-10 smoke: boot <1 s, Ctrl+C exit 0)
 - [x] Screen capture functional (real display, ~5 fps)
-- [ ] AI model loads (placeholder only)
-- [ ] Scene recognition working
+- [x] AI model loads (CLIP ViT-B/32, lazy, SS-009)
+- [x] Scene recognition working (SS-009 smoke-calibrated)
 - [ ] ESP32 communication verified
 - [ ] Diffuser prototype operational
-- [x] Unit tests passing (117)
+- [x] Unit tests passing (196)
 - [x] Integration tests passing (pipeline integration suite)
 - [ ] Documentation complete
 
@@ -603,6 +603,8 @@ Before Phase 1 release:
 🟢 SS-007 Decision engine (2026-12-10) — rule pipeline, per-scent cooldown, mapping table, SceneChangedEvent + ScentTriggered outputs (bus-only)
 
 🟢 SS-008 Config YAML + latency quick-win (2026-12-10) — config.yaml overlay + fail-fast validation, enforced minimum_votes, capture_fps default 10 (<500 ms vote-phase budget), SS-007 parked closures
+
+🟢 SS-009 Real AI engine (2026-12-12) — CLIP ViT-B/32 zero-shot scene recognition, scene_mappings-derived vocabulary, lazy-load + latched degradation, smoke script + calibration (mean conf 0.96, ≤200 ms/frame on CPU)
 
 ---
 

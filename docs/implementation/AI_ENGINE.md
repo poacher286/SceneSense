@@ -6,6 +6,26 @@
 
 ---
 
+# Current State (SS-009, 2026-12-12)
+
+What actually ships today:
+
+- **Model:** `openai/clip-vit-base-patch32` via transformers, lazy-loaded on the
+  first prediction (boot stays <1 s); one load attempt per run — failures latch,
+  log once, and degrade to `(None, 0.0)` (no random fallback).
+- **Vocabulary:** `sorted(decision.scene_mappings keys)`, passed by bootstrap at
+  construction — adding a mapping makes the label recognizable, no code change.
+- **Confidence:** softmax over HF `logits_per_image` (scaled by `logit_scale`
+  ≈100); ambiguous frames fall below the stabilizer's 0.80 avg gate by design.
+- **Tests:** fake model bundle via monkeypatched `_load_clip_model` — CI never
+  imports torch or downloads weights.
+- **Smoke/calibration:** `scripts/ai_smoke.py` (display or `--image` mode) — all
+  five scenes clear the 0.80 gate with the default template (Forest 0.994, Ocean
+  0.987, Rain 0.992, Snow 0.898, Fire 0.921; mean 0.96), ~90 ms/frame inference
+  on CPU, one-time model load ~6–13 s cached (~33 s first-ever download).
+
+---
+
 # Table of Contents
 
 1. Purpose
