@@ -27,15 +27,15 @@ class _StubLogger:
         pass
 
 
-def test_placeholder_ai_labels_are_all_mapped():
-    # Pin: the placeholder AI's vocabulary stays a subset of the mapping keys,
-    # so runtime scent triggers are reachable without real CLIP (SS-007 gate).
-    # Real random, 100 draws: an unmapped label would surface with near-certainty
-    # (miss probability for one extra label ~ (5/6)^100 ~ 1e-8).
-    mapping_keys = set(ConfigLoader().load()["decision"]["scene_mappings"].keys())
-    ai = AIEngine(event_bus=None)
-    scenes = {ai.predict_scene()[0] for _ in range(100)}
-    assert scenes <= mapping_keys
+def test_ai_vocabulary_matches_scene_mappings():
+    # Replaces test_placeholder_ai_labels_are_all_mapped (SS-009 D8): the random-
+    # vocabulary pin is dead with the placeholder; labels are now config-derived.
+    # Contract preserved: every AI label is mappable, so scent triggers stay reachable.
+    # FR2: adding a mapping makes the label recognizable with no code change.
+    mappings = dict(ConfigLoader().load()["decision"]["scene_mappings"])
+    mappings["Desert"] = {"scent": "DryAir", "intensity": 0.3, "duration": 2.0}
+    ai = AIEngine(event_bus=None, config={"ai_model": "clip", "scene_labels": sorted(mappings)})
+    assert ai.scene_labels == sorted(mappings)
 
 
 def test_stable_scene_flows_to_both_outputs_real_bus():
