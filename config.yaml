@@ -3,6 +3,7 @@
 # This file ships synced with the defaults; a test enforces it (SS-008 D2).
 
 capture_fps: 10                  # Frames per second for screen capture
+capture_max_side: 1280           # Downscale captured frames above this max side (256-3840)
 serial_port: "/dev/tty.usbserial"  # USB port for ESP32
 ai_model: "clip"                 # AI model to use (CLIP, etc.)
 

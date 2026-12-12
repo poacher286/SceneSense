@@ -11,6 +11,7 @@ _CONFIG_FILENAME = "config.yaml"
 
 DEFAULT_CONFIG = {
     "capture_fps": 10,
+    "capture_max_side": 1280,
     "serial_port": "/dev/tty.usbserial",
     "ai_model": "clip",
     # Logging configuration
@@ -80,6 +81,10 @@ def _validate(config: dict) -> None:
     fps = config["capture_fps"]
     if not _is_int(fps) or not 1 <= fps <= 60:
         raise ConfigError(f"capture_fps: must be an integer 1-60 (got {fps!r})")
+
+    side = config["capture_max_side"]
+    if not _is_int(side) or not 256 <= side <= 3840:
+        raise ConfigError(f"capture_max_side: must be an integer 256-3840 (got {side!r})")
 
     port = config["serial_port"]
     if port is not None and not isinstance(port, str):
