@@ -17,12 +17,23 @@ class StableScene:
 
 @dataclass(slots=True, frozen=True)
 class StableSceneDetectedEvent:
-    """Published when a stable scene is detected.
+    """Published when the ACTIVE SCENE SET changes (SS-011).
 
-    Event flow: AI → Stabilizer.process() → StableSceneDetectedEvent → Decision Engine
+    Emission rule: set-change only — a primary-only (rank) flip publishes
+    nothing (design: Stabilization). `scene`/`confidence` mirror `primary`
+    for backward compatibility.
     """
 
-    scene: str
-    confidence: float
-    votes: int                     # Votes for this scene in buffer
+    primary: str | None
+    entered: tuple[str, ...]
+    exited: tuple[str, ...]
+    scores: dict[str, float]
     timestamp: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
+
+    @property
+    def scene(self) -> str | None:
+        return self.primary
+
+    @property
+    def confidence(self) -> float | None:
+        return self.scores.get(self.primary) if self.primary else None

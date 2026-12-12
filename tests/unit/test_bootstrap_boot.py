@@ -161,13 +161,15 @@ def test_scene_detected_event_feeds_stabilizer(boot):
     calls = []
     original = app.stabilizer.process
 
-    def spy(scene, confidence):
-        calls.append((scene, confidence))
-        return original(scene, confidence)
+    def spy(scores):
+        calls.append(scores)
+        return original(scores)
 
     app.stabilizer.process = spy
-    app.event_bus.publish("SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9})
-    assert ("Forest", 0.9) in calls
+    app.event_bus.publish(
+        "SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9, "scores": {"Forest": 0.9}}
+    )
+    assert {"Forest": 0.9} in calls
 
 
 def test_stable_scene_logged_on_bus(boot, caplog):
@@ -177,7 +179,8 @@ def test_stable_scene_logged_on_bus(boot, caplog):
     with caplog.at_level(logging.INFO):
         for _ in range(5):
             app.event_bus.publish(
-                "SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9}
+                "SceneDetectedEvent",
+                {"scene": "Forest", "confidence": 0.9, "scores": {"Forest": 0.9}},
             )
     assert len(stable) == 1
     assert stable[0]["scene"] == "Forest"

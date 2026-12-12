@@ -203,9 +203,9 @@ class Bootstrap:
 
             config = self.config.get("stabilizer", {})
             default_config = {
-                "buffer_size": 5,
-                "minimum_votes": 3,
-                "confidence_threshold": 0.80,
+                "buffer_size": 3,
+                "scene_enter_threshold": 0.35,
+                "scene_exit_threshold": 0.20,
             }
             stabilizer_config = {**default_config, **config}
 
@@ -234,15 +234,18 @@ class Bootstrap:
 
     def _handle_scene_detected(self, data: dict) -> None:
         """Feed raw AI detections into the stabilizer (no-op when degraded)."""
-        scene = data.get("scene")
-        confidence = data.get("confidence", 1.0)
-        if scene and self.stabilizer is not None:
-            self.stabilizer.process(scene, confidence)
+        scores = data.get("scores")
+        if scores and self.stabilizer is not None:
+            self.stabilizer.process(scores)
 
     def _log_stable_scene(self, data: dict) -> None:
+        scene = data.get("scene")
+        if scene is None:
+            self.logger.info("Scene set emptied (menu/loading frame)")
+            return
         self.logger.info(
-            f"Stable scene: {data.get('scene')} "
-            f"(confidence={data.get('confidence', 0.0):.2f})"
+            f"Stable scene: {scene} (confidence={data.get('confidence', 0.0):.2f}, "
+            f"entered={data.get('entered') or []}, exited={data.get('exited') or []})"
         )
 
     def initialize_decision_engine(self):
