@@ -42,7 +42,7 @@ class SceneStabilizer:
             else logging.getLogger("app.stabilizer.scene_stabilizer")
         )
         self.config = {
-            "buffer_size": config.get("buffer_size", 5),
+            "buffer_size": config.get("buffer_size", 3),
             "minimum_votes": config.get("minimum_votes", 3),
             "confidence_threshold": float(config.get("confidence_threshold", 0.80)),
         }

@@ -799,7 +799,7 @@ ai:
   confidence_threshold: 0.80
 
 stabilizer:
-  buffer_size: 5
+  buffer_size: 3
   minimum_votes: 3
   confidence_threshold: 0.80
 
