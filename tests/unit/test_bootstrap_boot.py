@@ -399,7 +399,8 @@ def test_decision_engine_wired_on_happy_boot(boot):
     app.event_bus.subscribe("ScentTriggered", scents.append)
     app.event_bus.publish(
         "StableSceneDetectedEvent",
-        {"scene": "Forest", "confidence": 0.9, "votes": 5,
+        {"primary": "Forest", "entered": ["Forest"], "exited": [],
+         "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
          "timestamp": datetime.now(timezone.utc)},
     )
     assert len(changes) == 1
@@ -429,7 +430,8 @@ def test_degraded_boot_when_decision_engine_fails(boot, capsys, caplog):
     # Green pin: a degraded boot must not raise when stable scenes arrive.
     app.event_bus.publish(
         "StableSceneDetectedEvent",
-        {"scene": "Forest", "confidence": 0.9, "votes": 5,
+        {"primary": "Forest", "entered": ["Forest"], "exited": [],
+         "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
          "timestamp": datetime.now(timezone.utc)},
     )
 
@@ -453,7 +455,8 @@ def test_scene_changed_publish_is_warning_free(boot, caplog):
     with caplog.at_level(logging.WARNING):
         app.event_bus.publish(
             "StableSceneDetectedEvent",
-            {"scene": "Forest", "confidence": 0.9, "votes": 5,
+            {"primary": "Forest", "entered": ["Forest"], "exited": [],
+             "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
              "timestamp": datetime.now(timezone.utc)},
         )
     assert len(changes) == 1

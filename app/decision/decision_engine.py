@@ -1,10 +1,13 @@
-"""Decision engine: stable scenes in, scent requests out (SS-007).
+"""Decision engine: stable scene-set changes in, scent requests out (SS-007/SS-011).
 
-Consumes "StableSceneDetectedEvent" dicts; applies the rule pipeline
-(validate -> duplicate -> transition -> map -> cooldown -> publish, spec D3);
-publishes "SceneChangedEvent" and "ScentTriggered" (D2). Bus-only: never
-touches devices (out of scope). No internal try/except — EventBus isolates
-subscriber exceptions (D7).
+Consumes "StableSceneDetectedEvent" dicts {primary, entered[], exited[], scores}:
+applies the rule pipeline (validate -> duplicate -> transition -> map -> cooldown
+-> publish, spec D3) to the primary; each entered secondary fires its own scent
+(SS-011 Goal 4, score-descending, shared per-scent cooldown); exited scenes take
+no action; an empty set clears the current scene without a SceneChanged (Ruling 2).
+Publishes "SceneChangedEvent" and "ScentTriggered" (D2). Bus-only: never touches
+devices (out of scope). No internal try/except — EventBus isolates subscriber
+exceptions (D7).
 """
 
 import logging
@@ -37,45 +40,92 @@ class DecisionEngine:
         self._mappings = self._validate_mappings(self.config["scene_mappings"])
 
     def on_stable_scene(self, data: dict) -> None:
-        scene = data.get("scene") if isinstance(data, dict) else None
-        if not isinstance(scene, str) or not scene:
+        if not isinstance(data, dict) or "primary" not in data:
             self.logger.warning(f"Ignoring stable scene with invalid payload: {data!r}")
             return                                              # rule 1a (Review Focus #1)
-        if not self._is_known(scene):
-            self.logger.warning(f"Ignoring unknown scene (no mapping): {scene}")
-            return                                              # rule 1b
-        if self._is_duplicate(scene):
-            if self.config["ignore_duplicates"]:
-                self.logger.debug(f"Duplicate scene suppressed: {scene}")
-                return                                          # rule 2
-            # flag off: re-evaluate, NOT a transition (D3) — falls through
-        resolved = self._resolve_scent(scene)                    # rule 4
-        if scene != self._current_scene:                         # rule 3: accepted transition
-            previous = self._current_scene
-            self._current_scene = scene
-            self.event_bus.publish("SceneChangedEvent", {
-                "previous_scene": previous,
-                "current_scene": scene,
+        primary = data["primary"]
+        entered = data.get("entered") or []
+        scores = data.get("scores") or {}
+        if not isinstance(entered, list):
+            self.logger.warning(f"Ignoring stable scene with invalid payload: {data!r}")
+            return
+        if primary is None:
+            # SS-011 settled decision: an empty active set clears the current scene
+            # (menu/loading return = fresh transition). Ruling 2: no SceneChanged.
+            if self._current_scene is not None:
+                self.logger.info(
+                    f"Scene cleared: empty active set (was {self._current_scene})"
+                )
+                self._current_scene = None
+            return
+        if not isinstance(primary, str) or not primary:
+            self.logger.warning(f"Ignoring stable scene with invalid payload: {data!r}")
+            return
+        # --- primary path: SS-007 rules, unchanged semantics ---
+        fires = True
+        if not self._is_known(primary):
+            self.logger.warning(f"Ignoring unknown scene (no mapping): {primary}")
+            fires = False
+        if fires and self._is_duplicate(primary) and self.config["ignore_duplicates"]:
+            self.logger.debug(f"Duplicate scene suppressed: {primary}")
+            fires = False
+        if fires:
+            resolved = self._resolve_scent(primary)                    # rule 4
+            if primary != self._current_scene:                         # rule 3
+                previous = self._current_scene
+                self._current_scene = primary
+                self.event_bus.publish("SceneChangedEvent", {
+                    "previous_scene": previous,
+                    "current_scene": primary,
+                    "timestamp": datetime.now(timezone.utc),
+                })
+                self.logger.info(f"Scene changed: {previous} -> {primary}")
+            scent = resolved["scent"]
+            now = self.now_fn()
+            if self._cooldown_active(scent, now):
+                self.logger.debug(f"Scent suppressed by cooldown: {scent}")
+            else:
+                self._last_scent_emit[scent] = now                     # emission anchor (D4)
+                self.event_bus.publish("ScentTriggered", {
+                    "scene": primary,
+                    "scent": scent,
+                    "intensity": resolved["intensity"],
+                    "duration": resolved["duration"],
+                    "timestamp": datetime.now(timezone.utc),
+                })
+                self.logger.info(
+                    f"Scent triggered: {scent} for {primary} "
+                    f"(intensity={resolved['intensity']}, duration={resolved['duration']}s)"
+                )
+        # --- entered secondaries: SS-011 Goal 4 (user-confirmed). Primary first is
+        # owned by the path above (Ruling 2b); secondaries by score desc, alphabetical
+        # tie-break. Cooldown suppression skips ONLY this scene's scent.
+        secondaries = sorted(
+            (s for s in entered if s != primary),
+            key=lambda s: (-scores.get(s, 0.0), s),
+        )
+        for scene in secondaries:
+            if not self._is_known(scene):
+                self.logger.warning(f"Ignoring unknown scene (no mapping): {scene}")
+                continue
+            resolved = self._resolve_scent(scene)
+            scent = resolved["scent"]
+            now = self.now_fn()
+            if self._cooldown_active(scent, now):
+                self.logger.debug(f"Scent suppressed by cooldown: {scent}")
+                continue
+            self._last_scent_emit[scent] = now
+            self.event_bus.publish("ScentTriggered", {
+                "scene": scene,
+                "scent": scent,
+                "intensity": resolved["intensity"],
+                "duration": resolved["duration"],
                 "timestamp": datetime.now(timezone.utc),
             })
-            self.logger.info(f"Scene changed: {previous} -> {scene}")
-        scent = resolved["scent"]
-        now = self.now_fn()
-        if self._cooldown_active(scent, now):
-            self.logger.debug(f"Scent suppressed by cooldown: {scent}")
-            return
-        self._last_scent_emit[scent] = now                       # emission anchor (D4)
-        self.event_bus.publish("ScentTriggered", {
-            "scene": scene,
-            "scent": scent,
-            "intensity": resolved["intensity"],
-            "duration": resolved["duration"],
-            "timestamp": datetime.now(timezone.utc),
-        })
-        self.logger.info(
-            f"Scent triggered: {scent} for {scene} "
-            f"(intensity={resolved['intensity']}, duration={resolved['duration']}s)"
-        )
+            self.logger.info(
+                f"Scent triggered: {scent} for {scene} (entered) "
+                f"(intensity={resolved['intensity']}, duration={resolved['duration']}s)"
+            )
 
     def _is_known(self, scene: str) -> bool:
         return scene in self._mappings
