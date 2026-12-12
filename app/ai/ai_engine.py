@@ -29,7 +29,7 @@ class AIEngine:
     and stabilizes via SceneStabilizer to publish StableSceneDetectedEvent.
 
     Event flow:
-        FrameCaptured → AI Inference → SceneDetectedEvent(scene=..., confidence=...)
+        FrameCaptured → AI Inference → SceneDetectedEvent(scene=..., confidence=..., scores=...)
                                    ↓
                     [Scene Stabilizer subscribes]
                                    ↓
@@ -63,7 +63,7 @@ class AIEngine:
 
         if not self.scene_labels:
             self.logger.warning(
-                "AI Engine initialized with NO scene labels — predictions return (None, 0.0)"
+                "AI Engine initialized with NO scene labels — predictions return None"
             )
         ai_logger.info("AI Engine initialized with event bus")
 
@@ -97,8 +97,8 @@ class AIEngine:
             )
         return image
 
-    def predict_scene(self, frame_data=None) -> tuple[str | None, float]:
-        """Real CLIP inference (SS-009): (scene, confidence) or (None, 0.0).
+    def predict_scene(self, frame_data=None) -> dict[str, float] | None:
+        """Real CLIP inference (SS-009/SS-011): per-label score vector or None.
 
         Order (plan T3 Interfaces): labels guard -> frame guard -> latched
         model load -> preprocess -> timed classify.
@@ -107,29 +107,29 @@ class AIEngine:
             if not self.scene_labels:
                 # Empty vocabulary (config=None callers, empty mappings):
                 # short-circuit without ever importing torch (CI/boot safety).
-                return (None, 0.0)
+                return None
             if frame_data is None:
                 self.logger.error("predict_scene called without a frame")
-                return (None, 0.0)
+                return None
             if not self._ensure_model():
-                return (None, 0.0)  # load failure already logged once (D4 latch)
+                return None  # load failure already logged once (D4 latch)
             image = self._preprocess(frame_data)
             # DEBUG: at capture rate this line is ~9 INFO lines/s (SS-010);
             # inference p50/max on the 5 s metrics line carries it at INFO.
             with self.logger.timeit("ai_inference", level=logging.DEBUG):
-                scene, confidence = self._classify(image)
-            return (scene, confidence)
+                scores = self._classify(image)
+            return scores
 
         except Exception as e:
             # D4 anti-spam covers the predict path too: a deterministic failure
             # (e.g., an odd frame shape) would otherwise log + write a crash
             # report at capture rate. First occurrence only; later frames
-            # degrade silently to (None, 0.0).
+            # degrade silently to None.
             if not self._predict_failed:
                 self._predict_failed = True
                 self.logger.error("AI prediction failed: %s", e)
                 self.crash_reporter.report_exception(e)
-            return (None, 0.0)
+            return None
 
     def _load_clip_model(self):
         """One-time lazy CLIP load (D4). torch/transformers are imported HERE —
@@ -165,10 +165,10 @@ class AIEngine:
             self.crash_reporter.report_exception(e)
             return False
 
-    def _classify(self, image_rgb) -> tuple[str, float]:
+    def _classify(self, image_rgb) -> dict[str, float]:
         # HF applies the model's logit_scale (~100) inside logits_per_image —
-        # that scaled softmax is D5 (raw-cosine softmax over 5 labels could
-        # never clear the stabilizer's 0.80 gate).
+        # that scaled softmax is D5. SS-011 reuses this exact vector as the
+        # per-label score vector (no extra forward passes, design Constraints).
         inputs = self._processor(
             images=image_rgb, text=self._prompts, return_tensors="pt", padding=True
         )
@@ -177,28 +177,25 @@ class AIEngine:
         if hasattr(logits, "cpu"):  # seam: real torch tensor; fake bundles return numpy
             logits = logits.detach().cpu().numpy()
         probs = _softmax(np.asarray(logits, dtype=float))
-        best = int(np.argmax(probs))
-        return (self.scene_labels[best], float(probs[best]))
+        return dict(zip(self.scene_labels, (float(p) for p in probs)))
 
     def on_frame_captured(self, frame):
         """Callback invoked when new frame captured."""
-        scene, confidence = self.predict_scene(frame.image)
-
-        if scene is None:
+        scores = self.predict_scene(frame.image)
+        if scores is None:
             # debug, not error: load/prediction failures were already logged
             # once at their source — per-frame error logging would spam at 10 fps (D4).
             self.logger.debug("No scene prediction for frame; skipping publish")
             return
-
+        top = max(scores, key=scores.get)
         self.logger.debug(
             "AI prediction: scene=%s, confidence=%.2f",
-            scene, confidence, method="on_frame_captured"
+            top, scores[top], method="on_frame_captured"
         )
-
         self.event_bus.publish("SceneDetectedEvent", {
-            "scene": scene,
-            "confidence": confidence,
+            "scene": top,
+            "confidence": scores[top],
+            "scores": scores,
             "timestamp": datetime.now(tz=UTC),
         })
-
-        return (scene, confidence)
+        return (top, scores[top])

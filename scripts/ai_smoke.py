@@ -50,16 +50,18 @@ def main():
 
     def record(tag, image):
         t0 = time.perf_counter()
-        scene, confidence = engine.predict_scene(image)
+        scores = engine.predict_scene(image)
         ms = (time.perf_counter() - t0) * 1000.0
         timings.append(ms)
-        if scene is None:
+        if scores is None:
             print(f"{tag}: no prediction (degraded — see the error above)  {ms:.1f} ms")
             return
-        scenes[scene] = scenes.get(scene, 0) + 1
+        top = max(scores, key=scores.get)
+        confidence = scores[top]
+        scenes[top] = scenes.get(top, 0) + 1
         confidences.append(confidence)
         verdict = f"PASS (>={gate:.2f})" if confidence >= gate else "below gate"
-        print(f"{tag}  scene={scene}  conf={confidence:.3f}  {ms:.1f} ms  {verdict}")
+        print(f"{tag}  scene={top}  conf={confidence:.3f}  {ms:.1f} ms  {verdict}")
 
     if args.image:
         import cv2
