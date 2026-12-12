@@ -372,6 +372,20 @@ def test_empty_set_clears_current_scene_then_reentry_is_fresh(make_engine):
     assert [s["scent"] for s in e.scents] == ["Pine", "Pine"]   # fresh transition fires again
 
 
+def test_menu_reentry_within_cooldown_fires_scene_change_not_scent(make_engine):
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
+    e.bus.publish("StableSceneDetectedEvent", _stable(None))   # short menu (< 15 s)
+    e.clock.advance(5)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
+    # The clear makes re-entry a fresh SceneChanged (not a suppressed duplicate),
+    # but the scent cooldown survives it: Goal 4 bounds entered-scene fires
+    # "subject to the existing per-scent cooldown", and a HUD-heavy dip must not
+    # re-fire scent. Final-review ruling — pinned here.
+    assert [c["current_scene"] for c in e.changes] == ["Forest", "Forest"]
+    assert [s["scent"] for s in e.scents] == ["Pine"]
+
+
 def test_entered_containing_primary_fires_scent_once(make_engine):
     e = make_engine()
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))

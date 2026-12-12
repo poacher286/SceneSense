@@ -52,6 +52,9 @@ class DecisionEngine:
         if primary is None:
             # SS-011 settled decision: an empty active set clears the current scene
             # (menu/loading return = fresh transition). Ruling 2: no SceneChanged.
+            # Cooldown anchors deliberately survive the clear: Goal 4 bounds fires
+            # "subject to the existing per-scent cooldown" — a HUD-heavy dip must
+            # not re-fire scent (pinned by the within-cooldown re-entry test).
             if self._current_scene is not None:
                 self.logger.info(
                     f"Scene cleared: empty active set (was {self._current_scene})"
