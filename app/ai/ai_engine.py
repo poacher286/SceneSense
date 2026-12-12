@@ -5,7 +5,6 @@ import numpy as np
 from app.logger import Logger
 from app.logger.crash_reporter import get_crash_reporter
 
-
 # Initialize logger with module path
 ai_logger = Logger("app.ai.ai_engine")
 
