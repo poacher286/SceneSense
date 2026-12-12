@@ -195,7 +195,7 @@ P0
 
 Status:
 
-🟡 — Works post-T5; real-display verified 2026-12-10 (smoke); resize/queue/FPS-limiter not built.
+🟢 — SS-010 (2026-12-12): resize pipeline (capture_max_side), rate-correct FPS limiter, drop-oldest frame slot, capture/AI thread split, aggregate metrics; real-display verified 2026-12-10 (smoke).
 
 Tasks:
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🟡 — 141 tests green; CI gate live (lint + test on every PR); coverage not built.
+🟡 — 212 tests green; CI gate live (lint + test on every PR); coverage not built.
 
 Tasks:
 
@@ -605,6 +605,8 @@ Before Phase 1 release:
 🟢 SS-008 Config YAML + latency quick-win (2026-12-10) — config.yaml overlay + fail-fast validation, enforced minimum_votes, capture_fps default 10 (<500 ms vote-phase budget), SS-007 parked closures
 
 🟢 SS-009 Real AI engine (2026-12-12) — CLIP ViT-B/32 zero-shot scene recognition, scene_mappings-derived vocabulary, lazy-load + latched degradation, smoke script + calibration (mean conf 0.96, ≤200 ms/frame on CPU)
+
+🟢 SS-010 Capture hardening (2026-12-12) — resize pipeline + capture_max_side, drop-oldest frame slot, rate-correct capture loop + AI consumer thread, aggregate metrics line; per-frame logs to DEBUG
 
 ---
 

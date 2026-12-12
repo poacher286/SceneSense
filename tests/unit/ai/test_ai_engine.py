@@ -22,6 +22,7 @@ class _StubLogger:
 
     def __init__(self):
         self.timed = []
+        self.levels = []
 
     def debug(self, message, *args, **extra):
         pass
@@ -35,8 +36,9 @@ class _StubLogger:
     def error(self, message, *args, **extra):
         pass
 
-    def timeit(self, name):
+    def timeit(self, name, level=logging.INFO):
         self.timed.append(name)
+        self.levels.append(level)
         return contextlib.nullcontext()
 
 
@@ -220,6 +222,19 @@ def test_timeit_wraps_inference(monkeypatch):
     _fake_bundle(monkeypatch, ai, [[0.0, 3.0]])
     ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
     assert "ai_inference" in stub.timed
+
+
+def test_inference_timeit_requests_debug_level(monkeypatch):
+    # SS-010 review: an INFO "Operation completed" line logs at capture rate
+    # (~9/s) — the spec demotes all three per-frame lines to DEBUG. The
+    # engine must request DEBUG for the inference timeit; the aggregate
+    # inference p50/max on the 5 s metrics line carries the timing at INFO.
+    stub = _StubLogger()
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("ab")},
+                  logger=stub)
+    _fake_bundle(monkeypatch, ai, [[0.0, 3.0]])
+    ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert stub.levels == [logging.DEBUG]
 
 
 def test_predict_without_frame_returns_none():

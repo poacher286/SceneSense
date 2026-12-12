@@ -117,16 +117,20 @@ class Logger:
         """Log exception with full stack trace."""
         self.logger.exception(message, **extra)
 
-    def timeit(self, operation_name: str):
-        """Context manager for timing operations."""
+    def timeit(self, operation_name: str, level: int = logging.INFO):
+        """Context manager for timing operations.
+
+        level: where the success line goes — per-frame operations (e.g. AI
+        inference) pass DEBUG so INFO stays an aggregate-only surface.
+        """
         start = time.perf_counter()
+        ok_func = self.debug if level <= logging.DEBUG else self.info
 
         class TimingHandler:
-            def __init__(self, name, logger_instance):
+            def __init__(self, name, ok_func, error_func):
                 self.name = name
-                # Store references to parent's log methods
-                self.info_func = logger_instance.info
-                self.error_func = logger_instance.error
+                self.ok_func = ok_func
+                self.error_func = error_func
 
             def __enter__(self):
                 return self
@@ -134,7 +138,7 @@ class Logger:
             def __exit__(self, exc_type, exc_val, exc_tb):
                 duration_ms = (time.perf_counter() - start) * 1000
                 if exc_type is None:
-                    self.info_func(
+                    self.ok_func(
                         f"Operation completed: {self.name} in {duration_ms:.2f} ms",
                         method=operation_name,
                     )
@@ -146,7 +150,7 @@ class Logger:
                     )
                 return False
 
-        return TimingHandler(self.name, self)
+        return TimingHandler(self.name, ok_func, self.error)
 
 
 class ConsoleFormatter(logging.Formatter):

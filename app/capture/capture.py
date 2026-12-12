@@ -11,7 +11,9 @@ from app.capture.monitor import MonitorManager
 
 
 class ScreenCapture:
-    def __init__(self, logger=None):
+    def __init__(self, logger=None, capture_max_side=1280, metrics=None):
+        self.capture_max_side = capture_max_side
+        self.metrics = metrics
         self.sct = mss()
         self.monitor_manager = MonitorManager()
         self.monitor = self.monitor_manager.get_primary_monitor()
@@ -51,13 +53,31 @@ class ScreenCapture:
 
         # Convert to NumPy array
         image = np.array(screenshot)
+        if self.metrics is not None:
+            self.metrics.record_capture((time.perf_counter() - start) * 1000)
+
+        # Resize at capture: downstream stages (AI at <=512, future UI) should
+        # not carry 4K arrays. Never upscale a smaller source.
+        max_side = max(image.shape[0], image.shape[1])
+        if max_side > self.capture_max_side:
+            resize_start = time.perf_counter()
+            scale = self.capture_max_side / max_side
+            image = cv2.resize(
+                image,
+                (round(image.shape[1] * scale), round(image.shape[0] * scale)),
+                interpolation=cv2.INTER_AREA,
+            )
+            if self.metrics is not None:
+                self.metrics.record_resize((time.perf_counter() - resize_start) * 1000)
 
         # Save debug image only if requested
         if save_debug_image:
             self._save_debug_image(image)
 
         elapsed = (time.perf_counter() - start) * 1000
-        self.logger.info(
+        # SS-010 T4: per-frame line at DEBUG; the periodic metrics line at
+        # INFO carries the aggregate (one JSON line per frame was ~40/s).
+        self.logger.debug(
             "Frame captured successfully",
             duration_ms=round(elapsed, 2),
             width=image.shape[1],
@@ -67,8 +87,8 @@ class ScreenCapture:
 
         return Frame(
             image=image,
-            width=screenshot.width,
-            height=screenshot.height,
+            width=image.shape[1],
+            height=image.shape[0],
             timestamp=time.time(),
         )
 
