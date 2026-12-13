@@ -1,0 +1,104 @@
+"""Device transports behind one duck-typed interface (issue #19).
+
+write_line(line) / read_line(timeout) -> str | None / close() / is_open.
+Real: pyserial at 115200 8N1 (PROTOCOL.md). Simulated: canned in-memory device
+so the whole controller is testable without hardware (CI never opens a port).
+"""
+
+import threading
+import time
+from collections import deque
+
+import serial
+
+from app.device.protocol import parse_message, to_wire
+
+
+class SerialTransport:
+    """Thin pyserial wrapper. serial_factory is injectable for tests; CI never
+    passes a real port. Opens on construction."""
+
+    def __init__(self, port: str, baudrate: int = 115200, serial_factory=None):
+        self._ser = (serial_factory or serial.Serial)(port, baudrate, timeout=0)
+        self._closed = False
+        self._buf = ""  # partial line: readline(timeout) can return a fragment
+
+    @property
+    def is_open(self) -> bool:
+        return not self._closed
+
+    def write_line(self, line: str) -> None:
+        self._ser.write(line.encode("utf-8"))
+
+    def read_line(self, timeout: float) -> str | None:
+        if self._closed:
+            return None
+        self._ser.timeout = timeout
+        chunk = self._ser.readline()
+        if chunk:
+            self._buf += chunk.decode("utf-8", errors="replace")
+        if "\n" in self._buf:
+            # readline stops at the delimiter, so the buffer holds at most one
+            # (partial or complete) line; return whole lines only, keep the rest.
+            end = self._buf.index("\n") + 1
+            line, self._buf = self._buf[:end], self._buf[end:]
+            return line
+        return None
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._ser.close()
+
+
+class SimulatedTransport:
+    """Canned ESP32: hello -> ready response, heartbeat -> heartbeat_response,
+    anything else with an id -> ack, unparsable -> nack invalid_json."""
+
+    def __init__(self):
+        self._pending: deque[str] = deque()
+        self._lock = threading.Lock()
+        self._closed = False
+
+    @property
+    def is_open(self) -> bool:
+        return not self._closed
+
+    def write_line(self, line: str) -> None:
+        msg = parse_message(line)
+        if msg is None:
+            self._respond({"id": "cmd-0", "type": "nack",
+                           "payload": {"error": "invalid_json"}})
+            return
+        msg_id = msg.get("id")
+        if not isinstance(msg_id, str):
+            self._respond({"id": "cmd-0", "type": "nack",
+                           "payload": {"error": "invalid_payload"}})
+            return
+        msg_type = msg.get("type")
+        if msg_type == "hello":
+            self._respond({"id": msg_id, "type": "hello_response",
+                           "payload": {"device": "ESP32", "firmware": "1.0.0",
+                                       "status": "ready"}})
+        elif msg_type == "heartbeat":
+            self._respond({"id": msg_id, "type": "heartbeat_response"})
+        else:
+            self._respond({"id": msg_id, "type": "ack"})
+
+    def _respond(self, msg: dict) -> None:
+        with self._lock:
+            self._pending.append(to_wire(msg))
+
+    def read_line(self, timeout: float) -> str | None:
+        deadline = time.monotonic() + timeout
+        while True:
+            with self._lock:
+                if self._pending:
+                    return self._pending.popleft()
+            if self._closed or time.monotonic() >= deadline:
+                return None
+            time.sleep(0.01)
+
+    def close(self) -> None:
+        self._closed = True

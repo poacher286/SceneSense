@@ -1,0 +1,98 @@
+"""Transport tests (issue #19): simulated canned device + injected-factory serial."""
+
+from app.device.protocol import (
+    ack_matches,
+    build_activate,
+    build_heartbeat,
+    build_hello,
+    is_hello_ready,
+    nack_error_code,
+    nack_matches,
+    parse_message,
+    to_wire,
+)
+from app.device.transport import SerialTransport, SimulatedTransport
+
+
+def test_simulated_hello_returns_ready():
+    t = SimulatedTransport()
+    t.write_line(to_wire(build_hello("cmd-1")))
+    resp = parse_message(t.read_line(0.2))
+    assert is_hello_ready(resp) and resp["id"] == "cmd-1"
+
+
+def test_simulated_activate_returns_ack_same_id():
+    t = SimulatedTransport()
+    t.write_line(to_wire(build_activate("cmd-2", "pine", 35, 2.0)))
+    resp = parse_message(t.read_line(0.2))
+    assert ack_matches(resp, "cmd-2")
+
+
+def test_simulated_heartbeat_returns_heartbeat_response():
+    t = SimulatedTransport()
+    t.write_line(to_wire(build_heartbeat("cmd-3")))
+    resp = parse_message(t.read_line(0.2))
+    assert resp == {"id": "cmd-3", "type": "heartbeat_response"}
+
+
+def test_simulated_transport_nacks_invalid_json():  # Review Focus #5
+    t = SimulatedTransport()
+    t.write_line("garbage{")
+    resp = parse_message(t.read_line(0.2))
+    assert nack_matches(resp, resp["id"]) and nack_error_code(resp) == "invalid_json"
+
+
+def test_simulated_read_line_timeout_returns_none():
+    t = SimulatedTransport()
+    assert t.read_line(0.05) is None
+
+
+def test_serial_transport_uses_injected_factory_and_sets_timeout():
+    class FakeSerial:
+        def __init__(self, port, baudrate, timeout):
+            self.port, self.baudrate, self.timeout = port, baudrate, timeout
+            self.queue = [b'{"id":"cmd-1","type":"ack"}\n']
+
+        def readline(self):
+            return self.queue.pop(0) if self.queue else b""
+
+        def close(self):
+            pass
+
+        @property
+        def is_open(self):
+            return True
+
+    created = {}
+
+    def factory(port, baudrate=None, timeout=None):
+        created["args"] = (port, baudrate, timeout)
+        return FakeSerial(port, baudrate, timeout or 0)
+
+    t = SerialTransport("COM3", serial_factory=factory)
+    assert created["args"] == ("COM3", 115200, 0)
+    assert t.read_line(0.3).endswith("}\n")
+    assert t.is_open
+    t.close()
+    assert not t.is_open
+
+
+def test_serial_transport_buffers_partial_lines():
+    # pyserial readline(timeout) returns a FRAGMENT when the timeout expires
+    # mid-transmission (real ESP32 acks can arrive split across reads). Only
+    # complete \n-terminated lines may surface; fragments stay buffered.
+    class SplitSerial:
+        def __init__(self, port, baudrate, timeout):
+            self.timeout = timeout
+            self.queue = [b'{"id":"cmd-1",', b'"type":"ack"}\n']
+
+        def readline(self):
+            return self.queue.pop(0) if self.queue else b""
+
+        def close(self):
+            pass
+
+    t = SerialTransport("COM3", serial_factory=SplitSerial)
+    assert t.read_line(0.05) is None  # fragment buffered, nothing complete yet
+    assert t.read_line(0.05) == '{"id":"cmd-1","type":"ack"}\n'
+    assert t.read_line(0.05) is None  # exhausted

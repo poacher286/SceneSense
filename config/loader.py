@@ -13,6 +13,12 @@ DEFAULT_CONFIG = {
     "capture_fps": 10,
     "capture_max_side": 1280,
     "serial_port": "/dev/tty.usbserial",
+    "simulation": False,                  # True = simulated device transport (no hardware)
+    "protocol": {                         # PROTOCOL.md v1.0 wire settings (issue #19)
+        "timeout_ms": 1000,               # Per-attempt response wait
+        "retries": 3,                     # Same-id resends after the initial send
+        "heartbeat_seconds": 5,           # Idle heartbeat interval
+    },
     "ai_model": "clip",
     # Logging configuration
     "logging_config": {
@@ -88,6 +94,23 @@ def _validate(config: dict) -> None:
     port = config["serial_port"]
     if port is not None and not isinstance(port, str):
         raise ConfigError(f"serial_port: must be a string or null (got {port!r})")
+
+    simulation = config["simulation"]
+    if not isinstance(simulation, bool):
+        raise ConfigError(f"simulation: must be a bool (got {simulation!r})")
+
+    protocol = config["protocol"]
+    if not isinstance(protocol, dict):
+        raise ConfigError(f"protocol: must be a mapping (got {type(protocol).__name__})")
+    timeout_ms = protocol["timeout_ms"]
+    if not _is_number(timeout_ms) or not timeout_ms > 0:
+        raise ConfigError(f"protocol.timeout_ms: must be a number > 0 (got {timeout_ms!r})")
+    retries = protocol["retries"]
+    if not _is_int(retries) or retries < 0:
+        raise ConfigError(f"protocol.retries: must be an integer >= 0 (got {retries!r})")
+    heartbeat = protocol["heartbeat_seconds"]
+    if not _is_number(heartbeat) or not heartbeat > 0:
+        raise ConfigError(f"protocol.heartbeat_seconds: must be a number > 0 (got {heartbeat!r})")
 
     model = config["ai_model"]
     if not isinstance(model, str) or not model:

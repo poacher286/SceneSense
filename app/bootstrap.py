@@ -146,17 +146,9 @@ class Bootstrap:
 
         self.event_bus = EventBus(logger=self.logger)
 
-        # Subscribe to ScentTriggered events for metrics
-        from app.events.events import ScentTriggered  # type: ignore
-        try:
-            self.event_bus.subscribe(ScentTriggered.__name__, lambda data: None)
-            self.logger.debug(f"Subscribed to {ScentTriggered.__name__} events")
-        except Exception as e:
-            self.logger.error(f"Failed to subscribe to ScentTriggered events: {e}")
-
         # Placeholder subscriber: v1 has no SceneChangedEvent consumer yet;
         # without it every transition logs a "No subscribers" warning (SS-007 D11).
-        # Remove when the device controller subscribes for real.
+        # Remove when SceneChangedEvent gets a real consumer (UI, #28).
         try:
             self.event_bus.subscribe("SceneChangedEvent", lambda data: None)
             self.logger.debug("Subscribed to SceneChangedEvent placeholder")
@@ -292,7 +284,8 @@ class Bootstrap:
 
     def initialize_device(self):
 
-        self.device = SerialController(logger=self.logger)
+        self.device = SerialController(self.event_bus, config=self.config, logger=self.logger)
+        self.device.start()
 
         self.logger.info("Device Controller initialized")
 
@@ -386,3 +379,6 @@ class Bootstrap:
         for thread in (self._capture_thread, self._ai_thread):
             if thread is not None:
                 thread.join(timeout=5.0)
+        # After the pipeline threads: no producer emits commands mid-teardown.
+        if self.device is not None:
+            self.device.stop()
