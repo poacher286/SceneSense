@@ -106,7 +106,7 @@ In Progress
 | Initial Application Skeleton | 🟢 — app boots & runs (SS-005) |
 | Screen Capture Working | 🟢 — real display verified 2026-12-10 |
 | AI Scene Recognition | 🟢 — real CLIP zero-shot (SS-009, 2026-12-12) |
-| ESP32 Communication | 🔴 |
+| ESP32 Communication | 🟡 — host side merged (PR #37), simulation-verified; firmware (#10) + hardware pending |
 | First Working Diffuser | ⚪ |
 | Public Alpha | ⚪ |
 | Open Source Release | ⚪ |
@@ -314,7 +314,7 @@ P1
 
 Status:
 
-🔴
+🟢 — app-side controller implemented (PR #37, issue #19): protocol layer, serial + simulated transports, handshake gate, retries, reconnect, heartbeat; verifiable without hardware via simulation mode. Firmware (#10) pending.
 
 Tasks:
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🟡 — 212 tests green; CI gate live (lint + test on every PR); coverage not built.
+🟡 — 246 tests green; CI gate live (lint + test on every PR); coverage not built.
 
 Tasks:
 
