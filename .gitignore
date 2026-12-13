@@ -110,6 +110,7 @@ logs/
 
 config/config.yaml
 config/local.yaml
+config.local.yaml
 .env
 .env.*
 

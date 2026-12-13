@@ -11,12 +11,12 @@ from app.capture.monitor import MonitorManager
 
 
 class ScreenCapture:
-    def __init__(self, logger=None, capture_max_side=1280, metrics=None):
+    def __init__(self, logger=None, capture_max_side=1280, metrics=None, monitor_index=None):
         self.capture_max_side = capture_max_side
         self.metrics = metrics
         self.sct = mss()
         self.monitor_manager = MonitorManager()
-        self.monitor = self.monitor_manager.get_primary_monitor()
+        self.monitor = self.monitor_manager.get_monitor(monitor_index)
         # Accept passed logger or create module-level fallback
         if logger is not None:
             self.logger = logger

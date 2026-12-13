@@ -5,6 +5,8 @@ import pytest
 
 from app.capture.capture import ScreenCapture
 from app.capture.frame import Frame
+from app.capture.monitor import MonitorManager
+from config.loader import ConfigError
 
 
 class _Recorder:
@@ -84,3 +86,63 @@ def test_capture_once_logs_via_instance_logger():
     entry = next(e for e in recorder.debug_calls if e[0] == "Frame captured successfully")
     assert entry[1]["method"] == "capture_once"
     assert isinstance(entry[1]["duration_ms"], float)
+
+
+def test_get_monitor_none_selects_primary():
+    mm = MonitorManager()
+    assert mm.get_monitor(None) == mm.get_primary_monitor() == _FakeMss.monitors[1]
+
+
+def test_get_monitor_index_selects_physical_not_virtual(monkeypatch):
+    # Review Focus #1: physical k is mss monitors[k + 1]; the virtual entry at
+    # mss index 0 is never selectable.
+    class _ThreeMss:
+        monitors = [  # noqa: RUF012 — static fixture table, same as _FakeMss
+            {"left": 0, "top": 0, "width": 3840, "height": 2160},    # [0] virtual
+            {"left": 0, "top": 0, "width": 1920, "height": 1080},    # [1] physical 0
+            {"left": 1920, "top": 0, "width": 2560, "height": 1440},  # [2] physical 1
+        ]
+
+    monkeypatch.setattr("app.capture.monitor.mss", _ThreeMss)
+    mm = MonitorManager()
+    assert mm.get_monitor(0) == _ThreeMss.monitors[1]
+    assert mm.get_monitor(1) == _ThreeMss.monitors[2]
+
+
+def test_get_monitor_out_of_range_raises():
+    # _FakeMss has ONE physical monitor: index 1 is stale/out of range.
+    with pytest.raises(ConfigError, match="out of range"):
+        MonitorManager().get_monitor(1)
+
+
+def test_screen_capture_uses_monitor_index(monkeypatch):
+    class _ThreeMss:
+        monitors = [  # noqa: RUF012 — static fixture table, same as _FakeMss
+            {"left": 0, "top": 0, "width": 3840, "height": 2160},
+            {"left": 0, "top": 0, "width": 1920, "height": 1080},
+            {"left": 1920, "top": 0, "width": 2560, "height": 1440},
+        ]
+
+    monkeypatch.setattr("app.capture.capture.mss", _ThreeMss)
+    monkeypatch.setattr("app.capture.monitor.mss", _ThreeMss)
+    assert ScreenCapture(monitor_index=1).monitor == _ThreeMss.monitors[2]
+    assert ScreenCapture().monitor == _ThreeMss.monitors[1]
+
+
+def test_initialize_capture_threads_monitor_index(monkeypatch):
+    recorded = {}
+
+    class _RecordingCapture:
+        def __init__(self, **kwargs):
+            recorded.update(kwargs)
+
+    monkeypatch.setattr("app.bootstrap.ScreenCapture", _RecordingCapture)
+    from app.bootstrap import Bootstrap
+    from app.logger.logger import Logger
+
+    app = Bootstrap(log_level="ERROR")
+    app.logger = Logger("app.capture.test_threading")
+    app.config = {"capture_max_side": 1280, "monitor_index": 1}
+    app._metrics = None
+    app.initialize_capture()
+    assert recorded["monitor_index"] == 1

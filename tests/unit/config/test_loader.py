@@ -143,3 +143,67 @@ def test_non_utf8_file_raises_config_error(tmp_path):
     path.write_bytes(b"capture_fps: 10\n# caf\xe9 comment\n")
     with pytest.raises(ConfigError, match="unreadable"):
         ConfigLoader(config_path=path).load()
+
+
+def _write_local(tmp_path, data=None, raw=None):
+    path = tmp_path / "config.local.yaml"
+    path.write_text(raw if raw is not None else yaml.safe_dump(data), encoding="utf-8")
+    return path
+
+
+def test_monitor_index_default_present(tmp_path):
+    config = ConfigLoader(config_path=tmp_path / "nope.yaml").load()
+    assert config["monitor_index"] is None
+
+
+def test_local_overlay_merges_over_shipped(tmp_path):
+    shipped = _write(tmp_path, data={"capture_fps": 15})
+    _write_local(tmp_path, data={"capture_fps": 20, "simulation": True})
+    config = ConfigLoader(config_path=shipped).load()
+    assert config["capture_fps"] == 20          # local wins over shipped
+    assert config["simulation"] is True
+    assert config["capture_max_side"] == 1280   # untouched default survives
+
+
+def test_local_overlay_unknown_keys_ignored(tmp_path):
+    _write_local(tmp_path, data={"not_a_key": 1, "capture_fps": 30})
+    config = ConfigLoader(config_path=tmp_path / "nope.yaml").load()
+    assert config["capture_fps"] == 30
+    assert "not_a_key" not in config
+
+
+def test_save_overlay_round_trip_and_replace(tmp_path):
+    loader = ConfigLoader(config_path=tmp_path / "config.yaml")
+    loader.save_overlay({"capture_fps": 20, "monitor_index": 0})
+    assert loader.load()["capture_fps"] == 20
+    assert loader.load()["monitor_index"] == 0
+    assert yaml.safe_load(loader.local_path.read_text(encoding="utf-8")) == {
+        "capture_fps": 20, "monitor_index": 0,
+    }
+    loader.save_overlay({"capture_fps": 25})  # whole-file replace, not append
+    assert yaml.safe_load(loader.local_path.read_text(encoding="utf-8")) == {"capture_fps": 25}
+    assert loader.load()["monitor_index"] is None
+
+
+def test_save_overlay_invalid_value_raises_and_writes_nothing(tmp_path):
+    loader = ConfigLoader(config_path=tmp_path / "config.yaml")
+    with pytest.raises(ConfigError, match="monitor_index"):
+        loader.save_overlay({"monitor_index": -1})
+    with pytest.raises(ConfigError):
+        loader.save_overlay({"simulation": "yes"})
+    assert not loader.local_path.exists()
+
+
+def test_monitor_index_validation(tmp_path):
+    _write_local(tmp_path, data={"monitor_index": 0})
+    assert ConfigLoader(config_path=tmp_path / "nope.yaml").load()["monitor_index"] == 0
+    for bad in (-1, 2.5, True, "0"):
+        _write_local(tmp_path, data={"monitor_index": bad})
+        with pytest.raises(ConfigError, match="monitor_index"):
+            ConfigLoader(config_path=tmp_path / "nope.yaml").load()
+
+
+def test_corrupt_local_overlay_raises_config_error(tmp_path):
+    _write_local(tmp_path, raw="monitor_index: [unclosed")
+    with pytest.raises(ConfigError, match="config.local.yaml"):
+        ConfigLoader(config_path=tmp_path / "config.yaml").load()

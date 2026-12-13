@@ -4,6 +4,7 @@
 
 capture_fps: 10                  # Frames per second for screen capture
 capture_max_side: 1280           # Downscale captured frames above this max side (256-3840)
+monitor_index: null              # 0-based physical monitor index; null = primary (Auto)
 serial_port: "/dev/tty.usbserial"  # USB port for ESP32
 simulation: false               # true = simulated device transport (no hardware)
 protocol:

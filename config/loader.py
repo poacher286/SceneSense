@@ -1,4 +1,5 @@
-"""Config loading: code defaults <- optional repo-root config.yaml overlay (SS-008)."""
+"""Config loading: code defaults <- optional repo-root config.yaml <- optional
+machine-local config.local.yaml overlay (SS-008, issue #28)."""
 
 import copy
 import logging
@@ -8,10 +9,12 @@ import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _CONFIG_FILENAME = "config.yaml"
+_LOCAL_FILENAME = "config.local.yaml"
 
 DEFAULT_CONFIG = {
     "capture_fps": 10,
     "capture_max_side": 1280,
+    "monitor_index": None,                 # 0-based physical monitor index; None = primary (Auto)
     "serial_port": "/dev/tty.usbserial",
     "simulation": False,                  # True = simulated device transport (no hardware)
     "protocol": {                         # PROTOCOL.md v1.0 wire settings (issue #19)
@@ -90,6 +93,10 @@ def _validate(config: dict) -> None:
     side = config["capture_max_side"]
     if not _is_int(side) or not 256 <= side <= 3840:
         raise ConfigError(f"capture_max_side: must be an integer 256-3840 (got {side!r})")
+
+    index = config["monitor_index"]
+    if index is not None and (not _is_int(index) or index < 0):
+        raise ConfigError(f"monitor_index: must be null or an integer >= 0 (got {index!r})")
 
     port = config["serial_port"]
     if port is not None and not isinstance(port, str):
@@ -218,16 +225,26 @@ class ConfigLoader:
             Path(config_path) if config_path is not None
             else _REPO_ROOT / _CONFIG_FILENAME
         )
+        self.local_path = self.config_path.parent / _LOCAL_FILENAME
         self.logger = logger if logger is not None else logging.getLogger("config.loader")
 
     def load(self) -> dict:
         config = copy.deepcopy(DEFAULT_CONFIG)
-        if self.config_path.exists():
-            data = self._read_yaml(self.config_path)
-            data = self._strip_unknown_keys(data)
-            config = _deep_merge(config, data)
+        for path in (self.config_path, self.local_path):
+            if path.exists():
+                data = self._read_yaml(path)
+                data = self._strip_unknown_keys(data)
+                config = _deep_merge(config, data)
         _validate(config)
         return config
+
+    def save_overlay(self, updates: dict) -> None:
+        """Write the machine-local overlay (settings UI is the sole writer):
+        validate the merged result first, then whole-file replace the local
+        file with `updates` (never append — stale keys must not linger)."""
+        merged = _deep_merge(self.load(), updates)
+        _validate(merged)
+        self.local_path.write_text(yaml.safe_dump(updates), encoding="utf-8")
 
     def _read_yaml(self, path: Path) -> dict:
         try:
