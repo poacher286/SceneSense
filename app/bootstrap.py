@@ -292,7 +292,7 @@ class Bootstrap:
 
     def initialize_device(self):
 
-        self.device = SerialController(logger=self.logger)
+        self.device = SerialController(self.event_bus, config=self.config, logger=self.logger)
 
         self.logger.info("Device Controller initialized")
 
