@@ -37,7 +37,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       # Subset of requirements.txt: app/tests import only colorama, cv2, mss,
-      # numpy, pytest, PyYAML at module level (torch/transformers/PySide6 are
+      # numpy, pytest, PyYAML, serial (pyserial — app.device.transport imports
+      # it at module level) at module level (torch/transformers/PySide6 are
       # never imported, so CI skips their heavy installs). Keep in sync when
       # adding a module-level dependency.
       - name: Install test dependencies
@@ -45,5 +46,6 @@ jobs:
           python -m pip install
           pytest==9.2.0 numpy==2.2.6 opencv-python==5.0.0.93
           mss==10.2.0 colorama==0.4.6 PyYAML==6.0.3
+          pyserial==3.5
       - name: Unit tests
         run: python -m pytest -q
