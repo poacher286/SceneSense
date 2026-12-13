@@ -25,7 +25,7 @@ SceneSense's POC settings live in one hand-edited `config.yaml`. Issue #28 asks 
 
 - No new runtime dependency (PySide6 6.11.1 is already in `requirements.txt`; it stays out of the CI install subset).
 - No UI-written changes to `config.yaml`.
-- No changes to `app/main.py`, `Bootstrap`, or the capture/AI/device runtime flow.
+- No changes to `app/main.py` or `Bootstrap`'s lifecycle (start/stop/run_forever). The one allowed Bootstrap touch: `initialize_capture()` threading `monitor_index` into `ScreenCapture` — without it the feature is inert (builder check #2).
 
 ## Constraints
 
@@ -55,20 +55,21 @@ Load order: `DEFAULT_CONFIG` ← `config.yaml` ← `config.local.yaml`. Each fil
 - `load()` merges the local overlay when it exists; unreadable/invalid YAML raises `ConfigError` naming the path, same as the `config.yaml` layer.
 - `save_overlay(updates: dict)` — merges `updates` over the current load, runs `_validate` on the result (a bad value fails with a house-style message and never reaches disk), then **replaces** `config.local.yaml` with exactly `updates`. The UI is the sole writer of this file; whole-file replacement keeps the semantics simple.
 
-`.gitignore`: add `config.local.yaml`.
+`.gitignore`: add the repo-root `config.local.yaml`. (The existing `config/local.yaml` entry is stale — it names a path that does not exist.)
 
 ### 2. New config key: `monitor_index`
 
 - `DEFAULT_CONFIG["monitor_index"] = None` — `int | null`; `null` keeps today's behavior (mss `monitors[1]`, first physical monitor).
-- Same-commit updates: `config.yaml`, `_validate` (null or int ≥ 0; bool trap per house `_is_int`), drift guard.
-- Wiring: `app/capture/capture.py:19` (`self.monitor = self.monitor_manager.get_primary_monitor()`) selects through `MonitorManager`: `null` → `get_primary_monitor()`; an int → `list_monitors()[index]`. Out-of-range index (machine-dependent list length) raises `ConfigError` naming the key, the index, and the monitor count — capture construction already surfaces `ConfigError`/`ValueError` as a one-message exit (SS-008 NFR in `main.py`).
+- **Index basis (builder check #1):** `monitor_index` is a **0-based index into physical monitors** — mss `monitors[1:]` — so `0` = first physical = the primary, and the virtual all-monitors entry at mss index 0 is never selectable. The UI combo maps positionally: "Auto (primary)" → `null`, physical monitor *k* → *k*. A saved index out of range for the current machine displays as "Auto (primary)" in the combo; the capture-side error remains the authoritative guard.
+- Same-commit updates: `config.yaml`, `_validate` (null or int ≥ 0; bool trap per house `_is_int`), drift guard, and CONFIGURATION.md's Current State section, which documents the layering (builder check #3).
+- Wiring: `app/capture/capture.py:19` (`self.monitor = self.monitor_manager.get_primary_monitor()`) selects through `MonitorManager`: `null` → `get_primary_monitor()`; an int → `list_monitors()[index + 1]`. Out-of-range index (machine-dependent list length) raises `ConfigError` naming the key, the index, and the monitor count — capture construction already surfaces `ConfigError`/`ValueError` as a one-message exit (SS-008 NFR in `main.py`). `Bootstrap.initialize_capture()` threads the value to `ScreenCapture` the way it already threads `capture_max_side` — the one allowed Bootstrap touch (see Anti-goals).
 
 ### 3. UI (`app/ui/`)
 
 - `app/ui/__main__.py` — `python -m app.ui`: `QApplication` + window + event loop.
 - `app/ui/settings_window.py` — `SettingsWindow(QWidget)`:
   - **Serial port**: editable `QComboBox` populated from `serial.tools.list_ports.comports()`; current value from the loaded config.
-  - **Monitor**: `QComboBox` — "Auto (primary)" (`null`) plus one entry per `mss` monitor (same source capture uses).
+  - **Monitor**: `QComboBox` — "Auto (primary)" (`null`) plus one entry per physical monitor (mss `monitors[1:]`, same source capture uses; positional mapping per §2).
   - **FPS**: spin box for `capture_fps`.
   - **Simulation**: check box.
   - **Save** → `save_overlay({serial_port, monitor_index, capture_fps, simulation})` → status line "Saved — restart SceneSense to apply."; a `ConfigError` renders its message in the status line.
