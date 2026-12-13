@@ -88,6 +88,13 @@ BAD_CASES = [
     ({"decision": {"scene_mappings": {"Forest": {"scent": ""}}}}, "scent"),
     ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 2.0}}}}, "intensity"),
     ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "duration": 0}}}}, "duration"),
+    ({"simulation": "yes"}, "simulation"),
+    ({"protocol": "loud"}, "protocol"),               # section must be a mapping
+    ({"protocol": {"timeout_ms": 0}}, "timeout_ms"),
+    ({"protocol": {"timeout_ms": "fast"}}, "timeout_ms"),
+    ({"protocol": {"retries": -1}}, "retries"),
+    ({"protocol": {"retries": True}}, "retries"),     # bool must not pass as int
+    ({"protocol": {"heartbeat_seconds": 0}}, "heartbeat_seconds"),
 ]
 
 
@@ -112,6 +119,12 @@ def test_valid_overlay_passes(tmp_path):
     config = loader.load()
     assert config["capture_fps"] == 20
     assert config["decision"]["scene_mappings"]["Forest"]["intensity"] == 0.0
+
+
+def test_protocol_defaults_present(tmp_path):
+    config = ConfigLoader(config_path=tmp_path / "nope.yaml").load()
+    assert config["simulation"] is False
+    assert config["protocol"] == {"timeout_ms": 1000, "retries": 3, "heartbeat_seconds": 5}
 
 
 def test_shipped_config_matches_defaults():

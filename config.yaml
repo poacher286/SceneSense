@@ -5,6 +5,11 @@
 capture_fps: 10                  # Frames per second for screen capture
 capture_max_side: 1280           # Downscale captured frames above this max side (256-3840)
 serial_port: "/dev/tty.usbserial"  # USB port for ESP32
+simulation: false               # true = simulated device transport (no hardware)
+protocol:
+  timeout_ms: 1000              # Per-attempt response wait
+  retries: 3                    # Same-id resends after the initial send
+  heartbeat_seconds: 5          # Idle heartbeat interval
 ai_model: "clip"                 # AI model to use (CLIP, etc.)
 
 logging_config:
