@@ -1,10 +1,13 @@
-"""SerialController core tests (issue #19): mapping, conversions, bounded queue."""
+"""SerialController tests (issue #19): core mapping/conversions/queue + port thread."""
 
 import logging
+import time
 
 import pytest
 
+from app.device.protocol import parse_message, to_wire
 from app.device.serial_controller import SerialController
+from app.device.transport import SimulatedTransport
 from app.events.event_bus import EventBus
 
 
@@ -33,13 +36,14 @@ class _RecordingStubLogger:
 
     def __init__(self):
         self.warnings = []
+        self.infos = []
         self.errors = []
 
     def debug(self, message, *args, **extra):
         pass
 
     def info(self, message, *args, **extra):
-        pass
+        self.infos.append(message % args if args else message)
 
     def warning(self, message, *args, **extra):
         self.warnings.append(message % args if args else message)
@@ -58,6 +62,11 @@ def _cfg(**over):
     return base
 
 
+def _fast_cfg(**over):
+    # Short timeouts, retries=1, heartbeat far enough out not to interfere.
+    return _cfg(protocol={"timeout_ms": 100, "retries": 1, "heartbeat_seconds": 5}, **over)
+
+
 def _scent(scent, intensity=0.35, duration=2.0, scene="Forest"):
     return {
         "scene": scene,
@@ -66,6 +75,82 @@ def _scent(scent, intensity=0.35, duration=2.0, scene="Forest"):
         "duration": duration,
         "timestamp": "2026-12-13T00:00:00Z",
     }
+
+
+def _wait_until(predicate, timeout=2.0, interval=0.02):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(interval)
+    return predicate()
+
+
+# --- Port-thread fixtures and helpers -------------------------------------
+
+
+def ready_hello(msg_id):
+    return to_wire({"id": msg_id, "type": "hello_response",
+                    "payload": {"device": "ESP32", "firmware": "1.0.0", "status": "ready"}})
+
+
+def booting_hello(msg_id):
+    return to_wire({"id": msg_id, "type": "hello_response",
+                    "payload": {"device": "ESP32", "firmware": "1.0.0", "status": "booting"}})
+
+
+def ack(msg_id):
+    return to_wire({"id": msg_id, "type": "ack"})
+
+
+def nack(msg_id, code):
+    return to_wire({"id": msg_id, "type": "nack", "payload": {"error": code}})
+
+
+def hb_response(msg_id):
+    return to_wire({"id": msg_id, "type": "heartbeat_response"})
+
+
+class FakeTransport:
+    """Scripted transport: read_line pops the next script entry (None = silence).
+
+    auto=True: once the script is exhausted, hello -> ready response and
+    heartbeat -> heartbeat_response (echoing the last written id), so the
+    controller's reconnect handshake succeeds against this same instance.
+    close() is recorded; the fake stays "open" (models a device that is
+    still physically there).
+    """
+
+    def __init__(self, script, auto=False):
+        self.script = list(script)
+        self.auto = auto
+        self.written = []
+        self.closes = 0
+        self._last_written = None
+
+    def write_line(self, line):
+        msg = parse_message(line)
+        self.written.append(msg)
+        self._last_written = msg
+
+    def read_line(self, timeout):
+        if self.script:
+            return self.script.pop(0)
+        if self.auto and self._last_written is not None:
+            mtype = self._last_written.get("type")
+            msg_id = self._last_written.get("id")
+            if mtype == "hello":
+                return ready_hello(msg_id)
+            if mtype == "heartbeat":
+                return hb_response(msg_id)
+        return None
+
+    def close(self):
+        self.closes += 1
+
+    @property
+    def is_open(self):
+        return True
 
 
 @pytest.fixture
@@ -79,6 +164,21 @@ def make_controller():
         return bus, engine, spy
 
     return _make
+
+
+@pytest.fixture
+def make_controller_with_fake():
+    def _make(script, config=None, auto=False):
+        bus = EventBus(_StubLogger())
+        spy = _RecordingStubLogger()
+        fake = FakeTransport(script, auto=auto)
+        engine = SerialController(bus, config=config or _fast_cfg(), logger=spy, transport=fake)
+        return bus, engine, spy, fake
+
+    return _make
+
+
+# --- Task 4: core (mapping, conversions, bounded queue) ---------------------
 
 
 def test_known_scent_converts_and_enqueues(make_controller):
@@ -122,3 +222,130 @@ def test_malformed_event_warns_and_enqueues_nothing(make_controller):
     bus.publish("ScentTriggered", {"scene": "Forest"})  # required keys missing
     assert engine._queue.empty()
     assert spy.warnings
+
+
+# --- Task 5: port thread (handshake gate, retries, heartbeat, lifecycle) ---
+
+
+def test_disabled_device_warns_once_and_drops():
+    bus = EventBus(_StubLogger())
+    spy = _RecordingStubLogger()
+    engine = SerialController(bus, config=_cfg(simulation=False, serial_port=None), logger=spy)
+    engine.start()
+    assert engine._thread is None  # no thread launched
+    bus.publish("ScentTriggered", _scent("Pine"))
+    bus.publish("ScentTriggered", _scent("Pine"))
+    engine.stop()  # safe when never running
+    assert engine._queue.empty()
+    assert len([w for w in spy.warnings if "no serial_port" in w]) == 1
+    assert len([w for w in spy.warnings if "dropped" in w]) == 1
+
+
+def test_happy_path_handshake_then_activate(make_controller_with_fake):
+    bus, engine, spy, fake = make_controller_with_fake(
+        [ready_hello("cmd-1"), ack("cmd-2")])
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        assert _wait_until(lambda: len(fake.written) >= 2)
+        hello, activate = fake.written[0], fake.written[1]
+        assert hello["type"] == "hello"
+        assert hello["payload"]["client"] == "SceneSense"
+        assert activate["type"] == "activate"
+        assert activate["payload"] == {"cartridge": "pine", "intensity": 35, "duration": 2.0}
+        assert any("cmd-2" in i for i in spy.infos)
+    finally:
+        engine.stop()
+
+
+def test_timeout_retries_then_reconnects_then_resends(make_controller_with_fake):  # Review Focus #3
+    bus, engine, spy, fake = make_controller_with_fake(
+        [ready_hello("cmd-1")], auto=True)
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        assert _wait_until(lambda: any("giving up" in w for w in spy.warnings))
+        acts = [w for w in fake.written if w["type"] == "activate"]
+        hellos = [w for w in fake.written if w["type"] == "hello"]
+        assert [a["id"] for a in acts] == ["cmd-2", "cmd-2", "cmd-4"]  # same-id retry, fresh-id resend
+        assert len(hellos) == 2  # initial + reconnect handshake
+        assert fake.closes == 1  # exactly one reconnect
+        # The queue keeps accepting: a later command still reaches the wire.
+        bus.publish("ScentTriggered", _scent("Petrichor", scene="Ocean"))
+        assert _wait_until(lambda: any(
+            w["type"] == "activate" and w["payload"]["cartridge"] == "petrichor"
+            for w in fake.written))
+    finally:
+        engine.stop()
+
+
+def test_nack_is_definitive_no_retry(make_controller_with_fake):
+    bus, engine, spy, fake = make_controller_with_fake(
+        [ready_hello("cmd-1"), nack("cmd-2", "busy")])
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        assert _wait_until(lambda: any("busy" in w for w in spy.warnings))
+        acts = [w for w in fake.written if w["type"] == "activate"]
+        assert len(acts) == 1  # NACK is definitive: no retry, no reconnect
+        assert fake.closes == 0
+    finally:
+        engine.stop()
+
+
+def test_booting_device_gates_commands(make_controller_with_fake):  # Review Focus #4
+    bus, engine, _, fake = make_controller_with_fake(
+        [booting_hello("cmd-1"), booting_hello("cmd-2")])
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        time.sleep(0.3)  # generous over the 0.05 s loop poll; asserts absence, not elapsed time
+        assert not any(w["type"] == "activate" for w in fake.written)
+        assert len([w for w in fake.written if w["type"] == "hello"]) >= 2  # lazily retried
+        fake.script.append(ready_hello("cmd-99"))  # device finishes booting
+        assert _wait_until(lambda: any(
+            w["type"] == "activate" and w["payload"]["cartridge"] == "pine"
+            for w in fake.written))
+    finally:
+        engine.stop()
+
+
+def test_heartbeat_fires_while_idle():
+    bus = EventBus(_StubLogger())
+    spy = _RecordingStubLogger()
+    sim = SimulatedTransport()
+    written = []
+    orig_write = sim.write_line
+
+    def recording_write(line):
+        written.append(parse_message(line))
+        orig_write(line)
+
+    sim.write_line = recording_write  # instance attribute shadows the method
+    engine = SerialController(
+        bus,
+        config=_cfg(protocol={"timeout_ms": 100, "retries": 1, "heartbeat_seconds": 0.2}),
+        logger=spy,
+        transport=sim,
+    )
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))  # first command establishes the connection
+        assert _wait_until(
+            lambda: sum(1 for w in written if w["type"] == "heartbeat") >= 2, timeout=3.0)
+    finally:
+        engine.stop()
+
+
+def test_stop_is_idempotent_and_joins(make_controller_with_fake):
+    bus, engine, _, fake = make_controller_with_fake([ready_hello("cmd-1"), ack("cmd-2")])
+    engine.start()
+    engine.start()  # double-start guard
+    # Lazy connect: the transport materializes on the first command, so a
+    # connection must exist before "transport closed" is assertable.
+    bus.publish("ScentTriggered", _scent("Pine"))
+    assert _wait_until(lambda: len(fake.written) >= 2)
+    engine.stop()
+    engine.stop()  # idempotent
+    assert engine._thread is None or not engine._thread.is_alive()
+    assert fake.closes >= 1
