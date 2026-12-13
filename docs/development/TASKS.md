@@ -353,7 +353,7 @@ P2
 
 Status:
 
-⚪
+🟢 — standalone settings window shipped (PR #39, issue #28): `python -m app.ui` (serial port, monitor, FPS, simulation mode) writing a gitignored `config.local.yaml` overlay; capture monitor selection via `monitor_index` (0-based physical monitors; null = primary).
 
 Tasks:
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🟡 — 246 tests green; CI gate live (lint + test on every PR); coverage not built.
+🟡 — 264 tests green; CI gate live (lint + test on every PR); coverage not built.
 
 Tasks:
 
