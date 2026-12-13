@@ -47,9 +47,17 @@ class SettingsWindow(QWidget):
             self.monitor_combo.addItem(f"Monitor {k + 1} ({m['width']}x{m['height']})")
         saved_index = config.get("monitor_index")
         # A stale saved index (machine changed) stays on Auto — the capture-side
-        # ConfigError is the authoritative guard, the window never raises.
+        # ConfigError is the authoritative guard, the window never raises. But
+        # Save rewrites the stale value to null, so warn before that happens.
+        stale_note = None
         if isinstance(saved_index, int) and 0 <= saved_index < len(monitors):
             self.monitor_combo.setCurrentIndex(saved_index + 1)
+        elif isinstance(saved_index, int):
+            stale_note = (
+                f"Saved monitor_index {saved_index} is out of range on this "
+                f"machine ({len(monitors)} physical monitors); Save will reset "
+                f"it to Auto."
+            )
 
         self.fps_spin = QSpinBox(self)
         self.fps_spin.setRange(1, 240)
@@ -62,6 +70,8 @@ class SettingsWindow(QWidget):
         self.save_button.clicked.connect(self.save)
 
         self.status_label = QLabel("", self)
+        if stale_note:
+            self.status_label.setText(stale_note)
 
         layout = QVBoxLayout(self)
         for label_text, widget in (
@@ -96,7 +106,8 @@ class SettingsWindow(QWidget):
         }
         try:
             self.loader.save_overlay(updates)
-        except ConfigError as exc:
+        except (ConfigError, OSError) as exc:
+            # OSError: disk full / permissions; bare Exception would trip BLE001.
             self.status_label.setText(str(exc))
         else:
             self.status_label.setText("Saved — restart SceneSense to apply.")

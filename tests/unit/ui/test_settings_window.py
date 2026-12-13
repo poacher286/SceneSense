@@ -74,3 +74,25 @@ def test_monitor_combo_labels_and_mapping(qapp, tmp_path):
     w.save()
     saved = yaml.safe_load(w.loader.local_path.read_text(encoding="utf-8"))
     assert saved["monitor_index"] == 2
+
+
+def test_window_stale_index_warns_before_save(qapp, tmp_path):
+    # Final-review Important #1: Save rewrites a stale saved index to null, so
+    # the window must warn BEFORE the user clicks — never silently reset.
+    loader = ConfigLoader(config_path=tmp_path / "config.yaml")
+    loader.save_overlay({"monitor_index": 5})
+    w = _window(tmp_path, monitors=2, loader=loader)
+    text = w.status_label.text()
+    assert "5" in text and "auto" in text.lower()
+
+
+def test_save_os_error_shows_message(qapp, tmp_path):
+    # Final-review Important #2: a failed write (disk full, permissions) must
+    # surface in the status line, not escape the button slot silently.
+    class _FailingLoader(ConfigLoader):
+        def save_overlay(self, updates):
+            raise OSError(28, "No space left on device")
+
+    w = _window(tmp_path, loader=_FailingLoader(config_path=tmp_path / "config.yaml"))
+    w.save()
+    assert "No space left" in w.status_label.text()
