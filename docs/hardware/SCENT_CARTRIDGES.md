@@ -337,6 +337,8 @@ The rack should allow tool-free replacement.
 
 Software maps scenes to cartridges.
 
+**Shipped vocabulary (app-side, PR #37):** the device controller maps scene scents to the firmware cartridge ids `pine`, `cold_mint`, `petrichor`, `sea_breeze`, `smoke`. This supersedes the earlier "Cold Air"/"Wood Smoke" naming used elsewhere in this document (Snow → `cold_mint`, Campfire/Fire → `smoke`). The aspirational collections below (Fresh Grass, Floral, Neutral, event scents) are not yet wired into software.
+
 Example:
 
 ```text
