@@ -10,15 +10,18 @@
 
 What actually ships today:
 
-- **One optional file:** `config.yaml` at the repo root, resolved relative to the
-  repository (never the working directory). Missing file → pure code defaults.
+- **Two optional files:** `config.yaml` at the repo root (shipped; mirrors the
+  code defaults) and `config.local.yaml` (machine-local, gitignored, written by
+  the settings UI — `python -m app.ui`). Both resolve relative to the repository
+  (never the working directory); missing files → pure code defaults.
 - **Loader:** `config/loader.py` — `DEFAULT_CONFIG` (code) ← `config.yaml` overlay
-  (recursive merge; unknown keys warn) ← validation. Invalid values raise
-  `ConfigError` at boot naming the key path and reason.
+  ← `config.local.yaml` overlay (recursive merge; unknown keys warn) ← validation.
+  Invalid values raise `ConfigError` at boot naming the key path and reason.
 - **Synced:** the shipped `config.yaml` mirrors `DEFAULT_CONFIG` exactly; a test
   enforces it.
 - **Defaults worth knowing:** `capture_fps: 10` (SS-008 D5 — the <500 ms vote-phase
-  budget), `stabilizer.minimum_votes: 3` (enforced by `SceneStabilizer`, SS-008 D6).
+  budget), `monitor_index: null` (0-based physical monitor; null = primary),
+  `stabilizer.minimum_votes: 3` (enforced by `SceneStabilizer`, SS-008 D6).
 
 **Everything below describes the Phase-1 vision** — multi-file layout, config
 manager, hot reloading, cloud sync, environment variables. None of it is
