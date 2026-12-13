@@ -75,3 +75,24 @@ def test_serial_transport_uses_injected_factory_and_sets_timeout():
     assert t.is_open
     t.close()
     assert not t.is_open
+
+
+def test_serial_transport_buffers_partial_lines():
+    # pyserial readline(timeout) returns a FRAGMENT when the timeout expires
+    # mid-transmission (real ESP32 acks can arrive split across reads). Only
+    # complete \n-terminated lines may surface; fragments stay buffered.
+    class SplitSerial:
+        def __init__(self, port, baudrate, timeout):
+            self.timeout = timeout
+            self.queue = [b'{"id":"cmd-1",', b'"type":"ack"}\n']
+
+        def readline(self):
+            return self.queue.pop(0) if self.queue else b""
+
+        def close(self):
+            pass
+
+    t = SerialTransport("COM3", serial_factory=SplitSerial)
+    assert t.read_line(0.05) is None  # fragment buffered, nothing complete yet
+    assert t.read_line(0.05) == '{"id":"cmd-1","type":"ack"}\n'
+    assert t.read_line(0.05) is None  # exhausted

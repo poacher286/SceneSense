@@ -21,6 +21,7 @@ class SerialTransport:
     def __init__(self, port: str, baudrate: int = 115200, serial_factory=None):
         self._ser = (serial_factory or serial.Serial)(port, baudrate, timeout=0)
         self._closed = False
+        self._buf = ""  # partial line: readline(timeout) can return a fragment
 
     @property
     def is_open(self) -> bool:
@@ -33,10 +34,16 @@ class SerialTransport:
         if self._closed:
             return None
         self._ser.timeout = timeout
-        line = self._ser.readline()
-        if not line:
-            return None
-        return line.decode("utf-8", errors="replace")
+        chunk = self._ser.readline()
+        if chunk:
+            self._buf += chunk.decode("utf-8", errors="replace")
+        if "\n" in self._buf:
+            # readline stops at the delimiter, so the buffer holds at most one
+            # (partial or complete) line; return whole lines only, keep the rest.
+            end = self._buf.index("\n") + 1
+            line, self._buf = self._buf[:end], self._buf[end:]
+            return line
+        return None
 
     def close(self) -> None:
         if self._closed:
