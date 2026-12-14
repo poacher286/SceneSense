@@ -51,7 +51,12 @@ def test_fps_default_is_10(tmp_path):
 
 
 def test_load_is_cwd_independent(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
+    # Trap: a cwd-based default would read this file; the real default path is repo-root-based.
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    _write(elsewhere, data={"capture_fps": 60})
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.setattr("config.loader._REPO_ROOT", tmp_path)  # no config.yaml / config.local.yaml here
     assert ConfigLoader().load() == DEFAULT_CONFIG
 
 
