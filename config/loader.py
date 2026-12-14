@@ -3,9 +3,13 @@ machine-local config.local.yaml overlay (SS-008, issue #28)."""
 
 import copy
 import logging
+import math
+import os
+import re
 from pathlib import Path
 
 import yaml
+from dotenv import dotenv_values
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _CONFIG_FILENAME = "config.yaml"
@@ -58,6 +62,91 @@ DEFAULT_CONFIG = {
 
 class ConfigError(ValueError):
     """Raised when config.yaml is unreadable or holds an invalid value (SS-008 D4)."""
+
+
+_ENV_PREFIX = "SCENESENSE_"
+_INT_RE = re.compile(r"[+-]?[0-9]+")
+_FLOAT_RE = re.compile(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?")
+_BOOL_TRUE = {"true", "1"}
+_BOOL_FALSE = {"false", "0"}
+
+
+def _env_file() -> Path:
+    """Repo-root .env, resolved at call time (hermeticity seam — never a
+    module constant, or monkeypatching _REPO_ROOT would miss it)."""
+    return _REPO_ROOT / ".env"
+
+
+def _env_leaves():
+    """Env var name -> (dotted path, default) for every scalar leaf of
+    DEFAULT_CONFIG, excluding decision.scene_mappings (open scene vocabulary —
+    env names cannot be derived safely; mappings stay a YAML/UI concern)."""
+    leaves = {}
+
+    def walk(prefix, data):
+        for key, value in data.items():
+            path = prefix + key
+            if path == "decision.scene_mappings":
+                continue
+            if isinstance(value, dict):
+                walk(path + ".", value)
+            else:
+                leaves[_ENV_PREFIX + path.upper().replace(".", "_")] = (path, value)
+
+    walk("", DEFAULT_CONFIG)
+    return leaves
+
+
+def _apply_env_overrides(config, env, logger):
+    """Apply SCENESENSE_* overrides (issue #25). Coercion follows the
+    default's type; anything uncoercible raises ConfigError naming the env var.
+    An empty (or dotenv-None) value means unset, never ""."""
+    leaves = _env_leaves()
+    for name, raw in sorted(env.items()):
+        if name not in leaves:
+            logger.warning("Unknown environment variable '%s' ignored", name)
+            continue
+        if raw is None or raw == "":
+            logger.debug("Env '%s' is empty — treated as unset", name)
+            continue
+        path, default = leaves[name]
+        if isinstance(default, bool):
+            lowered = raw.lower()
+            if lowered in _BOOL_TRUE:
+                value = True
+            elif lowered in _BOOL_FALSE:
+                value = False
+            else:
+                raise ConfigError(
+                    f"{name}: must be true/false/1/0 for '{path}' (got {raw!r})"
+                )
+        elif default is None or isinstance(default, int):
+            # None-defaulted leaves (today: monitor_index) are strict-decimal
+            # int per spec ruling — env can never set them to null.
+            if not _INT_RE.fullmatch(raw):
+                raise ConfigError(
+                    f"{name}: must be an integer for '{path}' (got {raw!r})"
+                )
+            value = int(raw)
+        elif isinstance(default, float):
+            if not _FLOAT_RE.fullmatch(raw):
+                raise ConfigError(
+                    f"{name}: must be a number for '{path}' (got {raw!r})"
+                )
+            value = float(raw)
+            if not math.isfinite(value):
+                raise ConfigError(
+                    f"{name}: must be finite for '{path}' (got {raw!r})"
+                )
+        else:
+            value = raw
+        parts = path.split(".")
+        target = config
+        for part in parts[:-1]:
+            target = target[part]
+        target[parts[-1]] = value
+        logger.debug("Environment override %s -> %r", name, value)
+    return config
 
 
 def _deep_merge(base: dict, overlay: dict) -> dict:
@@ -235,8 +324,25 @@ class ConfigLoader:
                 data = self._read_yaml(path)
                 data = self._strip_unknown_keys(data)
                 config = _deep_merge(config, data)
+        _apply_env_overrides(config, self._collect_env(), self.logger)
         _validate(config)
         return config
+
+    def _collect_env(self) -> dict:
+        """SCENESENSE_* from the process environment plus the repo-root .env
+        (dotenv_values into a local dict — os.environ is never mutated); the
+        real environment wins over .env."""
+        env = {k: v for k, v in os.environ.items() if k.startswith(_ENV_PREFIX)}
+        path = _env_file()
+        if path.exists():
+            try:
+                values = dotenv_values(path, interpolate=False, encoding="utf-8-sig")
+            except (OSError, UnicodeDecodeError) as e:
+                raise ConfigError(f"{path}: unreadable ({e})") from e
+            for key, value in (values or {}).items():
+                if key.startswith(_ENV_PREFIX) and key not in env:
+                    env[key] = value
+        return env
 
     def save_overlay(self, updates: dict) -> None:
         """Write the machine-local overlay (settings UI is the sole writer):
