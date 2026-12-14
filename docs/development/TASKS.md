@@ -372,7 +372,10 @@ P1
 
 Status:
 
-🟡 — 271 tests green; CI gate live (lint + test on every PR); coverage not built.
+🟡 — 322 tests green; CI gate live (lint + test on every PR); coverage enforced since the
+issue #29 coverage subtask (`pytest-cov`, 87% floor on `app` + `config`, baseline 90.71%;
+see `docs/implementation/TESTING.md` → Coverage Gate). Hardware simulation and performance
+tests still open.
 
 Tasks:
 

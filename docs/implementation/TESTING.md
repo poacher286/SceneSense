@@ -579,6 +579,46 @@ Overall project target:
 
 ---
 
+# Coverage Gate (enforced in CI)
+
+Issue #29 replaced the aspirational numbers above with one enforced number.
+
+| Setting | Value | Where |
+|---------|-------|-------|
+| Tool | `pytest-cov` (line coverage only) | `requirements.txt`, CI test subset |
+| Measured packages | `app`, `config` | `.coveragerc` → `[run] source` |
+| Excluded | `app/main.py`, `app/ui/**` | `.coveragerc` → `[run] omit` |
+| Threshold | 87% | `--cov-fail-under=87` in `.github/workflows/ci.yml` |
+| Baseline when the gate landed | 90.71% (1572 statements, 146 missed) | measured 2026-12-14 |
+
+Why those exclusions: `app/main.py` is an entry point whose module-level wiring is
+exercised by running the app, not by the suite; `app/ui/**` needs PySide6, which is
+deliberately absent from the CI test subset, so its tests are skipped there and the package
+cannot be measured honestly in CI either. Excluding them keeps the local number and the CI
+number identical — `tests/unit/ui/test_settings_window.py` is the only skip-gated test file
+in the suite.
+
+Why the threshold is a CI flag and not in `.coveragerc`: `fail_under` under `[report]` is
+honoured, but it would also fail every partial local run (`pytest tests/unit --cov` is red
+by definition). Do not add it to the config file.
+
+Run it locally (full suite, from the repository root):
+
+```bash
+.venv/Scripts/python -m pytest -q -p no:cacheprovider --cov --cov-report=term-missing
+```
+
+A subset run is not a valid check against 87 — it reports the same files at a far lower
+total.
+
+Ratchet rule: when coverage improves, raise `--cov-fail-under` in the same PR. Never lower
+it to make a PR pass; if the job is red because of
+`tests/unit/stabilizer/test_scene_stabilizer.py::TestPerformance::test_process_latency`
+(known intermittent — the coverage tracer roughly triples its runtime), that is a flake,
+not a coverage regression: report it by name, one re-run is permitted and recorded.
+
+---
+
 # Metrics
 
 Track:
@@ -770,11 +810,8 @@ pytest tests/e2e
 # Run performance benchmarks
 pytest tests/performance
 
-# Generate coverage report
-pytest --cov=src --cov-report=html
-
-# Open HTML coverage report
-open htmlcov/index.html
+# Coverage report (same measured packages/threshold as CI; see "Coverage Gate")
+pytest -q --cov --cov-report=term-missing
 ```
 
 These commands provide a consistent workflow for local development and CI/CD pipelines.
