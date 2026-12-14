@@ -1,0 +1,12 @@
+# Coverage measurement config (read by coverage.py / pytest-cov).
+# The enforced threshold is deliberately NOT here: a `[report] fail_under` would also
+# fire on every local partial run (`pytest tests/unit --cov` is red by definition).
+# The number lives on the CI command line: --cov-fail-under in .github/workflows/ci.yml.
+[run]
+source = app, config
+# Entry point: module-level wiring, exercised by running the app, not by the suite.
+# app/ui: PySide6 is not in the CI test subset, so its tests are skipped in CI and the
+# package cannot be measured there; `**` so nested packages stay excluded at any depth.
+omit =
+    app/main.py
+    app/ui/**
