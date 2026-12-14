@@ -250,3 +250,11 @@ def test_metrics_reads_during_concurrent_publish_do_not_raise():
             t.join()
 
     assert not errors
+
+
+def test_stale_subscriber_id_never_removes_another_callback():
+    bus = _bus()
+    a_id = bus.subscribe("E", lambda _d: None)
+    bus.subscribe("E", lambda _d: None)
+    assert bus.unsubscribe("E", a_id) is True
+    assert bus.unsubscribe("E", a_id) is False  # positional ids would pop the live second callback

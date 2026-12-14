@@ -1,5 +1,6 @@
 """Event bus for SceneSense with metrics and diagnostics."""
 
+import itertools
 import logging
 import threading
 import time
@@ -45,6 +46,7 @@ class EventBus:
 
     def __init__(self, logger: Optional[Logger] = None):
         self._lock = threading.RLock()
+        self._subscriber_ids = itertools.count()
         self._subscribers: Dict[str, List[Callable]] = {}
         self._metrics: Dict[str, EventMetrics] = {}
         self.logger = logger or Logger("app.events.event_bus")
@@ -59,15 +61,16 @@ class EventBus:
             callback: Callback function to invoke when event is published
 
         Returns:
-            Subscriber ID for unsubscribing later
+            Subscriber ID for unsubscribing later. IDs are monotonic: a stale ID
+            never matches another callback.
         """
         with self._lock:
             if event_name not in self._subscribers:
                 self._subscribers[event_name] = []
                 self.logger.debug(f"Registered new event type: {event_name}")
 
-            subscriber_id = len(self._subscribers[event_name])
-            self._subscribers[event_name].append(callback)
+            subscriber_id = next(self._subscriber_ids)
+            self._subscribers[event_name].append((subscriber_id, callback))
 
             # Update metrics
             if event_name not in self._metrics:
@@ -89,10 +92,12 @@ class EventBus:
             True if unsubscribed successfully, False otherwise
         """
         with self._lock:
-            if event_name in self._subscribers and subscriber_id < len(self._subscribers[event_name]):
-                removed = self._subscribers[event_name].pop(subscriber_id)
-                self.logger.debug(f"Unsubscribed from '{event_name}' (removed {removed.__name__ if hasattr(removed, '__name__') else 'callback'})")
-                return True
+            subscribers = self._subscribers.get(event_name, [])
+            for index, (sid, callback) in enumerate(subscribers):
+                if sid == subscriber_id:
+                    subscribers.pop(index)
+                    self.logger.debug(f"Unsubscribed from '{event_name}' (removed {callback.__name__ if hasattr(callback, '__name__') else 'callback'})")
+                    return True
             return False
 
     def publish(self, event_name: str, data: dict, metrics: bool = True) -> Optional[str]:
@@ -119,7 +124,7 @@ class EventBus:
             subscribers = list(self._subscribers[event_name])
         error_messages = []
 
-        for subscriber in subscribers:
+        for _subscriber_id, subscriber in subscribers:
             try:
                 subscriber(data)
             except Exception as e:
