@@ -324,6 +324,10 @@ class ConfigLoader:
                 data = self._read_yaml(path)
                 data = self._strip_unknown_keys(data)
                 config = _deep_merge(config, data)
+        # Validate the YAML merge before the env overlay: a malformed section
+        # shape (e.g. "protocol: 5") must raise its ConfigError, not a bare
+        # TypeError from the env walk. Env values are validated after.
+        _validate(config)
         _apply_env_overrides(config, self._collect_env(), self.logger)
         _validate(config)
         return config

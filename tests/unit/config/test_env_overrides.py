@@ -288,3 +288,12 @@ def test_save_overlay_fails_with_broken_env(monkeypatch, tmp_path):
     with pytest.raises(ConfigError, match="SCENESENSE_CAPTURE_FPS"):
         loader.save_overlay({"capture_fps": 25})
     assert not loader.local_path.exists()  # fail-fast writes nothing
+
+def test_malformed_yaml_section_with_env_raises_config_error(monkeypatch, tmp_path):
+    # Review Important #1: an env override on a scalar-where-mapping-expected
+    # YAML section must raise ConfigError, never a bare TypeError from the
+    # dotted-path walk.
+    (tmp_path / "config.yaml").write_text("protocol: 5\n", encoding="utf-8")
+    monkeypatch.setenv("SCENESENSE_PROTOCOL_TIMEOUT_MS", "1500")
+    with pytest.raises(ConfigError, match="protocol"):
+        _loader(tmp_path).load()
