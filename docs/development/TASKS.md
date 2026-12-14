@@ -295,7 +295,7 @@ P1
 
 Status:
 
-🟡 — Pub/sub + metrics fixed via T2; thread-safety subtask not addressed.
+🟢 — Pub/sub + metrics fixed via T2; thread safety shipped (PR #42, issue #27): RLock over bus state, snapshot dispatch outside the lock, monotonic subscriber ids; concurrency tests in tests/unit/test_event_bus.py.
 
 Tasks:
 
@@ -372,7 +372,7 @@ P1
 
 Status:
 
-🟡 — 264 tests green; CI gate live (lint + test on every PR); coverage not built.
+🟡 — 271 tests green; CI gate live (lint + test on every PR); coverage not built.
 
 Tasks:
 
