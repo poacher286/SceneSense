@@ -421,6 +421,8 @@ Device Thread
 
 This prevents slow modules from blocking the pipeline.
 
+The event bus guards its internal state with an `RLock`; subscriber callbacks run outside the lock on a snapshot of the subscriber list, so a slow callback never blocks another thread's publish.
+
 ---
 
 # Event Ordering

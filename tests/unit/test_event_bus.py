@@ -1,6 +1,9 @@
 """Unit tests for EventBus repairs (SS-005 T2/FR2)."""
 
+import contextlib
 import logging
+import sys
+import threading
 
 from app.events.event_bus import EventBus
 
@@ -18,6 +21,17 @@ class _StubLogger:
 
 def _bus():
     return EventBus(logger=_StubLogger())
+
+
+@contextlib.contextmanager
+def _tight_switch():
+    """Force frequent GIL switches so contention tests actually race."""
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        yield
+    finally:
+        sys.setswitchinterval(old)
 
 
 def test_subscribe_works_without_metrics_error():
@@ -107,3 +121,132 @@ def test_clear_metrics_resets():
     bus.publish("E", {})
     bus.clear_metrics()
     assert bus.metrics == {}
+
+
+def test_publish_delivers_to_subscriber_unsubscribed_mid_dispatch():
+    bus = _bus()
+    log = []
+
+    def a(_data):
+        log.append("a")
+        bus.unsubscribe("Evt", b_id)
+
+    def b(_data):
+        log.append("b")
+
+    bus.subscribe("Evt", a)
+    b_id = bus.subscribe("Evt", b)
+    bus.publish("Evt", {})
+    assert log == ["a", "b"]  # snapshot: b was subscribed when publish started
+    bus.publish("Evt", {})
+    assert log == ["a", "b", "a"]  # b is gone for the next publish; a still subscribed
+
+
+def test_concurrent_publishers_keep_metrics_exact():
+    bus = _bus()
+    deliveries = []
+    bus.subscribe("StressEvent", deliveries.append)
+    errors = []
+
+    def worker():
+        try:
+            for _ in range(250):
+                bus.publish("StressEvent", {})
+        except Exception as exc:  # noqa: BLE001 — test collects thread failures
+            errors.append(exc)
+
+    with _tight_switch():
+        threads = [threading.Thread(target=worker) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+    assert not errors
+    assert len(deliveries) == 2000
+    assert bus.get_metrics("StressEvent")["publish_count"] == 2000
+
+
+def test_concurrent_subscribe_unsubscribe_does_not_raise():
+    bus = _bus()
+    bus.subscribe("RaceEvent", lambda _d: None)
+    errors = []
+
+    def racer():
+        try:
+            for _ in range(300):
+                sid = bus.subscribe("RaceEvent", lambda _d: None)
+                bus.unsubscribe("RaceEvent", sid)
+        except Exception as exc:  # noqa: BLE001 — test collects thread failures
+            errors.append(exc)
+
+    def publisher():
+        try:
+            for _ in range(300):
+                result = bus.publish("RaceEvent", {})
+                assert result is None or result.startswith("Event 'RaceEvent' has no subscribers")
+        except Exception as exc:  # noqa: BLE001 — test collects thread failures
+            errors.append(exc)
+
+    with _tight_switch():
+        threads = [threading.Thread(target=racer), threading.Thread(target=publisher)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+    assert not errors
+
+
+def test_subscriber_clearing_metrics_mid_publish_does_not_raise():
+    bus = _bus()
+    bus.subscribe("Evt", lambda _d: bus.clear_metrics())
+    result = bus.publish("Evt", {})
+    assert result is None
+    assert "error" in bus.get_metrics("Evt")
+
+
+def test_callback_publishing_and_subscribing_mid_dispatch_works():
+    bus = _bus()
+    other = []
+    bus.subscribe("OtherEvent", other.append)
+
+    def a(_data):
+        bus.publish("OtherEvent", {"n": 1})
+        bus.subscribe("RaceEvent", lambda _d: None)
+
+    bus.subscribe("Evt", a)
+    with _tight_switch():
+        bus.publish("Evt", {})
+    assert other == [{"n": 1}]
+    assert bus.get_metrics("RaceEvent")["subscribers_count"] == 1
+
+
+def test_metrics_reads_during_concurrent_publish_do_not_raise():
+    bus = _bus()
+    bus.subscribe("Hot", lambda _d: None)
+    errors = []
+
+    def reader():
+        try:
+            for _ in range(300):
+                bus.get_metrics()
+                bus.get_metrics_snapshot()
+        except Exception as exc:  # noqa: BLE001 — test collects thread failures
+            errors.append(exc)
+
+    def racer():
+        try:
+            for i in range(300):
+                bus.subscribe(f"Race{i}", lambda _d: None)
+        except Exception as exc:  # noqa: BLE001 — test collects thread failures
+            errors.append(exc)
+
+    with _tight_switch():
+        threads = [threading.Thread(target=reader), threading.Thread(target=racer)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+    assert not errors
