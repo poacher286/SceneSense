@@ -156,7 +156,7 @@ P0
 
 Status:
 
-🟢 — YAML config + loader + validation shipped (SS-008); environment overrides remain open (python-dotenv already available)
+🟢 — YAML config + loader + validation shipped (SS-008); environment overrides shipped (issue #25): `SCENESENSE_*` env vars over YAML values, `.env` support via python-dotenv
 
 Tasks:
 

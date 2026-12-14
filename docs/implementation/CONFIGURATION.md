@@ -15,8 +15,12 @@ What actually ships today:
   the settings UI — `python -m app.ui`). Both resolve relative to the repository
   (never the working directory); missing files → pure code defaults.
 - **Loader:** `config/loader.py` — `DEFAULT_CONFIG` (code) ← `config.yaml` overlay
-  ← `config.local.yaml` overlay (recursive merge; unknown keys warn) ← validation.
+  ← `config.local.yaml` overlay (recursive merge; unknown keys warn) ←
+  `SCENESENSE_*` environment overrides (issue #25) ← validation.
   Invalid values raise `ConfigError` at boot naming the key path and reason.
+- **Environment overrides:** `SCENESENSE_*` variables override YAML values; a
+  gitignored `.env` at the repo root can carry them. See "Environment Variables"
+  below — that section describes shipped behaviour, not the vision.
 - **Synced:** the shipped `config.yaml` mirrors `DEFAULT_CONFIG` exactly; a test
   enforces it.
 - **Defaults worth knowing:** `capture_fps: 10` (SS-008 D5 — the <500 ms vote-phase
@@ -24,8 +28,8 @@ What actually ships today:
   `stabilizer.minimum_votes: 3` (enforced by `SceneStabilizer`, SS-008 D6).
 
 **Everything below describes the Phase-1 vision** — multi-file layout, config
-manager, hot reloading, cloud sync, environment variables. None of it is
-implemented; examples may show aspirational values.
+manager, hot reloading, cloud sync. None of it is implemented; examples may show
+aspirational values. (Exception: "Environment Variables" below is implemented.)
 
 ---
 
@@ -480,31 +484,74 @@ Avoid global configuration lookups.
 
 # Environment Variables
 
-Environment variables override YAML values.
+Implemented (issue #25). Environment variables override YAML values at load time.
 
-Example:
+## Naming
+
+`SCENESENSE_` + the config key path, uppercased with dots as underscores. There
+are no aliases — every scalar leaf of `DEFAULT_CONFIG` is overridable by this
+mechanical rule:
 
 ```
-SCENESENSE_DEBUG=true
-
-SCENESENSE_LOG_LEVEL=DEBUG
-
-SCENESENSE_AI_DEVICE=gpu
+SCENESENSE_CAPTURE_FPS=20
+SCENESENSE_SIMULATION=true
+SCENESENSE_SERIAL_PORT=COM9
+SCENESENSE_PROTOCOL_TIMEOUT_MS=1500
+SCENESENSE_STABILIZER_BUFFER_SIZE=5
+SCENESENSE_LOGGING_CONFIG_LEVEL=DEBUG
+SCENESENSE_DECISION_COOLDOWN_SECONDS=30
 ```
 
-Priority:
+`decision.scene_mappings` is not overridable from the environment (scene names
+are an open vocabulary); mappings stay a YAML / settings-UI concern. Unknown
+`SCENESENSE_*` variables are warned and ignored.
+
+## Priority
 
 ```text
-Environment Variables
+SCENESENSE_* environment variables
 
 ↓
 
-YAML
+config.local.yaml
 
 ↓
 
-Default Values
+config.yaml
+
+↓
+
+DEFAULT_CONFIG (code)
 ```
+
+## `.env` file
+
+A gitignored `.env` at the repo root may carry `SCENESENSE_*` keys (names must
+be uppercase). It is read with `dotenv_values` — values are verbatim (no
+`${...}` interpolation), quoting, `export` prefixes, comments, CRLF, and a UTF-8
+BOM are handled. The real process environment always wins over `.env`; `.env`
+never modifies the process environment. An unreadable `.env` raises
+`ConfigError` naming the path.
+
+## Coercion rules
+
+Values are strings; the loader coerces them using the type of the default value:
+
+- **bool** → `true`/`1` vs `false`/`0` (case-insensitive). `yes`/`on` are
+  rejected — the environment vocabulary is exactly this set.
+- **int** → strict ASCII decimal (`20`, `-1`, `+3`). `1_0`, hex, full-width
+  digits, and surrounding whitespace are rejected. Int-defaulted keys
+  (`protocol.timeout_ms`, `logging_config.max_file_size_mb`, …) are int-only
+  from the environment; fractional values remain a YAML-only surface.
+- **float** → strict ASCII decimal, finite only (`nan`/`inf` rejected).
+- **str** → verbatim.
+- **Empty value means unset** — `SCENESENSE_X=` (or a bare `SCENESENSE_X` line
+  in `.env`) is skipped, never applied as `""`. To return `monitor_index` to
+  Auto (null), unset the variable.
+
+Anything uncoercible raises `ConfigError` naming the variable, the key path,
+and the reason; out-of-range values fail the usual validation with the key path
+and value.
 
 ---
 
