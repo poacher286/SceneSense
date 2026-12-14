@@ -72,3 +72,29 @@ from the original draft (measuring `config/` as well as `app/`) came from review
 recorded above and in the spec; knowledge/docs updated (`docs/implementation/TESTING.md`
 Coverage Gate section, `docs/development/TASKS.md` §12); QA approval is independent of the
 implementation; no unresolved criticals.
+
+## Whole-branch review (step 7)
+
+One fresh reviewer on the whole branch diff (`git diff main...feat/test-coverage-ci`,
+single commit 4eac662), dispatched before the PR was opened. Verdict: **approve**, no
+Critical and no Important findings. Verified independently: both `>-` YAML blocks fold to
+the intended commands; the gate fails closed (`--cov-fail-under=99` on a subset exits 1);
+the real CI run (49341979079, ubuntu-latest) reports `316 passed, 1 skipped`,
+`TOTAL 1572 143 91%`, `Required test coverage of 87% reached. Total coverage: 90.90%` with
+no `app/ui` or `app/main.py` rows and `config/loader.py` measured; local reproduction
+90.71%; ruff baseline unchanged at 83; `report.html` untracked and uncommitted; the diff
+touches nothing under `app/` or `tests/`.
+
+Minors recorded, none actioned:
+
+- M-1: missing trailing newline in `.coveragerc` and the three new docs files. Cosmetic;
+  fixing it would need a second commit (history rewrite is off the table), so it is left.
+- M-2: commit trailer follows the repo convention (`Co-Authored-By: Claude Code`) rather
+  than the newer model-specific line. Deliberate.
+- M-3: stale `zz_probe*.pyc` files in `tests/unit/ui/__pycache__/` from earlier sessions
+  predate this branch, are untracked and inert. Left alone — not this PR's scope.
+
+No TDD fix pass was needed: there were no Critical or Important findings.
+
+PR: https://github.com/poacher286/SceneSense/pull/45 (opened as draft to collect CI
+evidence, marked ready once the CI run was green and the review returned clean).
