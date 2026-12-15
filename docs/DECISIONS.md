@@ -65,8 +65,8 @@ the real `SceneStabilizer` on the re-grounded library:
   = 60% at every viable enter) — the same "no pair passes" result D-002 recorded, now
   on re-grounded truth. D-002's supersession of the bar is what makes 0.35 shippable.
 - **enter 0.35 is the highest enter that holds Forest 3/5 and Fire 2/3.** 0.40 costs
-  Forest without removing a single warm FP; 0.30 adds `rog_2` (Fire 0.333 — one point
-  of threshold from a third warm FP, i.e. the shipped operating point is thin).
+  Forest without removing a single warm FP; 0.30 admits `rog_2` (Fire 0.333, sitting
+  0.017 under the shipped enter — the operating point is thin).
 - The structural gates (crossfade correctness, alternating silence) do **not**
   discriminate: every enter ≥ 0.30 passes with every exit 0.10–0.30. Exit is therefore
   not re-derived by new evidence — **0.20 stands by continuity**, not by measurement.
@@ -86,7 +86,16 @@ numbers used only as historical reference):
 
 Baseline validity check: the GPU row reproduces the CPU row to max score drift **0.0009**
 across all 37 assets — the same drift D-002 recorded, so the two device rows are one
-measurement, not two.
+measurement, not two. The baseline also reproduces D-002's recorded warm FPs to the
+third decimal (`val_3` 0.411, `uni_1` 0.536) on a warm set whose membership re-grounding
+did not move — so the re-ground changed the *denominators*, not the shipped behaviour.
+
+Latency is **not** comparable across the env column: the candidate ran on a different
+torch build in the isolated venv. Read it against the control, not against the baseline —
+the control is the identical architecture (the shipped weights) at 90.9 ms in that venv
+versus 113.7 ms in the repo venv, a ~20% cross-environment spread that has nothing to do
+with the model. The §4.1 gate is absolute (<200 ms on CPU) and every row clears it;
+latency is not what decides this verdict.
 
 **Verdict against the §4.1 bar** — a candidate is adopt-worthy only if it is strictly
 better than the same-run baseline with **no label regressing** and <200 ms on CPU:
