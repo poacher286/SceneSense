@@ -136,3 +136,53 @@ to `test_process_latency` or the coverage gate.
 
 All seven findings resolved by doc edits in commit `0b9176b` (spec: FR8, Error handling;
 plan: Task 1 + Task 2 pinned decisions). No open Dev findings.
+
+## Round 1 — QA (`scenesense-test`)
+
+Verdict: conditionally approvable, no rework of the approach. All six mechanism claims
+verified against real code with scratch experiments (kept at `C:\tmp\qa29\`): the
+`ConfigLoader.load` and `SimulatedTransport` patch seams both work; FR5's reconnect-on-next-
+command trace holds; FR4 completes through the close-keeps-open sim in ~0.62 s
+(`ids=['cmd-2','cmd-2','cmd-2','cmd-4']`); FR9 measured 0.262–0.270 s (plain and
+coverage-traced, ~1.9× margin); FR7 measured 8–9 iterations in the 1 s window; no thread
+leaks; no measurable perturbation of `test_process_latency` (mixed-session failure rate
+equals the isolated control rate — ambient noise). Baseline facts: 322 collected, coverage
+91% vs 87 floor, ruff baseline exactly 83.
+
+| ID | Raised by | Description | Severity | PM response | Resolution | Doc reference | Status |
+|----|-----------|-------------|----------|-------------|------------|---------------|--------|
+| QA-01 | QA | FR1's hand-wired "real stack" dead-ends: the stabilizer does not subscribe to `SceneDetectedEvent` itself — Bootstrap wires both legs; QA's scratch FR1 with the plan's component list produced zero activates, passes with the two subscriptions added. QA recommends booting through a hermetic `Bootstrap` instead. | Important (blocking) | Accepted, and the stronger form taken: **FR1 boots through a hermetic `Bootstrap`** with the recording-sim class patch. Rationale: tests the shipped wiring, cannot drift, and the seams are already proven (QA Q1/Q2). Supersedes the F-07 hand-wiring pin. | FR1 spec + plan pinned to the Bootstrap route (config patch, `_FakeMss`, AI silence, publish-3-events, payload + envelope asserts, `strict_errors == []`). | spec: FR1; plan: Task 1 pinned decisions + Step 1 | Resolved |
+| QA-02 | QA | Independently reproduced F-01: a strict sim's `ValueError` is swallowed by `_write`/`_run` and becomes a silent disconnect (plus infinite "transport is closed" spam with an injected instance). | Important (blocking) | Accepted — matches F-01, already resolved the same way (record + assert `strict_errors == []`); QA adds the injected-instance spam observation, which the record-not-raise design also avoids. | Already in spec Error handling + plan Task 1 (commit 0b9176b). | spec: Error handling; plan: Task 1 | Resolved |
+| QA-03 | QA | The local baseline is not green today: `test_process_latency` fails ~40% of isolated runs on this dev box with nothing loaded (measured max process latency 0.041 ms vs the 1 ms assertion — timer/scheduling noise). AC1/AC2/AC3's repetition bars as written are unattainable on this box. | Important (environmental) | Accepted. PM ruling on counter-question 3: AC1/AC2 bars apply to **isolated runs of the new files** (the new tests are deterministic); AC3 rewritten to "green except the known intermittent", with the AC7 disposition applied to baseline runs too (verify in isolation, record, one re-run, never edit the test or gate); **CI-Linux is the authoritative gate**. | spec: AC1/AC2/AC3 rewritten. | spec: Acceptance criteria | Resolved |
+| QA-04 | QA | "Boot diagnostics contribute exactly 1 call" is wrong — measured 2 (diagnostics + one loop iteration racing in before `start()` returns). | Minor | Accepted. | Counting pinned to timestamps (`t >= t_boot_end`), never a fixed subtraction. | plan: Task 2 pinned decisions | Resolved |
+| QA-05 | QA | The existing `boot` fixture is not config-hermetic (merges the untracked `config.local.yaml`); reusing it for FR9 would pass locally and fail on CI. | Minor | Accepted. | NFR1 + plan: build boot inline with the `ConfigLoader.load` patch; do not reuse the fixture; Tech Stack wording corrected. | spec: NFR1; plan: Task 2 | Resolved |
+| QA-06 | QA | Cross-directory helper imports are fragile (`tests/`, `tests/unit/` lack `__init__.py`); house style is copying (`_quiet_console_handlers` already duplicated). | Minor | Accepted. | NFR1 + plan Interfaces: copy the small helpers into each new file. | spec: NFR1; plan: Task 2 Interfaces | Resolved |
+| QA-07 | QA | FR7's upper bound 15 vs expected ~10 is 1.5×, below the plan's own ≥1.6× margin rule (measured 8–9 on the loaded box). | Minor | Accepted. | Bound raised to 16 (keeps ≥1.6× and the spin discriminator). | spec: FR7; plan: Task 2 | Resolved |
+| QA-08 | QA | FR10 pins `DEFAULT_CONFIG`, not the runtime merge; a `config.yaml`-only drift could slip past. | Minor | Accepted as documentation: the shipped config-sync test enforces `config.yaml == DEFAULT_CONFIG`, so the gap is already closed by an existing gate; citing it is cheaper than a second source. | One sentence added to the plan pinning FR10. | plan: Task 2 pinned decisions | Resolved |
+
+### Counter-question rulings (PM)
+
+1. **FR1 routing:** hermetic-Bootstrap route (QA recommendation) — see QA-01.
+2. **Task 1 transport wiring:** FR2–FR6 inject via `transport=` (unit-test precedent); FR1
+   class-patches `SimulatedTransport` so bootstrap materializes the recorder. Pinned.
+3. **"≥3 consecutive green" definition:** isolated runs of the new files (deterministic
+   suites); full-suite runs gated as "green except the named known intermittent" with the
+   one-recorded-re-run disposition; CI authoritative. Pinned in AC1–AC3.
+4. **FR9 assertion value:** confirmed — exactly the SS-008 criterion (0.5 s), not a
+   tightened number; measured ~0.24–0.27 s ⇒ ~1.9–2.1× margin, coverage-invariant.
+
+All QA findings resolved by doc edits (this commit). No open QA or Dev findings; both
+round-1 verdicts were conditional on mechanical doc corrections, all applied — approval
+granted without a second round (recorded PM ruling: no genuinely new question remains;
+the FR1 change implements QA's own recommendation and its seams were already executed by
+QA).
+
+## Approval (step 4)
+
+- QA: testability confirmed — conditions were the QA-01/02 design corrections and the
+  QA-03..08 wording fixes; all applied in the two commits above, and the FR1 reroute is
+  QA's own recommendation with its seams already executed by QA.
+- Dev: technical feasibility confirmed — conditions were the F-01..F-07 doc corrections;
+  all applied (commit 0b9176b) and the F-02 redesign implements Dev's option (b).
+- PM: approved. `SPEC: APPROVED`, `PLAN: APPROVED` set. No unresolved criticals; no
+  second review round needed (no genuinely new question remained after the rulings above).

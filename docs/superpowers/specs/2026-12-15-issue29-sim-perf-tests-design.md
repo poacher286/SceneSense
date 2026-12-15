@@ -1,4 +1,4 @@
-STATUS: DRAFT
+STATUS: APPROVED
 
 # Spec — Issue #29 remaining subtasks: hardware simulation + performance tests
 
@@ -60,12 +60,16 @@ Scenario transports are **test-side subclasses of the real
 `tests/integration/test_device_pipeline.py`, `FakeTransport` in
 `tests/unit/device/test_serial_controller.py`). No `app/` changes.
 
-- **FR1 — decision→device full path.** Real `EventBus` → real
-  `SceneStabilizer` → real `DecisionEngine` → real `SerialController` →
-  real `SimulatedTransport`. Three consecutive Forest predictions produce
-  exactly one `activate` for cartridge `pine` on the wire (shipped mapping),
-  with a correct `{id, type, payload, timestamp}` envelope, and the ack is
-  logged.
+- **FR1 — decision→device full path.** A hermetic `Bootstrap` boot (config
+  patched: `simulation: true` + fast protocol; fake mss; AI feed silenced;
+  recording `SimulatedTransport` class patch) with the **real shipped
+  wiring**: three consecutive Forest `SceneDetectedEvent`s published on the
+  real bus produce exactly one `activate` for cartridge `pine` on the wire
+  (shipped mapping), with a correct `{id, type, payload, timestamp}`
+  envelope, and the ack is logged. Booting through `Bootstrap` (rather than
+  hand-wiring the modules) is deliberate: a hand-rolled copy of the wiring
+  can drift from the shipped one and dead-ends (QA round 1, QA-01 —
+  measured zero activates without the bootstrap subscriptions).
 - **FR2 — handshake gating.** Sim answers `booting` for the first N hellos,
   then `ready`: controller retries hello with a **fresh id** each attempt
   (assert distinct ids), sends no `activate` before `ready`, and completes
@@ -93,9 +97,10 @@ stubbed AI feed, simulated device — no display, GPU, weights, or port.
 
 - **FR7 — capture FPS pacing window.** With shipped `capture_fps=10` and an
   instant stub grab, the capture loop runs ≈10 iterations/second over a ~1 s
-  window: iteration count within a generous window (e.g. [5, 15]) — proving
-  the loop paces at the configured rate, neither spinning (unbounded upper
-  violation) nor crawling.
+  window: iteration count within a generous window ([5, 16] — the upper
+  bound keeps the ≥1.6× margin rule with expected ≈10) — proving the loop
+  paces at the configured rate, neither spinning (unbounded upper violation)
+  nor crawling.
 - **FR8 — overrun never bursts (SS-010 rule).** A uniform slow grab cannot
   discriminate the rule (every pacing variant runs back-to-back when work >
   interval — Dev round 1). The stub therefore alternates: ~3 slow grabs
@@ -124,9 +129,14 @@ stubbed AI feed, simulated device — no display, GPU, weights, or port.
 
 - **NFR1 — CI-runnable and hermetic.** No display, serial port, GPU, torch,
   or model weights. Config is hermetic: tests must not depend on the
-  developer's gitignored `config.local.yaml` (patch the config seam, as the
-  existing suite does); ambient `SCENESENSE_*` env is already scrubbed by
-  `tests/conftest.py`.
+  developer's gitignored `config.local.yaml` — patch `ConfigLoader.load`
+  with a controlled dict (the existing `boot` fixture in
+  `tests/unit/test_bootstrap_boot.py` is NOT config-hermetic: it merges the
+  untracked local overlay, so it passes locally and would fail on CI; QA
+  round 1, QA-05). Ambient `SCENESENSE_*` env is already scrubbed by
+  `tests/conftest.py`. Small test helpers are copied per file (house style:
+  `_quiet_console_handlers` is already duplicated); no cross-directory test
+  imports (`tests/` and `tests/unit/` lack `__init__.py` — QA-06).
 - **NFR2 — no new dependencies.** pytest + existing suite only.
 - **NFR3 — no new flake family.** Wall-clock assertions carry ≥1.6× margin
   over expected values; sleeps dominate the measured paths, not CPU work
@@ -142,12 +152,18 @@ stubbed AI feed, simulated device — no display, GPU, weights, or port.
 
 - **AC1.** `tests/integration/test_simulated_device_scenarios.py` implements
   FR1–FR6 against the real `SimulatedTransport` (subclasses only for
-  scenario behaviour) and passes repeatedly (≥3 consecutive local runs, and
-  ≥2 consecutive under `--cov`).
+  scenario behaviour) and passes repeatedly: ≥3 consecutive isolated runs of
+  the new file, and ≥2 consecutive runs under `--cov`.
 - **AC2.** `tests/integration/test_performance_budget.py` implements FR7–FR10
   and passes under the same repetition bar.
-- **AC3.** Full local suite green: `python -m pytest -p no:cacheprovider`
-  (322 baseline + new tests, 0 failed).
+- **AC3.** Full local suite: `python -m pytest -p no:cacheprovider` green
+  **except for the known intermittent** `test_process_latency`. Operational
+  definition (QA round 1, QA-03: on the dev box that test currently fails
+  ~40% of isolated runs with nothing else loaded, so "0 failed on this box"
+  is not a meaningful bar): if a full-suite run fails only that test by
+  name, verify it in isolation, record the run, and apply the AC7
+  disposition (one recorded re-run; never edit the test or a gate). CI on
+  Linux is the authoritative gate.
 - **AC4.** Coverage gate green locally with the CI command line
   (`--cov --cov-fail-under=87`); number recorded from the run.
 - **AC5.** `ruff check app tests` adds zero findings over the ~83-finding
