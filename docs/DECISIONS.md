@@ -1,0 +1,92 @@
+# SceneSense decision record
+
+Living record of product and engineering rulings that are not obvious from the code.
+Newest first. Each entry: the decision, the date, the evidence, and what would reopen it.
+
+---
+
+## D-001 — Fire-on-warm is noise, not a mood feature (#41)
+
+**Date:** 2026-12-15. **Status:** ruled; no fix shipped — every measured lever breaks the
+activation bar, and the one lever that does not needs a product decision.
+
+**Decision.** A scene may enter as `Fire` only when the frame actually contains fire.
+Warm palettes, golden-hour lighting, gold UI accents and torch-lit interiors are not Fire,
+and firing Smoke on them is a defect to be fixed, not a mood to accept.
+
+**Evidence.** With the shipped configuration (5-label vocabulary, template
+`"{} in a video game environment"`, enter 0.35 / exit 0.20), 9 of the 15 AC renders whose
+ground truth is none of the five scenes score Fire >= 0.35 and fire Smoke: `ods_1` 0.786,
+`val_3` 0.720, `val_4` 0.581, `sh_3` 0.565, `ods_0` 0.562, `rog_2` 0.543, `uni_1` 0.538,
+`syn_0` 0.388, `ods_3` 0.381. Two of them are fire-*adjacent* judgement calls and are
+recorded as such: `val_3` is a torch-lit stone hall, `uni_1` a grey city with chimney smoke
+plumes. Neither contains a flame the player would expect to smell, and Smoke is the mapped
+scent, so both count as noise — but they could move under re-ground-truthing.
+
+Live behaviour is worse than the stills: the 2026-12-13 run logged
+`Stable scene: Fire (confidence=0.70 ...)` then `Scent triggered: Smoke for Fire
+(intensity=0.5, duration=2.0s)` at 16:40:36Z on a warm desktop with no fire content, and
+Smoke fired 7 times in the next 5 minutes while Fire/Forest oscillated 0.26–0.95
+(`logs/scenesense/app.log`, gitignored, hence quoted).
+
+**Mechanism.** Not "warm colour is near fire". Warm renders go to whichever warm label
+exists (`Sunset` tops `ods_1`/`ods_2`/`sh_1`/`sh_4`/`syn_3`/`val_2`/`bf_4`; `Torch` tops
+`uni_0`/`uni_1`/`uni_2`/`val_1`/`val_2`/`val_4`/`forest.jpg`/`bf_1`). Fire wins only
+because it is the sole fire-adjacent label in a five-label set: it absorbs the residual
+softmax mass that has nowhere else to go.
+
+**The frontier (measured 2026-12-15, 37-asset local library, enter 0.35).**
+
+| Lever | Warm FP (of 9) | True Fire >= 0.35 | Forest | Rain | Cost |
+|---|---|---|---|---|---|
+| Shipped config | 9 | 5/6 | 2/5 | 2/2 | reference |
+| Fire-only enter threshold T ~ 0.80 (clean band 0.786–0.806) | 0 | 3/6 | 2/5 | 2/2 | loses `sh_1` 0.572, `uni_2` 0.532; `bf_1` 0.806 survives by 0.006 |
+| Fire-only enter threshold T = 0.40 | 7 | 5/6 | 2/5 | 2/2 | free partial win: drops `ods_3` 0.381 and `syn_0` 0.388 at no cost — but cannot reach zero |
+| Template `game footage: {}` | 2 | 3/6 | 3/5 | 2/2 | loses `uni_2`, `sh_1`; gains `sh_1` Forest 0.030 -> 0.356 |
+| Per-label Fire wording, narrowed (5 variants) | 0–3 | 2/6 | 1–2/5 | 2/2 | "flames burning": `bf_1` 0.806 -> 0.038, `uni_2` 0.532 -> 0.009 |
+| Per-label Fire wording, broadened (3 variants) | 1–6 | 2/6 | 1–2/5 | 2/2 | control: "Wildfire" -> `bf_1` 0.047, "fire or burning flames or glowing embers" -> 0.081 |
+| Vocabulary `+Campfire` | 7 | 5/6 by crossing | 2/5 | 1/2 | `syn_2` Rain 0.419 -> 0.202; Fire-on-Fire mean 0.651 -> 0.530 |
+| Vocabulary `+Warm interior lighting` | 1 | 4/6 | 1/5 | 1/2 | `uni_2` 0.532 -> 0.345; sink tops `bf_1`, a true fire render |
+| Vocabulary all 8 candidates | 0 | 0/6 | 1/5 | 1/2 | `fire.jpg` 0.272, `val_1` 0.120 |
+| Checkpoint swap (`clip-vit-large-patch14-336`, 15-render probe) | 5 | 5/6 | not measured | not measured | ~1.7 GB download; ~2.35 s per frame measured (same-session B/32 median ~130 ms) |
+
+Threshold crossings are what the stabilizer acts on (>= enter in ALL window frames), but
+they hide margin loss: `+Campfire` keeps 5/6 only by crossing. Compare margins too.
+
+**Criterion used to rule levers out.** A lever is shippable only if it removes the warm
+false positives without dropping Fire activation below the project's existing bar — >= 80%
+of ground-truth Fire renders at or above enter (SS-011 design bar, #34). Baseline Fire is
+5/6 = 83%. Every config-level lever loses at least one true Fire (4/6 = 67% or worse); the
+two that hold 5/6 break Rain's or Forest's own bar or lose the margin. Stacking levers
+could do better but is overfitting on n=6 Fire renders.
+
+**Reproduction.** Local-only harness (never committed), under the user's
+`scenesense-calibration/` directory: `harness/spike_vocab_expansion.py` ->
+`harness/vocab_run1.txt` + `vocab_scores.json`; `harness/spike_fire_text.py` ->
+`harness/fire_text_run1.txt` and `harness/fire_text_run2.txt` ->
+`fire_text_scores.json`; the 2026-12-13
+`harness/spike_prompt_variants.py` -> `spike_scores.json`. Run with
+`.venv/Scripts/python -I <script> <calibration_dir> <out_json>`. The tables above are the
+auditable summary; the raw vectors stay local by policy.
+
+**What is blocked.** The lever that could satisfy the bar is a checkpoint swap — deferred,
+not rejected, and not yet calibrated. A 15-render probe (Dev review, 2026-12-15, not a
+calibration run) scored `openai/clip-vit-large-patch14-336` against B/32 in one session:
+warm FP 9 -> 5 with true Fire unchanged at 5/6, so a bigger checkpoint does separate warm
+palettes from flame — partially. The obstacle is latency, measured on this machine at
+~2.35 s per frame against a same-session B/32 median of ~130 ms and the 200 ms Phase-1
+target in
+`docs/research/LATENCY.md`. A 224-input ViT-L/14 candidate would cut the vision cost
+roughly in half but was not tested. Download size (~1.7 GB: HF API metadata 2026-12-15,
+`model.safetensors` 1711 MB plus a duplicate 1711 MB `.bin`), an inference path ~12x over
+budget (~12x), and a full calibration run are a product-owner decision; tracked as issue
+#46, not started.
+
+**Reopen if.** A candidate checkpoint is calibrated on a larger library and separates warm
+palettes from flame without costing recall; or the product wants a warm-scene scent as a
+feature; or the owner accepts losing `sh_1`/`uni_2` and opts for the ~0.80 Fire-only
+threshold or the `game footage: {}` template as a deliberate trade.
+
+**Related:** issue #41 (ruling recorded there), issue #34 (activation gap — same checkpoint
+question; Forest misses are semantic misreads that survive every wording),
+`docs/superpowers/specs/2026-12-15-fire-warm-fp-levers-design.md`.
