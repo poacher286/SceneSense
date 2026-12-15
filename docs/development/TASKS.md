@@ -426,7 +426,7 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 - **P1 — Re-ground + modestly expand the local calibration library** (local-only). The measurement
   foundation; D-001 flags n=6 Fire renders as overfitting-prone. **Re-ground ran 2026-12-15
   (D-004); the expansion half is blocked — no new renders exist locally, and the honest
-  Fire denominator is now 3, not 6.**
+  Fire denominator is now 4, not 6.**
 - **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
   heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.
 - **P2 — Fine-tuning / prompt-tuning feasibility study** (go/no-go). D-002's #2 direction;

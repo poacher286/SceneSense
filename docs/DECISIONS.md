@@ -16,9 +16,9 @@ re-ground) produced three rulings:
 1. **The re-ground pass lands, and the shipped pair (enter 0.35 / exit 0.20) stands** —
    re-derived, not inherited. The library's ground truth changed materially; the
    warm-FP set did not.
-2. **No measured candidate is adopt-worthy.** OpenCLIP ViT-B-32-laion2b fails the §4.1
-   bar on warm false positives (10/16 vs the baseline's 2/16) and regresses two labels.
-   **D-002 stands.**
+2. **No measured candidate is adopt-worthy.** ViT-B-32-laion2b fails the §4.1 bar on
+   warm false positives (9/16 vs the baseline's 2/16), regresses Rain and Snow, loses
+   top-1 agreement, and has a *worse* warm-vs-Fire margin. **D-002 stands.**
 3. **The family question is only half answered.** The candidate the scope doc names —
    SigLIP2 ViT-B/16-224 — could not be measured at all inside the pinned dependency
    stack. That is an owner decision (change the stack, or accept the current ceiling),
@@ -32,16 +32,22 @@ judgement call), under one written rule per label: **Fire** = visible flame or b
 ground or structures; **Ocean** = a substantial visible water body; **Rain** = visible
 rain (fog, smoke and mist do not count).
 
-Three changes, all against the library's favourability:
+Two changes stand; a third was made and then reverted on review:
 
 - `sh_1` **Fire removed** — an AC Shadows valley at sunrise; the warm glow is the sun,
   there is no flame. Forest kept (wooded hillslopes around the village; borderline).
-- `sh_2` **Fire removed** — a snowy courtyard lit by a single torch. Snow kept.
 - `royalty_free/fire.jpg` **out of domain** — an abstract orange light-trail painting on
   black. Not a fire scene and not a game render, so it is excluded from *both*
   denominators rather than counted as a Fire positive or a warm false positive; its
   scores are still measured and reported (Fire 0.902 — the single strongest fire-like
   score in the library, and it was carrying the Fire denominator in D-001/D-002).
+
+`sh_2` was **first marked Fire-removed and then reverted**: the first pass read it at
+montage scale and mistook a **lit brazier on a tripod** — a visible flame, right-middle
+of the snowy courtyard — for a torch light. The rule excludes a torch *light*, not a
+visible flame, so `sh_2` keeps `["Snow", "Fire"]`. This was caught by an independent QA
+re-read at full resolution, not by the original pass; the miss is recorded here because
+it is the one labelling error in the slice and it moves the Fire denominator.
 
 Kept and flagged rather than changed, per the "genuinely uncertain → keep the current
 label" rule: `ods_2` Snow (snow-capped distant peaks above a spring-meadow foreground),
@@ -53,22 +59,28 @@ plumes and no flame, so it stays a warm render and stays a warm-FP candidate.
 it was uncertain at thumbnail scale. Three assets are non-scenes and are flagged, not
 removed: `rog_0` (store card), `sh_3` (menu UI), `val_4` (character key art).
 
-New denominators: warm **16** (membership unchanged), Fire **3** (was 6), Forest 5,
-Ocean 7, Rain 2, Snow 7, plus 1 out-of-domain asset. **The modest expansion did not
-happen**: no new renders exist locally, so the honest Fire n is now 3, not 6 — see the
-owner follow-ups below.
+The out-of-domain rule is **"not a scene"**, not "not a game render": `forest.jpg` is a
+royalty-free photograph and stays in the warm denominator, while `fire.jpg` leaves it
+because a light painting is not a place a player is in. Note the denominator asymmetry
+against D-001: its "9 of 15 warm renders" was AC-only, whereas the /16 below includes
+one royalty-free non-scene.
+
+New denominators: warm **16** (membership unchanged), Fire **4** (was 6: `sh_1`'s Fire
+and `fire.jpg` leave), Forest 5, Ocean 7, Rain 2, Snow 7, plus 1 out-of-domain asset.
+**The modest expansion did not happen**: no new renders exist locally, so Fire n is now
+4, not 6 — see the owner follow-ups below.
 
 **Recalibrated single global pair.** Swept enter 0.25–0.50 × exit 0.10–0.30 through
 the real `SceneStabilizer` on the re-grounded library:
 
-- The inherited ≥80% activation bar is met by **no** pair (Fire 2/3 = 67%, Forest 3/5
+- The inherited ≥80% activation bar is met by **no** pair (Fire 2/4 = 50%, Forest 3/5
   = 60% at every viable enter) — the same "no pair passes" result D-002 recorded, now
   on re-grounded truth. D-002's supersession of the bar is what makes 0.35 shippable.
-- **enter 0.35 is the highest enter that holds Forest 3/5 and Fire 2/3.** 0.40 costs
-  Forest without removing a single warm FP; 0.30 admits `rog_2` (Fire 0.333, sitting
-  0.017 under the shipped enter — the operating point is thin).
+- **enter 0.35 is the highest enter that holds Forest 3/5.** 0.40 costs Forest
+  (`sh_1` 0.356 → below) without removing a single warm FP; 0.30 admits `rog_2` (Fire
+  0.333, sitting 0.017 under the shipped enter — the operating point is thin).
 - The structural gates (crossfade correctness, alternating silence) do **not**
-  discriminate: every enter ≥ 0.30 passes with every exit 0.10–0.30. Exit is therefore
+  discriminate: every enter ≥ 0.25 passes with every exit 0.10–0.30. Exit is therefore
   not re-derived by new evidence — **0.20 stands by continuity**, not by measurement.
 
 **Same-run measurement** (re-grounded library, shipped `game footage: {}` template as
@@ -77,69 +89,92 @@ numbers used only as historical reference):
 
 | Row | Device / env | Median latency | Warm FP /16 | Fire | Forest | Ocean | Rain | Snow | top-1 in truth | warm-vs-Fire margin |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **Baseline** ViT-B/32 (shipped) | CPU, repo venv | 113.7 ms (p90 131.1) | **2** | 2/3 | 3/5 | 6/7 | 2/2 | 6/7 | 17/20 | −0.325 |
-| **Baseline** ViT-B/32 (shipped) | CUDA, repo venv | 44.6 ms (p90 45.5) | 2 | 2/3 | 3/5 | 6/7 | 2/2 | 6/7 | 17/20 | −0.325 |
-| **Candidate** OpenCLIP ViT-B-32-laion2b | CPU, isolated spike venv | 67.6 ms (p90 79.2) | **10** | 3/3 | 3/5 | 6/7 | **1/2** | **4/7** | 16/20 | +0.093 |
-| Candidate, secondary template `"{} in a video game environment"` | CPU, spike venv | 69.6 ms | 8 | 3/3 | 1/5 | 6/7 | 1/2 | 6/7 | 16/20 | +0.142 |
-| **Control** open_clip ViT-B-32 / `openai` (same weights as shipped) | CPU, spike venv | 90.9 ms | 3 | 2/3 | 3/5 | 7/7 | 1/2 | 5/7 | 17/20 | −0.343 |
+| **Baseline** ViT-B/32 (shipped) | CPU, repo venv | 100.5 ms (p90 113.5) | **2** | 2/4 | 3/5 | 6/7 | 2/2 | 6/7 | 17/20 | −0.530 |
+| **Baseline** ViT-B/32 (shipped) | CUDA, repo venv | 44.6 ms (p90 45.5) | 2 | 2/4 | 3/5 | 6/7 | 2/2 | 6/7 | 17/20 | −0.530 |
+| **Candidate** ViT-B-32-laion2b, **in-environment** — same repo venv, same `CLIPModel`/`CLIPProcessor` path, same preprocessing | CPU | 99.1 ms (p90 101.8) | **9** | 3/4 | 3/5 | 6/7 | **1/2** | **4/7** | 16/20 | −0.835 |
+| Candidate, same weights via open_clip (isolated spike venv) | CPU | 67.6 ms | **10** | 3/4 | 3/5 | 6/7 | **1/2** | **4/7** | 16/20 | −0.868 |
+| Candidate, secondary template `"{} in a video game environment"` | CPU, spike venv | 69.6 ms | 8 | 3/4 | 1/5 | 6/7 | 1/2 | 6/7 | 16/20 | −0.778 |
+| **Control** open_clip ViT-B-32 / `openai` (shipped weights), QuickGELU forced to the tag's expectation | CPU, spike venv | 66.5 ms | 3 | 2/4 | 2/5 | 6/7 | 2/2 | 6/7 | 17/20 | −0.518 |
 | **SigLIP2 ViT-B/16-224** | — | **not measurable** | — | — | — | — | — | — | — | — |
 
+The candidate's primary row needs no environment excuse: the LAION-2B weights are
+reachable through the **shipped** `CLIPModel` path with no dependency change, so it is
+measured in the same venv, on the same torch build, with the same preprocessing and the
+same latency clock as the baseline. The open_clip row is corroboration from a second
+harness — same activation vector, one extra warm FP.
+
 Baseline validity check: the GPU row reproduces the CPU row to max score drift **0.0009**
-across all 37 assets — the same drift D-002 recorded, so the two device rows are one
+across all 46 vectors — the same drift D-002 recorded, so the two device rows are one
 measurement, not two. The baseline also reproduces D-002's recorded warm FPs to the
 third decimal (`val_3` 0.411, `uni_1` 0.536) on a warm set whose membership re-grounding
 did not move — so the re-ground changed the *denominators*, not the shipped behaviour.
 
-Latency is **not** comparable across the env column: the candidate ran on a different
-torch build in the isolated venv. Read it against the control, not against the baseline —
-the control is the identical architecture (the shipped weights) at 90.9 ms in that venv
-versus 113.7 ms in the repo venv, a ~20% cross-environment spread that has nothing to do
-with the model. The §4.1 gate is absolute (<200 ms on CPU) and every row's **median**
-clears it by ≥1.7x, but individual frames spike past 200 ms in every environment
-(baseline CPU max 203.8, control max 221.4) — the budget is a median read, not a
-worst-case one. Latency is not what decides this verdict either way.
+**Latency is a weak instrument here and is not what decides this verdict.** Repeated
+runs of the *same* architecture in the *same* venv gave baseline CPU medians of 113.7 ms
+and 100.5 ms — a 12% spread that is larger than any cross-environment effect worth
+inferring, so no cross-environment correction is applied to the isolated-venv rows. The
+in-environment candidate row sidesteps the problem: 99.1 ms against the baseline's
+100.5 ms, same session, same clock. The §4.1 gate is absolute (<200 ms on CPU) and every
+row's median clears it by ≥2x. The gate is read as a **median**, following D-002's
+postscript and D-003's budget-only perf assertions rather than inventing the convention
+here; individual frames do spike past 200 ms in every environment (baseline CPU max
+195.5–203.8 across runs), and a worst-case reading would fail the shipped model too.
 
 **Verdict against the §4.1 bar** — a candidate is adopt-worthy only if it is strictly
 better than the same-run baseline with **no label regressing** and <200 ms on CPU:
 
-- Fewer warm FPs? **No — 10 vs 2.** laion2b's Fire axis is shifted up across the board:
-  true Fire lands at 0.963–0.999, but the warm renders it false-positives on run
-  0.358–0.870 and nine of the ten are Fire-topped, so at the shipped enter it fires
-  Smoke on ten of sixteen warm renders — including both D-001 judgement calls, harder
-  than the baseline (`val_3` 0.766 vs 0.411, `uni_1` 0.653 vs 0.536).
-- Higher per-label activation? **Mixed, net negative.** Fire 3/3 (better), Forest 3/5
+- Fewer warm FPs? **No — 9 vs 2.** laion2b's Fire axis is shifted up across the board:
+  true Fire lands at 0.961–0.999, but the warm renders it false-positives on run
+  0.487–0.836 and **all nine** are Fire-topped, so at the shipped enter it fires on
+  nine of sixteen warm renders — including both D-001 judgement calls, harder than
+  the baseline (`val_3` 0.716 vs 0.411, `uni_1` 0.702 vs 0.536).
+- Higher per-label activation? **Mixed, net negative.** Fire 3/4 (better), Forest 3/5
   and Ocean 6/7 (equal), **Rain 1/2 and Snow 4/7 (both regress)**.
-- Margin? **Better, and it is D-001's "margins, not crossings" rule cutting the other
-  way.** The threshold-free warm-vs-Fire margin is **+0.093** vs the baseline's −0.325:
-  a separating threshold exists. It sits at ~0.90 — measured: at enter 0.90 laion2b
-  gives warm FP 0/16 and Fire 3/3, but Forest 2/5, Ocean 3/7, Rain 1/2, Snow 4/7. Three
-  labels have already regressed by enter 0.50. There is no operating point that is
-  strictly better.
-- Latency? **Yes**, 67.6 ms CPU median — the budget is not the objection.
+- top-1 agreement? **Worse** — 16/20 vs 17/20, and the two misses are not the same
+  assets (candidate drops `sh_1` to Rain and `syn_2` to Snow).
+- Margin? **Worse, and this reverses an earlier reading of the same data.** The
+  threshold-free warm-vs-Fire margin is **−0.835** against the baseline's −0.530. An
+  earlier draft of this record reported the candidate as *ahead* on margin (+0.093 vs
+  −0.325) and argued a separating threshold existed near 0.90; that was an artifact of
+  `sh_2`'s Fire label having been dropped. With the label restored, no model detects
+  `sh_2`'s brazier (baseline 0.007, candidate 0.002), so the margin is set by the
+  candidate's much higher warm ceiling, not by a Fire floor it beats. The margin column
+  is therefore a weak discriminator on this library and should not be read alone — the
+  warm-FP count and the per-label regressions carry the verdict.
+- Latency? **Yes**, 99.1 ms CPU median against the baseline's 100.5 ms in the same
+  session — the budget is not the objection.
 
-**NEGATIVE. Not adopt-worthy.** No threshold rescues it, so the sweep was run for the
-candidate too: no (enter, exit) pair meets the targets, and Rain/Snow regress at every
-enter in the grid.
+**NEGATIVE. Not adopt-worthy** — worse on warm FPs, worse on top-1, worse on margin,
+with two labels regressing, and better only on Fire. No threshold rescues it: at
+enter 0.90 the candidate does reach warm FP 0/16 while holding Fire 3/4, but Forest
+falls to 2/5, Ocean to 3/7 and Rain to 1/2 by then, so there is no operating point that
+is strictly better. The sweep was run for the candidate as well: no (enter, exit) pair
+meets the targets, and Rain/Snow regress at every enter in the grid.
 
-**Harness control.** The candidate ran in an isolated venv (`open_clip_torch` 4.3.0,
-CPU torch 2.15.0), so the repo environment was untouched — but "different venv" is
-exactly how a false negative would sneak in, and one did: the first pass fed a
-pre-cast float tensor to torchvision's `ToTensor`, which rescales only uint8, so the
-model saw pixel values up to 998 instead of 2.1 and every score was noise. Fixed, then
-controlled. The control runs the same architecture with the `openai` tag (the shipped
-weights) through the same spike harness. The two paths are preprocessing-equivalent —
-both resize the shortest edge to 224 and center-crop, with identical normalization
-constants (verified against `CLIPProcessor` and open_clip's transform) — so the control
-isolates the environment. It reproduces the shipped read: top-1 agreement identical at
-17/20, Fire 2/3 and Forest 3/5 identical, margin −0.343 vs −0.325; the residuals are
-warm FPs 3 vs 2, Ocean 7/7 vs 6/7, Snow 5/7 vs 6/7, Rain 1/2 vs 2/2.
+**Harness control.** The isolated-venv rows ran under `open_clip_torch` 4.3.0 with CPU
+torch 2.15.0, so the repo environment was untouched — but "different venv" is exactly
+how a false negative would sneak in, and one did: the first pass fed a pre-cast float
+tensor to torchvision's `ToTensor`, which rescales only uint8, so the model saw pixel
+values up to 998 instead of 2.1 and every score was noise. Fixed, then controlled. The
+control runs the same architecture with the `openai` tag (the shipped weights) through
+the same spike harness; the two paths are preprocessing-equivalent — both resize the
+shortest edge to 224 and center-crop, with identical normalization constants (verified
+against `CLIPProcessor` and open_clip's transform).
 
-**Harness noise is therefore ≤2 warm FPs and ≤2 activation points per label; the
-candidate's gap is 8 warm FPs and two labels regressing** — the verdict does not turn on
-the control. Caveat on the control itself: open_clip warns of a QuickGELU config
-mismatch for the `openai` tag (built `quick_gelu=False`, tag expects `True`), so read
-its deltas as a noise band, not signal. The candidate row builds clean (no warning) and
-its verdict does not rest on the control.
+An earlier draft of this record ran that control with open_clip's default
+`quick_gelu=False` while the `openai` tag documents `quick_gelu=True`; open_clip only
+*warns* on the mismatch and loads anyway, so the control was a mis-configured reference
+and its residuals (Ocean 7/7, Snow 5/7, Rain 1/2) were GELU artifacts, not environment
+noise. With the tag's expectation forced, the control reproduces the shipped read far
+more tightly: **four of five label axes match exactly** (Fire 2/4, Ocean 6/7, Rain 2/2,
+Snow 6/7), top-1 agreement matches at 17/20, the margin matches to 0.012 (−0.518 vs
+−0.530), and max per-score drift over the 36 in-domain library renders is **0.028**.
+Two residuals remain: warm FP 3 vs 2 (`rog_2`) and Forest 2/5 vs 3/5 (`sh_1`, 0.319 vs
+0.356 — a 0.037 difference straddling the shipped enter).
+
+**Harness noise is therefore ~0.03 in score and ≤1 activation point per label; the
+candidate's gap is 7 warm FPs and two labels regressing** — the verdict does not turn on
+the control, and the in-environment candidate row does not depend on it at all.
 
 **SigLIP2 — why it could not be measured.** Every route was tried; all four findings
 were reproduced through the official `transformers` `zero-shot-image-classification`
@@ -153,8 +188,14 @@ pipeline, so none is a harness artifact:
    `SiglipModel` (the v1 class) with no shape mismatch — and the result is **degenerate**:
    cross-modal cosine ≈ 0.00 for every image/label pair, every label scores ~1.5e-4, and
    the top label is arbitrary (a burning village ranks `Snow`; an ocean photo ranks
-   `Fire`). The towers are not dead (black/white/red images and differing prompts give
-   well-spread embeddings), so the failure is the class/checkpoint pairing.
+   `Fire`). The failure is specifically the **text tower**, and an earlier draft of this
+   record mis-described it as "differing prompts give well-spread embeddings" — that was
+   comparing prompts of different *structure*. Measured properly: the five scene prompts
+   `game footage: {label}` sit at pairwise cosine **0.9964–0.9997** — the tower is blind
+   to the scene noun — while three structurally different prompts spread to 0.56–0.64.
+   So the tower responds to phrasing but cannot discriminate the labels, which is why
+   every label lands at ~1.5e-4 and the top label is arbitrary. An independent QA re-read
+   reached the same correction and found it on both SigLIP classes.
 3. `google/siglip2-base-patch16-naflex` — the checkpoint `Siglip2Model` *is* built for —
    loads and runs, and is **equally degenerate** (all scores ~1e-4, ocean photo → `Fire`).
 4. SigLIP v1 (`google/siglip-base-patch16-224`) needs **`sentencepiece`**, which is not
@@ -186,6 +227,13 @@ SigLIP2 blocker instead of silently dropping the candidate: the family swap is D
 #1 named direction and is now *unanswered*, not answered-negative — the owner should not
 read this record as "SigLIP2 was tried and lost".
 
+One alternative was missed on the first pass and is now the primary candidate row: the
+same LAION-2B weights load through the **shipped** `CLIPModel` path with no dependency
+change, so "a different model" did not require a new harness or a new environment. An
+earlier draft implied every alternative route needs a dependency; it does not. The
+consequence for the owner: the **recipe** lever (different training data, same
+architecture) was measured and loses, while the **family** lever stays unmeasured.
+
 **D-002 reopen conditions, engaged explicitly.**
 
 - *"The GPU checkpoint (#46) is calibrated and beats this trade"* — evaluated and not
@@ -198,11 +246,14 @@ read this record as "SigLIP2 was tried and lost".
   stabilizer applies. Per-label thresholds remain unscoped machinery.
 
 **What changed in the read of the shipped trade.** D-002 recorded "true Fire 3/6" with
-the misses `sh_1`, `sh_2`, `uni_2`. On re-grounded truth `sh_1` and `sh_2` were never
-Fire renders, so the shipped trade costs **one** genuine Fire render, not three: Fire
-2/3, and the miss (`uni_2`, 0.212) is a real burning barricade. The trade is therefore
-**cheaper on Fire recall than D-002 recorded** — and the library was overstating its
-Fire coverage (n=6, of which one asset is not a fire and two were never Fire scenes).
+the misses `sh_1`, `sh_2`, `uni_2`. On re-grounded truth only `sh_1` was never a Fire
+render (`sh_2`'s brazier stands, per the correction above) and `fire.jpg` left the
+domain, so the denominator is 4 and the shipped read is **Fire 2/4** — the same 50% as
+D-002's 3/6. **Do not compare the fractions**: the misses are different. `sh_2`'s brazier
+scores 0.007 — the model reads a flame-lit courtyard as Snow and does not miss it in any
+sense a scorer would notice — and `uni_2` (0.212, a real burning barricade) is the
+judgement-call miss. The honest reading is that the Fire denominator moved, not that
+Fire recall improved.
 
 **Owner follow-ups (not done here, by design).**
 
@@ -213,10 +264,11 @@ Fire coverage (n=6, of which one asset is not a fire and two were never Fire sce
    `open_clip_torch` in the shipped path. Until one is chosen, the "different model
    family" lever is unmeasured — it is **not** answered-negative.
 2. **The library needs renders, and the spike could not expand it.** No new assets
-   exist locally. Priority order from the measured gaps: real **Fire** renders (n=3 is
-   the weakest denominator in the project and the one D-002's trade was judged on),
-   then **Rain** (n=2), then Forest (n=5). Three assets are non-scenes (`rog_0`, `sh_3`,
-   `val_4`) and should be replaced or excluded if the library is rebuilt.
+   exist locally. Priority order from the measured gaps: real **Fire** renders (n=4 is
+   the weakest denominator in the project and the one D-002's trade was judged on, and
+   no model on the shelf detects `sh_2`'s brazier at 0.007), then **Rain** (n=2), then
+   Forest (n=5). Three assets are non-scenes (`rog_0`, `sh_3`, `val_4`) and should be
+   replaced or excluded if the library is rebuilt.
 3. **Screen assets for domain fit before scoring.** The strongest fire-like image in the
    library was a light painting; it carried the Fire denominator through D-001 and D-002.
 
@@ -225,6 +277,19 @@ this same harness on the re-grounded library — the method is reusable as-is); 
 owner supplies Fire/Rain renders that move a denominator enough to change the ranking;
 or `uni_2` proves costly live (a genuine fire scored 0.212 while the worst warm render
 scored 0.536 — the shipped trade's one real recall loss).
+
+**Review round.** An independent QA review of this record's method caught four things
+the first pass got wrong, and this entry is corrected for all of them: the `sh_2`
+labelling error above; a mis-configured harness control (QuickGELU) whose residuals had
+been read as environment noise; an unsupported mechanism claim about the SigLIP2 text
+tower; and a latency-comparability argument built on run-to-run noise larger than the
+effect inferred. It also found the in-environment candidate route described above. The
+verdict did not move — it strengthened, since the corrected margin reverses from
+"candidate ahead" to "candidate behind" — but four statements in the first draft were
+wrong, which is the argument for the review round on measurement work. One caveat on the
+sweep evidence: the on-disk sweep dump was produced with the activation target forced to
+0.00, so its `PASS` lines mean only that the structural gates held; the ≥80% activation
+conclusion is derived from the activation table, not from that file.
 
 **Evidence is local-only** (`scenesense-calibration/`: `labels_reground.json`,
 `out_of_domain.json`, the harness scripts `family_spike.py`, `openclip_spike.py`,
