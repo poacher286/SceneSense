@@ -189,9 +189,10 @@ QA).
 
 ## Implementation (steps 5-6)
 
-- QA (`scenesense-test`) executed the approved plan Tasks 1-2: 18 new tests in
-  `tests/integration/test_simulated_device_scenarios.py` (commit ca7e89c, 14 tests FR1-FR6)
-  and `tests/integration/test_performance_budget.py` (commit ade99be, 4 tests FR7-FR10).
+- QA (`scenesense-test`) executed the approved plan Tasks 1-2: 18 new tests across two
+  files — `tests/integration/test_simulated_device_scenarios.py` (commit ca7e89c; 14
+  tests, FR1-FR6) and `tests/integration/test_performance_budget.py` (commit ade99be;
+  4 tests, FR7-FR10).
   All plan pins honored; five test-side deviations recorded and accepted (FR8 lower
   sanity bound; FR5(a) "answered" proven by warning-absence past the timeout window;
   ruff house-style noqa/ClassVar in the new files; FR1 `Bootstrap(log_level="INFO")` for
@@ -229,3 +230,41 @@ pipeline). QA approval is independent of the implementation. PM re-verified at H
 `.venv/Scripts/python -m pytest -q -p no:cacheprovider --cov --cov-report=term-missing
 --cov-fail-under=87` -> `340 passed ... Total coverage: 90.97%`; `ruff check app tests`
 -> 83 (baseline). No unresolved criticals.
+
+## Whole-branch review (step 7)
+
+One fresh reviewer on the most capable model over the full range `bab58dd..f76d78e`
+(eight commits), dispatched after the gates and before the PR. Verdict: **Ready to
+merge — Yes**; no Critical, no Important. The reviewer re-executed the gates itself
+(both new files 18 passed 3x isolated + 3x under `--cov`; full suite 340 passed;
+coverage 90.97% vs 87; ruff baseline 83 unchanged; FR8 separation re-emulated 5 vs 12;
+FR9 measured 0.261-0.269 s over 10 boots; `test_process_latency` flake reproduced in
+isolation and shown unchanged from base — no shared state with the new tests).
+
+Minors recorded per the pipeline (Minors go to the ledger and the final message; no
+fix pass for Minors — no Critical/Important existed):
+
+- W-1: FR5(a) proves heartbeat-on-wire but not "answered" (absence-of-warning inference;
+  `heartbeat_response` is DEBUG-logged). Suggested: track responses in the sim and
+  assert a `heartbeat_response` followed each heartbeat, or invert to the silent-sim
+  timeout case. Test-strength improvement, low effect (variant (b) covers timeout
+  detection; the pair covers send + timeout). Deferred to a follow-up.
+- W-2: FR7's window counts stamps `>= t_window_start` but ignores `app.stop()`, so a
+  spinning loop with coarse wake granularity could still land <= 16. Plan-pinned design
+  (QA-04/07); suggested fix: close the window before `stop()`. Deferred.
+- W-3: FR8's fast-phase window anchors on the first fast call only; an overslept start
+  could push an instant 4th call outside the window (failure mode today: an overly
+  strict assert with a clear message, not a false pass). Suggested: also filter
+  `t >= t_first_fast`. Deferred (cosmetic hardening).
+- W-4: FR10 docstring says "lowering fps or quorum" reddens the test, but `buffer_size`
+  is not in the formula (the formula is the SS-008 first-entry measurement). One-line
+  docstring fix. Deferred.
+- W-5: ledger test-count sentence misread (implied 18 in one file). **Fixed inline in
+  this commit** (the ledger is a PM-owned file).
+- Nits (no action): caplog `getMessage()` without args; `_NULL_STREAM` never closed
+  (house pattern); port-thread/test-thread `written` iteration is the GIL-safe house
+  pattern (V1); FR9's `RecordingSim` subclasses the raw sim per the
+  `test_device_pipeline.py` precedent.
+
+No TDD fix pass was needed (no Critical or Important findings). PR: opened from
+`feat/issue29-sim-perf-tests` with `Closes #29` (step 8).
