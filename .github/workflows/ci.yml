@@ -29,6 +29,13 @@ jobs:
       # (config/, scripts/) is gated too; gitignored paths stay excluded.
       - name: Ruff check
         run: python -m ruff check .
+      # Format gate: mirrors `ruff check` scope (Python files only) so
+      # post-sweep drift cannot re-accumulate. `--exclude docs` aligns the
+      # scopes: ruff format also walks markdown code fences under docs/,
+      # which the format sweep (PR #54) deliberately left alone; bare
+      # `ruff format --check .` would fail on those. Clean as of 2026-12-15.
+      - name: Ruff format check
+        run: python -m ruff format --check --exclude docs .
 
   test:
     name: test

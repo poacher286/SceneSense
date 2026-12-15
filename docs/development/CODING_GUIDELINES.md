@@ -772,7 +772,6 @@ By following consistent naming conventions, enforcing clear module boundaries, u
 |------|---------|
 | Python 3.11+ | Programming language |
 | Ruff | Code formatting (`ruff format`) and linting |
-| MyPy | Static type checking |
 | PyTest | Testing |
 | Git | Version control |
 | VS Code | Recommended IDE |

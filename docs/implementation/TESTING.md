@@ -113,7 +113,6 @@ Recommended setup:
 | Coverage | pytest-cov |
 | Benchmarking | pytest-benchmark |
 | Linting | ruff |
-| Static Typing | mypy |
 
 ---
 
