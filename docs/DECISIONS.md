@@ -94,8 +94,10 @@ Latency is **not** comparable across the env column: the candidate ran on a diff
 torch build in the isolated venv. Read it against the control, not against the baseline —
 the control is the identical architecture (the shipped weights) at 90.9 ms in that venv
 versus 113.7 ms in the repo venv, a ~20% cross-environment spread that has nothing to do
-with the model. The §4.1 gate is absolute (<200 ms on CPU) and every row clears it;
-latency is not what decides this verdict.
+with the model. The §4.1 gate is absolute (<200 ms on CPU) and every row's **median**
+clears it by ≥1.7x, but individual frames spike past 200 ms in every environment
+(baseline CPU max 203.8, control max 221.4) — the budget is a median read, not a
+worst-case one. Latency is not what decides this verdict either way.
 
 **Verdict against the §4.1 bar** — a candidate is adopt-worthy only if it is strictly
 better than the same-run baseline with **no label regressing** and <200 ms on CPU:
