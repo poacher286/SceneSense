@@ -98,3 +98,41 @@ No TDD fix pass was needed: there were no Critical or Important findings.
 
 PR: https://github.com/poacher286/SceneSense/pull/45 (opened as draft to collect CI
 evidence, marked ready once the CI run was green and the review returned clean).
+---
+
+# Findings ledger — issue #29 REMAINING subtasks (hardware simulation + performance tests)
+
+Feature ID: 29 (continuation; the coverage subtask above shipped in PR #45)
+Spec: `docs/superpowers/specs/2026-12-15-issue29-sim-perf-tests-design.md`
+Plan: `docs/superpowers/plans/2026-12-15-issue29-sim-perf-tests.md`
+Branch: `feat/issue29-sim-perf-tests` (base main @ bab58dd)
+
+Round 1: QA (`scenesense-test`) and Dev (`scenesense-dev`) reviewed the DRAFT spec and plan
+independently, in parallel. Both were required to produce experiment evidence (command +
+output) for every mechanism claim.
+
+## Round 1 — Dev (`scenesense-dev`)
+
+Verdict: conditionally feasible. Approach A (test-side `SimulatedTransport` subclasses, zero
+`app/` changes) verified sound; FR9 measured end-to-end at ~0.24 s vs the 0.5 s budget
+(~2.1× margin) under plain and coverage-traced runs; baseline suite confirmed `322 passed
+in 16.13s`; estimated added wall time ~4-5 s (inside NFR4).
+
+| ID | Raised by | Description | Severity | PM response | Resolution | Doc reference | Status |
+|----|-----------|-------------|----------|-------------|------------|---------------|--------|
+| F-01 | Dev | The "strict sim raises on unexpected message" fail-loud mechanism cannot fail a test: the controller's `_write` catches `ValueError` as a dead port and `_run` swallows the rest, so a raise becomes a silent disconnect (Dev experiment: strict raise produced warnings + disconnect, not a failure). Also an internal inconsistency: the plan's `_on_other` default acks unknown types while the spec said "raise on unexpected type". | Important (blocking) | Accepted — the experiment is conclusive. | Sims **record** violations in `strict_errors` (unparsable lines, non-str ids); every scenario asserts `strict_errors == []`. `_on_other` default = ack (canned behaviour), consistency restored. | spec: Error handling; plan: Task 1 pinned decisions | Resolved |
+| F-02 | Dev | FR8 as pinned (uniform 0.5 s work, `<= 5` bound) cannot discriminate skip-vs-replay: with work > interval every pacing variant runs back-to-back, so the bound reddens for no realistic regression (Dev measured total=4 for the pinned stub). The burst signature only appears when work straddles the interval. | Important (blocking) | Accepted. PM ruling: take option (b) — the redesign proves the actual SS-010 rule instead of weakening the claim (option a). | FR8 redesigned: stub sleeps 0.3 s for the first 3 calls (slow phase accumulates ~0.6 s of missed deadlines), then instant; assert fast-phase iteration count `<= 8` (shipped skip ≈ 5 vs deadline-replay burst ≈ 11). Implementer must measure the separation before committing. | spec: FR8; plan: Task 2 pinned decisions + Step 1 | Resolved |
+| F-03 | Dev | FR7/FR8 omit silencing `AIEngine.on_frame_captured`: unpatched, CI (no torch) hits the latched degradation which also writes `logs/crash_reports/` JSON during the run; local runs load real CLIP and distort the window. | Important (blocking) | Accepted — house pattern already exists (`tests/unit/test_bootstrap_boot.py` boots fixture). | Plan pins the no-op `on_frame_captured` patch + `_quiet_console_handlers` for both tests, before `start()`. | plan: Task 2 pinned decisions | Resolved |
+| F-04 | Dev | FR4's permanently-silent sim never acks the resend; controller ends at "giving up after resend" (Dev ran both variants: silence-lifted completes in ~0.62 s with closes=1, fresh resend id ≠ original). | Minor | Accepted. | FR4's sim flips its silence knob in `close()` (device recovers across the reconnect). | plan: Task 1 pinned decisions | Resolved |
+| F-05 | Dev | Inherited `SimulatedTransport._pending` survives a recorded close; `_handshake` matches by type only, so a stale queued `ready` could satisfy a post-reconnect handshake (traced, not reachable with pinned scenarios — hygiene for a class firmware #20 will copy). | Minor | Accepted. | `ScenarioSim.close()` clears `_pending` under `self._lock`. | plan: Task 1 pinned decisions | Resolved |
+| F-06 | Dev | FR5 does not pin `timeout_ms`; the heartbeat-timeout wait length is config-derived. | Minor | Accepted. | FR5 config pinned explicitly: `heartbeat_seconds: 0.2`, `retries: 0`, `timeout_ms: 150`. | plan: Task 1 pinned decisions | Resolved |
+| F-07 | Dev | FR1's "shipped decision defaults" must come from `config.loader.DEFAULT_CONFIG` (`decision_engine.DEFAULT_CONFIG` has empty `scene_mappings` → zero activates), and the wiring must be bootstrap-style (`stab.process(d["scores"])` + `decision.on_stable_scene` subscriptions — `process` is not bus-ready). | Minor | Accepted. | Both sources and the wiring pinned in the plan. | plan: Task 1 pinned decisions | Resolved |
+
+Dev positive verifications recorded (no action): V1 Approach A suffices (no `transport_factory`
+seam needed; `_respond` lock-safe; cross-thread `written` iteration is the shipped house
+pattern); V2 the close()/is_open workaround is the right one; V3 all FR9 seams resolve and
+the budget has ~2× headroom; V4 FR7/FR8 counts fit the windows (with F-03 patch); V5 no risk
+to `test_process_latency` or the coverage gate.
+
+All seven findings resolved by doc edits in commit `0b9176b` (spec: FR8, Error handling;
+plan: Task 1 + Task 2 pinned decisions). No open Dev findings.
