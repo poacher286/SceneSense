@@ -11,10 +11,11 @@ ai_logger = Logger("app.ai.ai_engine")
 
 # SS-009 constants (spec D1/D2/D3/D6).
 CLIP_MODEL_ID = "openai/clip-vit-base-patch32"
-# single constant; wording tuned by calibration (D9). #34 spike 2026-12-13:
-# "{} in a video game environment" lifts Rain to 2/2 at enter 0.35 with zero
-# regressions on the other four labels (37-asset measurement, see issue #34).
-PROMPT_TEMPLATE = "{} in a video game environment"
+# single constant; wording tuned by calibration (D9). 2026-12-15 (D-002, #41):
+# "game footage: {}" cuts warm-imagery Fire FPs 9 -> 2 and lifts Forest 2/5 ->
+# 3/5; the accepted trade is true Fire 5/6 -> 3/6 (sh_1 flips to Forest 0.356,
+# uni_2 to Rain 0.414; strong fires keep >= 0.744). Table: docs/DECISIONS.md.
+PROMPT_TEMPLATE = "game footage: {}"
 SUPPORTED_AI_MODELS = ("clip",)
 _MAX_SIDE = 512  # downscale ceiling; the processor resizes to 224 anyway
 
