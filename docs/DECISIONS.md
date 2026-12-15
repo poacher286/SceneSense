@@ -56,9 +56,10 @@ they hide margin loss: `+Campfire` keeps 5/6 only by crossing. Compare margins t
 **Criterion used to rule levers out.** A lever is shippable only if it removes the warm
 false positives without dropping Fire activation below the project's existing bar — >= 80%
 of ground-truth Fire renders at or above enter (SS-011 design bar, #34). Baseline Fire is
-5/6 = 83%. Every config-level lever loses at least one true Fire (4/6 = 67% or worse); the
-two that hold 5/6 break Rain's or Forest's own bar or lose the margin. Stacking levers
-could do better but is overfitting on n=6 Fire renders.
+5/6 = 83%. No config-level lever both zeroes the warm set and holds Fire at 5/6: of those
+that hold 5/6, T=0.40 leaves 7 of 9 warm false positives, `+Campfire` costs Rain and the
+margin, and the vocabulary sinks all cost Forest, Rain or true Fire. Stacking levers could
+do better but is overfitting on n=6 Fire renders.
 
 **Reproduction.** Local-only harness (never committed), under the user's
 `scenesense-calibration/` directory: `harness/spike_vocab_expansion.py` ->

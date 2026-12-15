@@ -63,7 +63,7 @@ frame actually contains fire.
 Harness (local-only, never committed), under `<user home>/scenesense-calibration/`:
 `harness/spike_vocab_expansion.py` (+ `vocab_scores.json`, `harness/vocab_run1.txt`) and
 `harness/spike_fire_text.py` (+ `fire_text_scores.json`, `harness/fire_text_run2.txt` —
-the six narrowed variants are in `fire_text_run1.txt`; the JSON holds all nine since the
+the five narrowed variants are in `fire_text_run1.txt`; the JSON holds all nine since the
 re-run overwrote it),
 plus the 2026-12-13 `harness/spike_prompt_variants.py` (+ `spike_scores.json`). Both new
 scripts reproduce `AIEngine._classify` exactly (downscale to 512, HF `logits_per_image`,
@@ -90,13 +90,14 @@ renders, so the fixed set and the per-variant set agree.
 |---|---|---|---|---|---|
 | Shipped config | 9 | 5/6 | 2/5 | 2/2 | reference |
 | Fire-only enter threshold T ~ 0.80 (clean band 0.786–0.806) | **0** | 3/6 | 2/5 | 2/2 | loses `sh_1` 0.572 and `uni_2` 0.532; `bf_1` 0.806 survives by 0.006 |
+| Fire-only enter threshold T = 0.40 | 7 | 5/6 | 2/5 | 2/2 | free partial win: drops `ods_3` 0.381 and `syn_0` 0.388 at no cost — but cannot reach zero |
 | Template `game footage: {}` | 2 | 3/6 | **3/5** | 2/2 | loses `uni_2` 0.212 and `sh_1` 0.179; gains `sh_1` Forest 0.030 -> 0.356 |
 | Per-label Fire wording, narrowed (5 variants) | 0–3 | **2/6** | 1–2/5 | 2/2 | e.g. "flames burning": warm FP 2 but `bf_1` 0.806 -> 0.038, `uni_2` 0.532 -> 0.009 |
 | Per-label Fire wording, broadened (3 variants: "Wildfire", "fire or burning flames or glowing embers", "a bright fire") | 1–6 | **2/6** | 1–2/5 | 2/2 | control in the opposite direction: `bf_1` -> 0.047 ("Wildfire"), 0.081, 0.319. Narrowing and broadening both destroy true-Fire recall |
 | Vocabulary `+Campfire` | 7 | 5/6 by crossing | 2/5 | **1/2** | `syn_2` Rain 0.419 -> 0.202; true-Fire margins fall (`bf_1` 0.806 -> 0.472, mean Fire-on-Fire 0.651 -> 0.530) |
 | Vocabulary `+Warm interior lighting` | **1** | 4/6 | **1/5** | **1/2** | `uni_2` 0.532 -> 0.345; the sink clears 0.35 on 15/37 assets and tops `bf_1`, a true fire render |
 | Vocabulary all 8 candidates | **0** | **0/6** | 1/5 | 1/2 | `fire.jpg` 0.272, `val_1` 0.120 |
-| Checkpoint swap (`openai/clip-vit-large-patch14-336`, 15-render probe) | 5 | 5/6 | not measured | not measured | ~1.7 GB download; ~2.35 s per frame measured on this machine |
+| Checkpoint swap (`openai/clip-vit-large-patch14-336`, 15-render probe) | 5 | 5/6 | n/a | n/a | not a config change: ~1.7 GB download; ~2.35 s per frame measured on this machine |
 
 Checkpoint probe (Dev review, not calibration): `openai/clip-vit-large-patch14-336` was
 scored on 15 renders (9 warm-FP + 6 true-Fire) with B/32 in the same session. It takes warm
@@ -110,8 +111,8 @@ and ~18x the current median. Not calibration: no Forest/Ocean/Rain/Snow run, no 
 sweep. Probe artifacts (local): `harness/probe_b32_2026-12-15.json`,
 `harness/probe_l14336_2026-12-15.json`.
 
-Threshold crossings are what the stabilizer acts on because that is what the
-stabilizer acts on (score >= enter in ALL window frames), but a near-boundary score is not
+Threshold crossings are what the stabilizer acts on (score >= enter in ALL
+window frames), but a near-boundary score is not
 a healthy detection. `+Campfire`'s "no true-Fire cost" is a crossing artefact: its
 Fire-on-Fire-truth mean falls 0.651 -> 0.530. Any future lever comparison must carry the
 margins, not just the crossings.
@@ -143,7 +144,7 @@ is explicitly out of scope.
   than as impossible: the partial win is real but needs per-label threshold machinery
   (config + stabilizer) for two of nine false positives.
 - **B. Prompt / wording change** (#41 options 1 and 2b). The 2026-12-13 spike tested 10
-  templates for Forest recall; this round re-read its raw vectors for the warm-FP column
+  prompt variants (9 single templates plus one 4-template ensemble) for Forest recall; this round re-read its raw vectors for the warm-FP column
   and found `game footage: {}` is in fact the strongest single lever measured (warm FP
   9 -> 2, Forest 2/5 -> 3/5, Rain/Ocean/Snow unchanged) — it costs two true-Fire renders.
   Targeted Fire-wording variants were tested in both directions: narrowing ("flames

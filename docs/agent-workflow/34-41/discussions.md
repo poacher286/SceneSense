@@ -34,7 +34,7 @@ independently, in parallel. Both were given the local harness outputs to spot-ch
   activation bar — >= 80% of ground-truth renders of a label at or above enter (SS-011
   design bar, quoted in #34). Baseline Fire is 5/6 = 83%; every config-level lever drops it
   to 4/6 (67%) or worse, and the two that hold 5/6 break another label's bar or the margin.
-  The criterion is now written into the spec instead of being applied silently.
+  The criterion is now written into the spec instead of being applied silently, scoped so it does not contradict the T=0.40 row (no config-level lever both zeroes the warm set and holds Fire at 5/6).
 - **CQ2 (QA): acceptance test for FR5's "measured preconditions"?** Answered: FR5 now says
   the download size is measured (HF API metadata) and the latency impact is estimated and
   labelled as such.
@@ -94,3 +94,16 @@ verdict recorded below.
 - **PM:** approved. The ruling, the frontier and the criterion are consistent across the
   spec, the decision record, the ledger and issues #34/#41/#46; no runtime change is
   justified by the measurements; the checkpoint question is escalated rather than decided.
+
+## Whole-branch review (fresh reviewer, commit 84802c8)
+
+| ID | Raised by | Description | Severity | PM response | Resolution | Doc reference | Status |
+|----|-----------|-------------|----------|-------------|------------|---------------|--------|
+| WB-1 | Reviewer | `docs/DECISIONS.md` still carried the unscoped criterion sentence ("every config-level lever loses at least one true Fire"), contradicting its own T=0.40 row; ledger CQ1 likewise. | Important | Accepted — the QA-19 fix had been applied to the spec only. | DECISIONS criterion rewritten with the scoped wording; CQ1 in this ledger scoped the same way. | DECISIONS D-001 criterion; CQ1 | Resolved |
+| WB-2 | Reviewer | The spec's frontier table had no T=0.40 row, so a reader of the spec alone could not derive the row the criterion depends on. | Important | Accepted. | Row added to the spec table (matching DECISIONS). | spec: frontier table | Resolved |
+| WB-3 | Reviewer | Issue #46's body still said "no weights downloaded", contradicting QA-20 and the probe. | Important | Accepted. | #46 body corrected (the probe downloaded ~3.4 GB into the local HF cache); its "~2.1 s per extra image" figure re-labelled as measured in the same probe session. | issue #46 | Resolved |
+| WB-4 | Reviewer | Minors: "six narrowed variants" prose (five), a duplicated clause in the margin caveat, "10 templates" ambiguity (9 templates + 1 ensemble), checkpoint row reading "not measured" as a cost. | Minor | Accepted. | All four fixed. | spec: Measured evidence, margin caveat, Approach B, frontier table | Resolved |
+
+Reviewer confirmed: diff is docs-only (5 files), no secrets, no personal home path,
+`report.html` untouched; every quantitative claim recomputed against the local artifacts
+and the live log; no estimate passed off as measured.
