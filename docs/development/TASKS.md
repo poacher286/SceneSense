@@ -374,10 +374,12 @@ P1
 
 Status:
 
-🟡 — 322 tests green; CI gate live (lint + test on every PR); coverage enforced since the
-issue #29 coverage subtask (`pytest-cov`, 87% floor on `app` + `config`, baseline 90.71%;
-see `docs/implementation/TESTING.md` → Coverage Gate). Hardware simulation and performance
-tests still open.
+🟢 — 340 tests green; CI gate live (lint + test on every PR); coverage enforced since the
+issue #29 coverage subtask (`pytest-cov`, 87% floor on `app` + `config`, current total ~91%;
+see `docs/implementation/TESTING.md` → Coverage Gate). Hardware simulation (14 end-to-end
+device scenarios via `SimulatedTransport`) and performance budget tests (capture pacing,
+SS-010 no-burst, <500 ms end-to-end; see `docs/implementation/PERFORMANCE.md`) shipped with
+the issue #29 remainder (PR #49).
 
 Tasks:
 
