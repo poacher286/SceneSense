@@ -407,20 +407,32 @@ Status as of the 2026-12-15 closeout: met except the firmware/hardware-gated cri
 
 ## Goal
 
-Improve immersion and system intelligence.
+Improve and broaden how well SceneSense understands the scene, beyond the exhausted
+ViT-B/32 frontier (D-001/D-002), while preserving the pipeline, the latency budget, and
+local-first privacy.
 
-Tasks:
+> **Authoritative scope:** `docs/development/PHASE2-SCOPE.md` (proposed; pending owner
+> approval). The list below is the scoped set; it is not yet started.
 
-- Native screen capture APIs
-- GPU inference
-- Dynamic capture FPS
-- Weather detection
-- Time-of-day detection
-- Better confidence models
-- Scene blending
-- Scent intensity scaling
-- User profiles
-- Custom scent mappings
+Scoped tasks (priority · one-line rationale — full detail in the scope doc):
+
+- **P1 — Model-family recognition spike** (SigLIP2 / OpenCLIP vs the activation bar). D-002's
+  #1 named direction; the only untested lever after the CLIP-family frontier was exhausted.
+  Recommended first slice.
+- **P1 — Re-ground + expand the local calibration library** (local-only). The measurement
+  foundation; D-001 flags n=6 Fire renders as overfitting-prone.
+- **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
+  heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.
+- **P2 — Fine-tuning / prompt-tuning feasibility study** (go/no-go). D-002's #2 direction;
+  evaluate only after the model-family spike and re-ground.
+- **P2 — Vocabulary / label expansion** beyond the 5 core scenes (more environments, weather,
+  time-of-day). Config-driven, but quality-gated on the model verdict (D-001 softmax mechanism).
+- **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
+  bottleneck; AI inference is.
+
+Moved out of Phase 2 (see scope doc §3): user profiles and custom-scent-mapping UI → Phase 3
+(productization); transient event detection (explosion, vehicle, etc.) → Phase 3 (Gameplay
+Awareness); scene blending → shipped via SS-011 (software) / #20 + Phase 4 (hardware).
 
 ---
 
