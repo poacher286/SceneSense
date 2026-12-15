@@ -225,7 +225,7 @@ Status:
 
 🟢 — real CLIP zero-shot shipped (SS-009): lazy ViT-B/32 load, config-derived vocabulary, latched degradation, smoke-calibrated prompts
 
-⚠️ — activation calibration blocked (issues #34/#41, ruling in `docs/DECISIONS.md` D-001): threshold, prompt, Fire-wording and vocabulary levers all measured and ruled out on the 37-asset library; the remaining lever is a checkpoint swap pending a product decision
+⚠️ — activation calibration: every known lever measured and ruled out on the 37-asset library — threshold, prompt, Fire-wording, vocabulary (D-001, D-002) and the GPU checkpoint swap (D-002 postscript: L/14-336 and L/14-224 calibrated on an RTX 5070 Ti; neither beats the shipped trade, Forest's miss is checkpoint-independent). Forest gap persists (#34/#41); the D-002 template is the best measured option, and further progress needs a new approach beyond this frontier (different model family, fine-tuning, or re-grounded truth)
 
 Tasks:
 
