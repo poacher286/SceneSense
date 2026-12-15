@@ -225,6 +225,8 @@ Status:
 
 🟢 — real CLIP zero-shot shipped (SS-009): lazy ViT-B/32 load, config-derived vocabulary, latched degradation, smoke-calibrated prompts
 
+⚠️ — activation calibration blocked (issues #34/#41, ruling in `docs/DECISIONS.md` D-001): threshold, prompt, Fire-wording and vocabulary levers all measured and ruled out on the 37-asset library; the remaining lever is a checkpoint swap pending a product decision
+
 Tasks:
 
 - Load CLIP
