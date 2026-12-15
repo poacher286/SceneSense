@@ -86,7 +86,7 @@ Facts verified against the shipped code and the decision record on 2026-12-15 (m
   - Threshold, Fire wording (narrowed and broadened), and vocabulary expansions each cost
     true-Fire recall, Rain, or margin — D-001's ruling: "no config-level lever both zeroes the
     warm set and holds Fire at 5/6" (the then-operative ≥80% Fire-activation bar; baseline
-    83%). D-002 later accepted Fire 3/6 as part of the shipped trade (see §2.1).
+    83%). D-002 later accepted Fire 3/6 as part of the shipped trade (see §4.1).
   - GPU checkpoint swap (L/14-336, L/14-224 on an RTX 5070 Ti) measured **negative** — neither
     beats the shipped trade; Forest's miss is checkpoint-independent.
 - **GPU already auto-detected in code.** `AIEngine._load_clip_model` sets
@@ -134,7 +134,7 @@ the resolutions are judgment calls flagged again in §10.
 - **"Scene blending" is removed from Phase 2 as already shipped** (SS-011, software side).
   Hardware simultaneous/sequential blending is #20 + Phase 4.
 - **Two other old TASKS.md Phase 2 bullets are accounted for, not dropped silently:** "Better
-  confidence models" folds into §2.1 (model family) and §2.4 (fine-tuning); "Scent intensity
+  confidence models" folds into §4.1 (model family) and §4.4 (fine-tuning); "Scent intensity
   scaling" is largely present already (the decision engine emits per-mapping `intensity` /
   `duration`) — confidence-modulated intensity is deferred to Phase 3 with the productization
   work, since it is only meaningful with hardware (#20) and UX.
@@ -149,10 +149,10 @@ the resolutions are judgment calls flagged again in §10.
 
 Priority convention (from `docs/development/TASKS.md`): **P0** Critical · **P1** High ·
 **P2** Medium · **P3** Low. Phase 2 has **no P0** items — nothing in it is critical/blocking
-(Phase 1 is complete except the hardware-gated #20). Items are priority-ordered; only §2.1 is
+(Phase 1 is complete except the hardware-gated #20). Items are priority-ordered; only §4.1 is
 the recommended *first* slice (§6) — the rest are sequenced by dependency, not a fixed order.
 
-### 2.1 — Model-family recognition spike · **P1** · the core lever
+### 4.1 — Model-family recognition spike · **P1** · the core lever
 
 Evaluate a **different model family** against the existing local calibration library — scored
 against the shipped (D-002) baseline re-measured in the same run — and record a D-002-style
@@ -186,10 +186,10 @@ measured verdict.
   (their intended probability is `sigmoid(logits_per_image)`, not a softmax over the label set).
   So a candidate is scored with its own native scoring and compared on a **family-appropriate
   metric** — threshold-free warm-FP-vs-true-Fire margin / rank separation (D-001's "report
-  margins, not crossings" rule), with per-candidate thresholds calibrated as §2.2 contemplates —
+  margins, not crossings" rule), with per-candidate thresholds calibrated as §4.2 contemplates —
   *not* CLIP's 0.35/0.20 applied to a sigmoid output. Time on CPU where it fits **and** on the
   dev machine's already-available CUDA torch (B/32 98 → 41 ms) — running a spike on GPU needs no
-  dependency change; §2.3 is about *shipping* GPU support to all users, a separate concern.
+  dependency change; §4.3 is about *shipping* GPU support to all users, a separate concern.
 - **Go/no-go acceptance (concrete).** In the **same run on the same (re-grounded) library**, score
   (a) the shipped baseline — ViT-B/32 + `game footage: {}` — and (b) each candidate, using the
   **shipped template as the primary row** (a family-specific template is a secondary row, never
@@ -198,7 +198,7 @@ measured verdict.
   higher per-label activation (e.g. recovering Forest) — with **no label regressing**, re-deriving
   the warm-FP set per candidate (it shifts under re-grounding), and per-frame inference **< 200 ms
   on CPU** (governing budget — see §7); a GPU-only fit is a *conditional* verdict, not a fail
-  (shipping it needs §2.3). Report margins, not just crossings (D-001). *D-002's published numbers
+  (shipping it needs §4.3). Report margins, not just crossings (D-001). *D-002's published numbers
   (warm FPs 2, Fire 3/6, Forest 3/5, Ocean 6/7, Rain 2/2, Snow 6/7) are a historical reference,
   not the comparison basis — re-grounding changes the denominators; the ≥80% Fire bar is likewise
   superseded (D-002 accepted Fire 3/6).*
@@ -216,13 +216,13 @@ measured verdict.
   CLIP's successor and `docs/implementation/AI_ENGINE.md` lists OpenCLIP among future models
   (OpenCLIP has no `docs/research/` grounding — an externally-named candidate).
 
-### 2.2 — Re-ground + modestly expand the local calibration library · **P1** · measurement foundation
+### 4.2 — Re-ground + modestly expand the local calibration library · **P1** · measurement foundation
 
 Harden the measurement asset every recognition verdict stands on.
 
 - **Why P1.** D-001 itself rules that stacking levers is "overfitting on n=6 Fire renders,"
   and the fire-warm-fp spec says "the checkpoint decision should be re-measured on a larger
-  library before anything ships." Every Phase 2 verdict (including §2.1's) is only as
+  library before anything ships." Every Phase 2 verdict (including §4.1's) is only as
   trustworthy as this library.
 - **Scope.** Modest expansion — more ground-truth renders per label (especially Fire, Forest,
   Rain, which have n=2–6) and a cleaner ground-truth labeling pass; the two fire-adjacent
@@ -237,11 +237,11 @@ Harden the measurement asset every recognition verdict stands on.
 - **Grounding.** D-001 "re-grounded truth"; fire-warm-fp spec "re-ground-truthing could
   reasonably move them" + the larger-library caveat.
 
-### 2.3 — GPU inference as a supported, tested capability · **P1** · enabler
+### 4.3 — GPU inference as a supported, tested capability · **P1** · enabler
 
 Make GPU inference a first-class, reproducible path rather than a dev-machine accident.
 
-- **Why P1.** It is the enabler for the heavier-model and fine-tuning paths (§2.1, §2.4) to
+- **Why P1.** It is the enabler for the heavier-model and fine-tuning paths (§4.1, §4.4) to
   stay under the 200 ms budget, and it is an explicit Phase 2 item in
   `docs/research/{REFERENCES,LATENCY}.md`. Device selection already auto-detects CUDA, so the
   bulk is dependency/testing/docs — but grad suppression and failure behavior are small
@@ -263,9 +263,9 @@ Make GPU inference a first-class, reproducible path rather than a dev-machine ac
   B/32 98 → 41 ms; `requirements.txt` unchanged); `docs/research/LATENCY.md` Appendix B
   (Phase 2 = GPU acceleration).
 
-### 2.4 — Fine-tuning / prompt-tuning feasibility study · **P2** · evaluate, don't commit
+### 4.4 — Fine-tuning / prompt-tuning feasibility study · **P2** · evaluate, don't commit
 
-Assess whether training on game-render data is worth it, *after* §2.1/§2.2 are measured.
+Assess whether training on game-render data is worth it, *after* §4.1/§4.2 are measured.
 
 - **Why P2.** It is D-002's #2 named direction but the heaviest, lowest-confidence lever: it
   needs labeled data that collides with the local-only + copyrighted-render constraint, and a
@@ -277,21 +277,21 @@ Assess whether training on game-render data is worth it, *after* §2.1/§2.2 are
   specifics — exact param counts, training time — are to be verified at pick-up, not asserted
   here.)* With a fixed 5-label set, zero-shot forgetting is irrelevant and **overfitting is the
   real risk**. **Dependency note:** the pinned `transformers==5.14.1` has no PEFT/ProLIP surface,
-  so any §2.4 trial needs a new dependency — this is the item most likely to touch
+  so any §4.4 trial needs a new dependency — this is the item most likely to touch
   `requirements.txt`; the go/no-go gate decides whether that is worth it.
-- **Go/no-go.** Proceed only if §2.1 + §2.2 leave a recognition gap worth training on.
+- **Go/no-go.** Proceed only if §4.1 + §4.2 leave a recognition gap worth training on.
 - **Grounding.** D-002 postscript ("fine-tuning … Phase 2 research"); SS-011 rejected
   fine-tuning as Phase-1 scope but cited the training-free prompt-tuning lineage
   (arXiv:2403.01209, 2406.14830).
 
-### 2.5 — Vocabulary / label expansion beyond the 5 core scenes · **P2** · coverage payoff
+### 4.5 — Vocabulary / label expansion beyond the 5 core scenes · **P2** · coverage payoff
 
 Broaden recognized scenes (more environments; weather; time-of-day/lighting) once the model
 question is answered.
 
 - **Why P2.** The recognition mechanism is cheap — the vocabulary is config-driven
   (`sorted(scene_mappings keys)`), so a new label needs a mapping, not code — but it is
-  **quality-gated on §2.1/§2.2**: D-001's mechanism shows the label set shifts the softmax
+  **quality-gated on §4.1/§4.2**: D-001's mechanism shows the label set shifts the softmax
   competition (Fire absorbs residual mass because it is the only fire-adjacent label), so
   expanding labels on an unverified model could worsen false positives. Sequence it after the
   model-family verdict.
@@ -305,7 +305,7 @@ question is answered.
 - **Grounding.** SS-011 deferred vocabulary expansion; `docs/vision/ROADMAP.md` Phase 2 lists
   weather/lighting/more environments; `README.md` Phase 2 "more environments."
 
-### 2.6 — Native capture APIs + dynamic capture FPS · **P3** · evaluate only
+### 4.6 — Native capture APIs + dynamic capture FPS · **P3** · evaluate only
 
 - **Why P3 (Low).** The repo's only measured capture figure is mss grab + NumPy copy **p50 56 ms
   / p90 72 ms** (4K, pre-SS-010; `docs/implementation/PERFORMANCE.md`) against an implementation
@@ -349,9 +349,9 @@ Phase 2 deliberately does **not** include:
 
 # 6. Recommended first slice
 
-**Slice 2.1 + a modest re-ground pass: run the bounded model-family recognition spike (§2.1,
+**Slice 4.1 + a modest re-ground pass: run the bounded model-family recognition spike (§4.1,
 SigLIP2 first, one OpenCLIP variant second) CPU-first against the existing local library, paired
-with a modest re-ground/labeling pass (§2.2) so the read is trustworthy. One deliverable: a
+with a modest re-ground/labeling pass (§4.2) so the read is trustworthy. One deliverable: a
 D-002-style measured verdict on whether a different model family moves the Forest / warm-FP
 picture.**
 
@@ -362,19 +362,19 @@ Why this first:
 - **Bounded and reversible.** A few named candidates, the existing harness, the existing
   go/no-go bar, CPU-first. The output is a *verdict*, not a commitment — no model is swapped
   and no heavy dependency is added until a candidate clears the bar and an owner accepts it.
-- **No owner decision needed to start.** Unlike GPU enablement (§2.3, a dependency decision) or
-  fine-tuning (§2.4, a data/privacy question), the spike can begin immediately.
+- **No owner decision needed to start.** Unlike GPU enablement (§4.3, a dependency decision) or
+  fine-tuning (§4.4, a data/privacy question), the spike can begin immediately.
 - **It informs everything after it.** If a different family wins on CPU within budget, GPU
-  enablement and fine-tuning may be unnecessary. If the winner needs GPU headroom, §2.3 becomes
+  enablement and fine-tuning may be unnecessary. If the winner needs GPU headroom, §4.3 becomes
   the next build slice. Either way the spike tells us what to build next.
 
 Why **not** a build-first slice (e.g. GPU enablement): GPU is *enablement*, not a recognition
 improvement, and the inference code already auto-detects CUDA. The first probe is not blocked on
-§2.3: B/32 CPU inference is measured at 98 ms (D-002 postscript) to ~130 ms (the D-001 /
+§4.3: B/32 CPU inference is measured at 98 ms (D-002 postscript) to ~130 ms (the D-001 /
 fire-warm-fp same-session median), and SigLIP2-B/16 is ~1.7x that — which **may or may not fit
 the 200 ms CPU budget; the spike measures it.** It can also time on the dev machine's
 already-working CUDA torch with **no** dependency change, so a GPU-only fit is a *conditional*
-verdict, not a blocker. Building *shipped* GPU support (§2.3, a dependency decision affecting
+verdict, not a blocker. Building *shipped* GPU support (§4.3, a dependency decision affecting
 every install) before knowing a heavier model even helps is premature; it becomes the next slice
 only if the spike's winner needs it shipped.
 
@@ -393,31 +393,31 @@ spike keeps the first slice bounded and fast, and hardens the verdict.
   bus-only changes remain verifiable host-side.
 - **GPU enablement status.** CUDA torch works on the dev machine (B/32 98 → 41 ms) but
   `requirements.txt` pins the CPU-nominal `torch==2.13.0`; GPU is not a supported/tested path.
-  §2.3 makes it one — a **dependency decision requiring owner sign-off**. CI must stay on fake
+  §4.3 makes it one — a **dependency decision requiring owner sign-off**. CI must stay on fake
   bundles (the CI subset excludes torch); GPU timing stays a manual, user-present check
   (SS-009/SS-010 precedent), so GPU work cannot be CI-gated and carries a "works on my machine"
   risk for other installs.
 - **Calibration-library reuse.** The library + harness are local-only (the
-  `scenesense-calibration` directory); never committed. §2.1/§2.2/§2.4 all depend on it; if it
+  `scenesense-calibration` directory); never committed. §4.1/§4.2/§4.4 all depend on it; if it
   is lost or not re-labeled, Phase 2 verdicts lose their measurement foundation. Committed docs
   reference it by name, not by personal home path (privacy convention).
-- **Small-n / overfitting risk.** Ground truth is small (Fire 6, Forest 5, Rain 2). §2.2
+- **Small-n / overfitting risk.** Ground truth is small (Fire 6, Forest 5, Rain 2). §4.2
   mitigates; until then, treat any single-render margin as noise (D-001).
 - **Latency-budget risk + a budget-source discrepancy.** Heavier families may bust the budget —
   Florence-2's own research target is <500 ms (`docs/research/PERFORMANCE.md`), and VLMs
-  (Qwen-VL class) are heavier still. §2.1 gates candidates on the budget; §2.3 is the fallback
+  (Qwen-VL class) are heavier still. §4.1 gates candidates on the budget; §4.3 is the fallback
   enabler. *Note:* the governing budget is **<200 ms inference / <500 ms end-to-end**
   (`docs/research/{LATENCY,PERFORMANCE}.md` — the numbers D-001/D-002 and the performance-budget
   tests use); `docs/vision/GOALS.md` states looser vision targets (<100 ms inference, <1 s E2E).
   This scope uses the LATENCY/PERFORMANCE numbers; reconciling GOALS.md is a separate docs task.
 - **Data / privacy risk (fine-tuning).** A fine-tune dataset of game renders collides with the
-  local-only + copyrighted-render constraint. §2.4 must stay local-only or use royalty-free
+  local-only + copyrighted-render constraint. §4.4 must stay local-only or use royalty-free
   data; no dataset leaves the machine.
 - **Disk / HF cache.** The dev machine already holds ~6.5 GB of HF cache (the ruled-out L/14
   checkpoints; deletion is the owner's call, not this scope). A model-family spike adds more
   cache; note disk growth as a minor consideration, not a blocker.
 - **Label-expansion / cartridge collision.** Fixed five-cartridge set means new scene labels
-  need scent mappings (and possibly an `ai.scene_labels` seam for sink labels) — §2.5 budgets
+  need scent mappings (and possibly an `ai.scene_labels` seam for sink labels) — §4.5 budgets
   for it.
 
 ---
@@ -429,12 +429,12 @@ separate follow-up **after** the owner approves/merges this scope; this run crea
 
 | # | Title (proposed) | Priority | Maps to |
 |---|---|---|---|
-| 1 | `[Phase 2][P1] Model-family recognition spike: SigLIP2 + OpenCLIP vs the D-002 trade` | P1 | §2.1 (first slice) |
-| 2 | `[Phase 2][P1] Re-ground + modestly expand the local calibration library (local-only)` | P1 | §2.2 |
-| 3 | `[Phase 2][P1] GPU inference: supported, tested path + torch dependency decision` | P1 | §2.3 |
-| 4 | `[Phase 2][P2] Fine-tuning / prompt-tuning feasibility study (go/no-go)` | P2 | §2.4 |
-| 5 | `[Phase 2][P2] Vocabulary / label expansion beyond the 5 core scenes` | P2 | §2.5 |
-| 6 | `[Phase 2][P3] Native capture APIs + dynamic capture FPS evaluation` | P3 | §2.6 |
+| 1 | `[Phase 2][P1] Model-family recognition spike: SigLIP2 + OpenCLIP vs the D-002 trade` | P1 | §4.1 (first slice) |
+| 2 | `[Phase 2][P1] Re-ground + modestly expand the local calibration library (local-only)` | P1 | §4.2 |
+| 3 | `[Phase 2][P1] GPU inference: supported, tested path + torch dependency decision` | P1 | §4.3 |
+| 4 | `[Phase 2][P2] Fine-tuning / prompt-tuning feasibility study (go/no-go)` | P2 | §4.4 |
+| 5 | `[Phase 2][P2] Vocabulary / label expansion beyond the 5 core scenes` | P2 | §4.5 |
+| 6 | `[Phase 2][P3] Native capture APIs + dynamic capture FPS evaluation` | P3 | §4.6 |
 
 Suggested issue bodies carry: the grounding (D-001/D-002 numbers, SS-011 status), the
 go/no-go criterion, the local-only / no-dependency-change constraints, and the hardware-track
@@ -469,7 +469,7 @@ should confirm or overturn:
    first or re-ground-first. Reversible and bounded, but it is a *verdict*, not shipped code.
 3. **GPU enablement is P1 but dependency-gated.** It needs an owner decision on the torch CUDA
    build; it is not auto-included.
-4. **Fine-tuning scoped as evaluate-only (P2), not a build.** Deferred behind §2.1/§2.2.
+4. **Fine-tuning scoped as evaluate-only (P2), not a build.** Deferred behind §4.1/§4.2.
 5. **Label expansion (P2) is quality-gated on the model verdict**, not done first — because
    D-001 shows label-set changes shift the softmax competition.
 6. **Native capture + dynamic FPS demoted to P3** (capture is not the bottleneck), despite two
