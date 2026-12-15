@@ -411,16 +411,22 @@ Improve and broaden how well SceneSense understands the scene, beyond the exhaus
 ViT-B/32 frontier (D-001/D-002), while preserving the pipeline, the latency budget, and
 local-first privacy.
 
-> **Authoritative scope:** `docs/development/PHASE2-SCOPE.md` (proposed; pending owner
-> approval). The list below is the scoped set; it is not yet started.
+> **Authoritative scope:** `docs/development/PHASE2-SCOPE.md` (approved 2026-12-15,
+> PR #58). The list below is the scoped set. The first slice (scope doc §6) ran
+> 2026-12-15: the model-family spike is measured NEGATIVE and the SigLIP2 half is
+> blocked on a dependency decision, and the re-ground pass landed — verdict in
+> `docs/DECISIONS.md` (D-004), tracking issues #59/#60.
 
 Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 
 - **P1 — Model-family recognition spike** (SigLIP2 / OpenCLIP vs the D-002 trade). D-002's
   #1 named direction; the only untested lever after the CLIP-family frontier was exhausted.
-  Recommended first slice.
+  Recommended first slice. **Ran 2026-12-15 — D-004: OpenCLIP laion2b NEGATIVE; SigLIP2
+  unmeasurable in the pinned stack (owner dependency decision outstanding).**
 - **P1 — Re-ground + modestly expand the local calibration library** (local-only). The measurement
-  foundation; D-001 flags n=6 Fire renders as overfitting-prone.
+  foundation; D-001 flags n=6 Fire renders as overfitting-prone. **Re-ground ran 2026-12-15
+  (D-004); the expansion half is blocked — no new renders exist locally, and the honest
+  Fire denominator is now 3, not 6.**
 - **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
   heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.
 - **P2 — Fine-tuning / prompt-tuning feasibility study** (go/no-go). D-002's #2 direction;
@@ -752,7 +758,7 @@ By organizing work into clearly defined phases with priorities, success criteria
 | Phase | Focus | Status |
 |--------|-------|--------|
 | Phase 1 | Desktop MVP | 🟡 — software complete except ESP32 firmware (#20) |
-| Phase 2 | Smarter AI | ⚪ Planned |
+| Phase 2 | Smarter AI | 🟡 — first slice ran 2026-12-15 (spike measured, re-ground landed); no model adopted (D-004) |
 | Phase 3 | Gameplay Events | ⚪ Planned |
 | Phase 4 | Production Hardware | ⚪ Planned |
 | Phase 5 | Console & TV Support | ⚪ Planned |
