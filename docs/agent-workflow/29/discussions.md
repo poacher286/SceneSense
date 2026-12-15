@@ -186,3 +186,46 @@ QA).
   all applied (commit 0b9176b) and the F-02 redesign implements Dev's option (b).
 - PM: approved. `SPEC: APPROVED`, `PLAN: APPROVED` set. No unresolved criticals; no
   second review round needed (no genuinely new question remained after the rulings above).
+
+## Implementation (steps 5-6)
+
+- QA (`scenesense-test`) executed the approved plan Tasks 1-2: 18 new tests in
+  `tests/integration/test_simulated_device_scenarios.py` (commit ca7e89c, 14 tests FR1-FR6)
+  and `tests/integration/test_performance_budget.py` (commit ade99be, 4 tests FR7-FR10).
+  All plan pins honored; five test-side deviations recorded and accepted (FR8 lower
+  sanity bound; FR5(a) "answered" proven by warning-absence past the timeout window;
+  ruff house-style noqa/ClassVar in the new files; FR1 `Bootstrap(log_level="INFO")` for
+  deterministic caplog; scenario knobs as constructor kwargs).
+- Dev (`scenesense-dev`) executed Task 3: `docs(implementation)` commit e9408cb —
+  TESTING.md (simulated-scenario table + ScenarioSim rule; automated-budget table +
+  margin/disposition rules; Appendix B command) and PERFORMANCE.md (Current State:
+  automated budgets + measured numbers; what stays manual). Coverage Gate section
+  untouched. Dev correctly left the concurrently-modified `docs/DECISIONS.md` alone.
+
+## Gates (step 6)
+
+**Dev gate (passed).** Diff touches only `tests/integration/` (two new files) and
+`docs/implementation/` (two docs) — no `app/`, config, CI, or requirements changes
+(`git show --stat` per commit). New files ruff-clean; repo-wide baseline unchanged at 83
+(PM re-ran `ruff check app tests` at HEAD: "Found 83 errors"). No secrets, no debug code,
+`report.html` untouched/unstaged throughout. Executed evidence (QA, at branch content):
+repetition bars met (Task 1 file 14 passed x5 isolated + x4 under `--cov`; Task 2 file
+4 passed x3 + x2 under `--cov`); full suite 340 passed; negative checks bit (same-id
+resend reddens FR4; retry-on-nack reddens FR6 `assert 4 == 1`; FR9 budget-flip and FR10
+fps=1 mutations redden as designed).
+
+**QA gate (passed).** All required scenarios (FR1-FR10) implemented and executed with
+evidence; regression green (340 passed = 322 baseline + 18 new, 0 failed — the known
+intermittent did not fire); coverage meaningful (90.97% vs 87 floor, gate fails closed);
+no known critical defects; regression risk evaluated (no `app/` change, no perturbation
+of `test_process_latency` — QA round-1 mixed-session evidence); execution evidence
+recorded above.
+
+**PM gate (passed).** Implementation matches the approved spec AC1-AC6 (AC7/AC8 are PR
+steps); the only deviations are QA's five recorded test-side choices, all within the
+plan's latitude. Knowledge docs updated in this commit (`docs/DECISIONS.md` D-003;
+implementation docs by Dev; TASKS.md §12 refresh deferred to post-merge per the
+pipeline). QA approval is independent of the implementation. PM re-verified at HEAD:
+`.venv/Scripts/python -m pytest -q -p no:cacheprovider --cov --cov-report=term-missing
+--cov-fail-under=87` -> `340 passed ... Total coverage: 90.97%`; `ruff check app tests`
+-> 83 (baseline). No unresolved criticals.

@@ -5,6 +5,52 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-003 — Issue #29 remaining subtasks: test-side scenario sims, budget-only perf assertions (#29)
+
+**Date:** 2026-12-15. **Status:** decided by the PM; shipped on
+`feat/issue29-sim-perf-tests`.
+
+**Decision.** The hardware-simulation and performance-test subtasks ship as
+test-only changes with three pinned rulings:
+
+1. **No `app/` surface.** Scenario behaviour for the device-controller tests
+   lives in test-side subclasses of the real `SimulatedTransport`
+   (`tests/integration/test_simulated_device_scenarios.py`), injected via the
+   existing `SerialController(transport=...)` seam or class-patched for the
+   Bootstrap-route FR1. A `transport_factory` seam or app-side behavior knobs
+   were rejected: injection + subclassing already covers every scenario
+   (verified by QA experiments), and the real class is the behavioral
+   contract firmware #20 must mirror — the tests exercise it directly.
+2. **Strict sims record, never raise.** The controller classifies a raised
+   `ValueError` as a dead port (`_write`) and `_run` swallows everything
+   else, so a raising sim produces a silent disconnect instead of a test
+   failure. Sims record protocol violations in `strict_errors`; every
+   scenario asserts it empty.
+3. **Perf tests assert budgets, not tightened numbers.** Wall-clock
+   assertions exist only at the product criteria (SS-008's 0.5 s
+   end-to-end; the capture-FPS pacing window) with a >=1.6x margin rule and
+   timestamp-based loop counting. They live in `tests/integration/` (repo
+   convention), not a new `tests/performance/` directory; real-display and
+   real-CLIP timing stay manual (SS-010/SS-009).
+
+**Evidence.** Round-1 reviews (QA + Dev, both with executed experiments;
+ledger `docs/agent-workflow/29/discussions.md`): FR9 measured 0.25-0.27 s
+against the 0.5 s budget (~1.9x margin, coverage-invariant); FR8's
+slow-then-fast design separates shipped pacing (~5 fast-phase iterations per
+0.5 s) from a deadline-replay burst (~12); negative checks proved the
+same-id/fresh-id, nack-definitive, FR9 and FR10 assertions bite. Full suite
+340 passed; coverage 90.97% vs the 87 floor; ruff baseline unchanged at 83.
+
+**Reopen if.** Firmware #20 needs the sim itself to model busy/replace
+semantics in `app/`; or the new wall-clock tests prove structurally flaky
+(the remedy is wider margins or arithmetic conversion, never deleting the
+gate); or a perf budget changes in config (FR10 then fails by design).
+
+**Related:** issue #29 (closes with this PR), #19/PR #37 (controller),
+#20 (firmware adopts `SimulatedTransport` as its reference behavior).
+
+---
+
 ## D-002 — Adopt the `game footage: {}` prompt template; checkpoint deferred to GPU (#41, #34, #46)
 
 **Date:** 2026-12-15. **Status:** decided by the product owner; shipped on
