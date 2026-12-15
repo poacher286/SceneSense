@@ -416,10 +416,10 @@ local-first privacy.
 
 Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 
-- **P1 — Model-family recognition spike** (SigLIP2 / OpenCLIP vs the activation bar). D-002's
+- **P1 — Model-family recognition spike** (SigLIP2 / OpenCLIP vs the D-002 trade). D-002's
   #1 named direction; the only untested lever after the CLIP-family frontier was exhausted.
   Recommended first slice.
-- **P1 — Re-ground + expand the local calibration library** (local-only). The measurement
+- **P1 — Re-ground + modestly expand the local calibration library** (local-only). The measurement
   foundation; D-001 flags n=6 Fire renders as overfitting-prone.
 - **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
   heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.

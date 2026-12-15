@@ -67,7 +67,7 @@ Facts verified against the shipped code and the decision record on 2026-12-15 (m
   simulation-verified (PR #37). Firmware + hardware are the only open Phase 1 work (#20).
 - **Mixed-scene recognition (SS-011) shipped.** The AI engine returns a per-label score
   vector (`predict_scene` → `dict[label, prob]`); the stabilizer is an **active-scene-set
-  tracker** with per-label enter/exit hysteresis (enter 0.35 / exit 0.20); the decision
+  tracker** applying one global enter/exit pair (0.35 / 0.20) to every label; the decision
   engine fires scent for the dominant scene **and** for each newly-entered secondary scene
   (Goal 4), bounded by the shared per-scent cooldown. *Consequence: software-side scene
   blending is already done — it is not a Phase 2 item.*
@@ -78,13 +78,15 @@ Facts verified against the shipped code and the decision record on 2026-12-15 (m
   frontier note R2). A "recognize-but-never-fire" sink label would need an `ai.scene_labels`
   seam distinct from the mappings (noted as out-of-scope in the fire-warm-fp spec).
 - **The recognition frontier is exhausted for ViT-B/32** (D-001, D-002). Measured on the
-  37-asset local library (30 AC renders + 7 royalty-free photos; ground truth Fire 6, Forest
-  5, Rain 2 — small n):
+  37-asset local library (30 AC renders + 7 royalty-free photos; ground truth Fire 6, Forest 5,
+  Rain 2, Ocean 7, Snow 7 — small n):
   - Shipped template `"{} in a video game environment"` → warm-Fire false positives 9.
   - Template `game footage: {}` (shipped per D-002) → warm FPs 9 → 2, Forest 2/5 → 3/5, at
     the cost of true Fire 5/6 → 3/6. This is the accepted trade.
-  - Threshold, Fire wording (narrowed and broadened), and vocabulary expansions all break
-    the activation bar (≥80% of ground-truth Fire renders at/above enter; baseline 83%).
+  - Threshold, Fire wording (narrowed and broadened), and vocabulary expansions each cost
+    true-Fire recall, Rain, or margin — D-001's ruling: "no config-level lever both zeroes the
+    warm set and holds Fire at 5/6" (the then-operative ≥80% Fire-activation bar; baseline
+    83%). D-002 later accepted Fire 3/6 as part of the shipped trade (see §2.1).
   - GPU checkpoint swap (L/14-336, L/14-224 on an RTX 5070 Ti) measured **negative** — neither
     beats the shipped trade; Forest's miss is checkpoint-independent.
 - **GPU already auto-detected in code.** `AIEngine._load_clip_model` sets
@@ -112,7 +114,7 @@ the resolutions are judgment calls flagged again in §10.
 | `docs/development/TASKS.md` | "Smarter Recognition": native capture, GPU, dynamic FPS, weather, time-of-day, better confidence, scene blending, scent intensity scaling, **user profiles**, custom scent mappings |
 | `README.md` | "AI Improvements": better models, event detection, faster inference, more environments |
 | `docs/vision/ROADMAP.md` | "Intelligence": more environments, weather, lighting, event detection, better AI |
-| `docs/research/{REFERENCES,LATENCY}.md` | Phase 2 = native capture + GPU; **Florence-2 in Phase 3** |
+| `docs/research/REFERENCES.md` (+ `LATENCY.md`) | Both put native capture + GPU in Phase 2; `REFERENCES.md` alone puts **Florence-2 in Phase 3** (`LATENCY.md` Phase 3 = predictive, no Florence-2) |
 
 **Resolution adopted here:**
 
@@ -152,42 +154,54 @@ the recommended *first* slice (§6) — the rest are sequenced by dependency, no
 
 ### 2.1 — Model-family recognition spike · **P1** · the core lever
 
-Evaluate a **different model family** against the existing local calibration library, using the
-D-002 accepted trade as the bar, and record a D-002-style measured verdict.
+Evaluate a **different model family** against the existing local calibration library — scored
+against the shipped (D-002) baseline re-measured in the same run — and record a D-002-style
+measured verdict.
 
 - **Why P1.** This is D-002's #1 named direction and the heart of "Smarter Recognition." The
   frontier was exhausted *within the CLIP family* (bigger ViT-L/14 checkpoints); a genuinely
   different family with different training data is the untested question.
 - **Candidates (named, not a survey — 2026 landscape):**
   - **SigLIP2 ViT-B/16-224** (Google) — the primary candidate and the direct family swap:
-    sigmoid pairwise loss (no softmax contrastive), drop-in via `transformers`
-    (`Siglip2Model`), same image-tower cost class as CLIP (~1.7x the FLOPs of B/32 at 224 px —
-    ~10 ms-class on an RTX 5070 Ti, well under the 200 ms budget). SigLIP2 (Feb 2025) is now
-    the default "better SigLIP."
-  - **OpenCLIP** (LAION-community) — a cheap side-check bake-off: `ViT-B/32-laion2B` and
-    `ViT-L/14-DFN` (via `open_clip_torch`, MIT). Different training corpus / data recipe
+    sigmoid pairwise loss (no softmax contrastive), **no new package** (verified present in the
+    pinned `transformers==5.14.1`: `Siglip2Model` / `Siglip2Processor`), same image-tower cost
+    class as CLIP (~1.7x the FLOPs of B/32 at 224 px — ~10 ms-class on an RTX 5070 Ti, well under
+    the 200 ms budget). SigLIP2 (Feb 2025) is now the default "better SigLIP." (Code-level caveat:
+    the harness still needs a per-family scoring branch — see Method.)
+  - **OpenCLIP** (LAION-community) — a cheap *optional* side-check bake-off: `ViT-B/32-laion2B`
+    and `ViT-L/14-DFN` (via `open_clip_torch`, MIT). Different training corpus / data recipe
     (filtering, not LAION per se); plausibly better at separating warm vs cool palettes, but
-    **not a promised win** — no evidence LAION specifically helps palette separation.
+    **not a promised win**. *Isolation caveat:* `open_clip_torch` is a pip install that could pull
+    a different torch/transformers and invalidate the D-002 baseline the spike compares against —
+    run it in a separate venv, or drop it and keep the spike SigLIP-only (which needs no isolation).
   - **Florence-2 and Qwen-VL were evaluated for fit and do not fit:** Florence-2 has no
     classification head (caption/detect then text-map — non-deterministic, variable latency)
     and is awkward for 5 fixed labels; Qwen-VL (Qwen3-VL / Qwen3.5, 2025-26) is dominated by
     vision-prefill + TTFT (~0.3-1 s+) and hallucination risk — wrong shape for real-time
     5-label classification. They may be useful *offline* (e.g. auto-labeling calibration
     images), not in the live path. Out of the spike's scope.
-- **Method.** Reuse the existing harness (reproduces `AIEngine._classify`), the existing
-  37-asset library, and the D-002 accepted trade as the comparison floor. Time on CPU where it
-  fits **and** on the dev machine's already-available CUDA torch (B/32 98 → 41 ms) — running a
-  spike on GPU needs no dependency change; §2.3 is about *shipping* GPU support to all users, a
-  separate concern.
-- **Go/no-go acceptance (concrete).** Score the candidate on the (re-grounded) library at the
-  shipped enter/exit thresholds and compare against the **D-002 accepted trade** as the floor:
-  warm-imagery Fire false positives 2, true Fire 3/6, Forest 3/5, Ocean 6/7, Rain 2/2, Snow 6/7.
-  A candidate is worth adopting only if it is **strictly better** — fewer warm FPs and/or higher
-  per-label activation (e.g. recovering Forest) — with **no label regressing** below those
-  numbers and per-frame inference **< 200 ms** (the governing budget — see §7). Report margins,
-  not just threshold crossings (D-001). *(The D-001-era "≥80% Fire activation" bar is
-  superseded: D-002 consciously accepted Fire 3/6 as part of the shipped trade, so the trade —
-  not the old bar — is the floor.)*
+- **Method.** Reuse the existing harness and the existing 37-asset library, with the D-002
+  accepted trade as the comparison floor. **The harness needs a per-family scoring branch:** the
+  shipped `_classify` softmaxes CLIP's `logits_per_image`, but SigLIP/SigLIP2 are sigmoid-native
+  (their intended probability is `sigmoid(logits_per_image)`, not a softmax over the label set).
+  So a candidate is scored with its own native scoring and compared on a **family-appropriate
+  metric** — threshold-free warm-FP-vs-true-Fire margin / rank separation (D-001's "report
+  margins, not crossings" rule), with per-candidate thresholds calibrated as §2.2 contemplates —
+  *not* CLIP's 0.35/0.20 applied to a sigmoid output. Time on CPU where it fits **and** on the
+  dev machine's already-available CUDA torch (B/32 98 → 41 ms) — running a spike on GPU needs no
+  dependency change; §2.3 is about *shipping* GPU support to all users, a separate concern.
+- **Go/no-go acceptance (concrete).** In the **same run on the same (re-grounded) library**, score
+  (a) the shipped baseline — ViT-B/32 + `game footage: {}` — and (b) each candidate, using the
+  **shipped template as the primary row** (a family-specific template is a secondary row, never
+  the comparison basis; template choice alone moves warm FPs 9 → 2, D-001). A candidate is worth
+  adopting only if it is **strictly better than the same-run baseline** — fewer warm FPs and/or
+  higher per-label activation (e.g. recovering Forest) — with **no label regressing**, re-deriving
+  the warm-FP set per candidate (it shifts under re-grounding), and per-frame inference **< 200 ms
+  on CPU** (governing budget — see §7); a GPU-only fit is a *conditional* verdict, not a fail
+  (shipping it needs §2.3). Report margins, not just crossings (D-001). *D-002's published numbers
+  (warm FPs 2, Fire 3/6, Forest 3/5, Ocean 6/7, Rain 2/2, Snow 6/7) are a historical reference,
+  not the comparison basis — re-grounding changes the denominators; the ≥80% Fire bar is likewise
+  superseded (D-002 accepted Fire 3/6).*
 - **Deliverable.** A documented verdict (the repo's decision-record style), **not** a shipped
   model swap. *Spike artifact vs shipped dependency:* running a candidate downloads its weights
   into the **local HF cache only** (transient and disposable, like the ruled-out L/14 probe;
@@ -198,8 +212,9 @@ D-002 accepted trade as the bar, and record a D-002-style measured verdict.
   threshold behavior on *this* library is unmeasured — it must be run on the library, not
   assumed. This is exactly why the spike is a measurement, not a swap.
 - **Grounding.** D-002 postscript ("different model family … Phase 2 research"); SS-009
-  deferred "Florence-2/SigLIP" to "Phase 2+"; `docs/research/AI_MODELS.md` names SigLIP and
-  OpenCLIP as CLIP-successor candidates.
+  deferred "Florence-2/SigLIP" to "Phase 2+"; `docs/research/AI_MODELS.md` names SigLIP as
+  CLIP's successor and `docs/implementation/AI_ENGINE.md` lists OpenCLIP among future models
+  (OpenCLIP has no `docs/research/` grounding — an externally-named candidate).
 
 ### 2.2 — Re-ground + modestly expand the local calibration library · **P1** · measurement foundation
 
@@ -213,10 +228,12 @@ Harden the measurement asset every recognition verdict stands on.
   Rain, which have n=2–6) and a cleaner ground-truth labeling pass; the two fire-adjacent
   judgement calls (`val_3`, `uni_1`) re-examined. **Local-only** — no image or raw score is
   ever committed (NFR2 precedent).
-- **Deliverable.** A larger, re-labeled local library + recalibrated enter/exit thresholds,
-  recorded as a **decision record** (the repo's convention) — no images or raw scores are
-  committed; the library stays outside the repo. *P1 here means "gating prerequisite," not
-  shipped product:* its output is a trustworthy measurement, not a user-facing feature.
+- **Deliverable.** A larger, re-labeled local library + a recalibrated **single global** enter/exit
+  pair (the shipped stabilizer applies one pair to every label — per-label thresholds are unscoped
+  machinery D-002 left open), recorded as a **decision record** — no images or raw scores are
+  committed; the library stays outside the repo. Re-derive the harness's hard-coded warm-FP set
+  when renders are added (it drifts otherwise). *P1 here means "gating prerequisite," not shipped
+  product:* its output is a trustworthy measurement, not a user-facing feature.
 - **Grounding.** D-001 "re-grounded truth"; fire-warm-fp spec "re-ground-truthing could
   reasonably move them" + the larger-library caveat.
 
@@ -226,16 +243,20 @@ Make GPU inference a first-class, reproducible path rather than a dev-machine ac
 
 - **Why P1.** It is the enabler for the heavier-model and fine-tuning paths (§2.1, §2.4) to
   stay under the 200 ms budget, and it is an explicit Phase 2 item in
-  `docs/research/{REFERENCES,LATENCY}.md`. The inference code already auto-detects CUDA, so
-  this is **not** new inference code.
+  `docs/research/{REFERENCES,LATENCY}.md`. Device selection already auto-detects CUDA, so the
+  bulk is dependency/testing/docs — but grad suppression and failure behavior are small
+  inference-path changes (see Scope).
 - **Scope.** (a) The **dependency decision** — whether to pin a CUDA-capable torch build (or a
   documented install variant) vs the current CPU-nominal `torch==2.13.0`; (b) a **manual,
-  user-present GPU timing check** with a documented install/repro path (device selection is
-  already present) — **not** a CI test: CI stays on fake bundles and never imports torch; (c)
-  re-measure and record the inference/E2E budgets on GPU. Resolve one device-precedence edge case
-  when picked up: `_load_clip_model` has no device override, so if a CUDA driver breaks,
-  `is_available()` can still return True and the load fails into the D4 latch — a supported path
-  should handle that.
+  user-present GPU timing check** with a documented install/repro path — **not** a CI test (CI
+  stays on fake bundles, never imports torch); (c) re-measure and record the inference/E2E budgets
+  on GPU. Device selection already exists (`ai_engine.py:146`), so this is **not** new
+  device-selection code — but two inference-path items are: **(i) grad suppression** (`_classify`
+  runs without `torch.no_grad`, building an autograd graph every frame — cheap on CPU B/32,
+  VRAM/time on GPU with a heavier candidate), and **(ii) a defined failure behavior** beyond the
+  one-shot latch (a CUDA OOM, or a broken driver that still reports `is_available()`, ends
+  recognition for the run with no CPU retry — the likeliest real-user failure). fp16 is ruled out
+  by D-002's measurement (no speed benefit, perturbed scores), not deferred.
 - **Owner gate.** The dependency change is a product-owner decision (it affects every install);
   scoped here, decided when the item is picked up. Not changed in this run.
 - **Grounding.** `ai_engine.py` CUDA auto-detect; D-002 postscript (dev venv runs CUDA torch,
@@ -250,13 +271,14 @@ Assess whether training on game-render data is worth it, *after* §2.1/§2.2 are
   needs labeled data that collides with the local-only + copyrighted-render constraint, and a
   16 GB GPU. Scope it as a **feasibility study with a go/no-go gate**, not a commitment.
 - **Scope.** A 16 GB RTX 5070 Ti handles all of these on a few hundred images. Options to
-  evaluate, cheapest-strongest first: **ProLIP** (2025 — tune only the ~0.39 M-param visual
-  projection matrix, Frobenius-regularized; SOTA-class few-shot, trains in seconds, transfers
-  to SigLIP), **CLIP-LoRA / PEFT** (<1% params on attention projections), **CoOp** prompt
-  tuning (16 context vectors, frozen backbone, minutes), and full ViT-B/32 fine-tune. With a
-  fixed 5-label set, zero-shot forgetting is irrelevant and **overfitting is the real risk** —
-  data requirements vs the local-only/copyright constraint (royalty-free vs AC renders) and the
-  expected gain over the §2.1 model-family result are the questions.
+  evaluate, cheapest-strongest first: **ProLIP** (2025 — tune only the small visual-projection
+  matrix; SOTA-class few-shot, fast, transfers to SigLIP), **CLIP-LoRA / PEFT** (<1% params),
+  **CoOp** prompt tuning (frozen backbone), and full ViT-B/32 fine-tune. *(Model-literature
+  specifics — exact param counts, training time — are to be verified at pick-up, not asserted
+  here.)* With a fixed 5-label set, zero-shot forgetting is irrelevant and **overfitting is the
+  real risk**. **Dependency note:** the pinned `transformers==5.14.1` has no PEFT/ProLIP surface,
+  so any §2.4 trial needs a new dependency — this is the item most likely to touch
+  `requirements.txt`; the go/no-go gate decides whether that is worth it.
 - **Go/no-go.** Proceed only if §2.1 + §2.2 leave a recognition gap worth training on.
 - **Grounding.** D-002 postscript ("fine-tuning … Phase 2 research"); SS-011 rejected
   fine-tuning as Phase-1 scope but cited the training-free prompt-tuning lineage
@@ -267,31 +289,35 @@ Assess whether training on game-render data is worth it, *after* §2.1/§2.2 are
 Broaden recognized scenes (more environments; weather; time-of-day/lighting) once the model
 question is answered.
 
-- **Why P2.** The mechanism is nearly free — the vocabulary is config-driven
-  (`sorted(scene_mappings keys)`), so a new label needs a mapping + calibration, not code. But
-  it is **quality-gated on §2.1/§2.2**: D-001's mechanism shows the label set shifts the
-  softmax competition (Fire absorbs residual mass because it is the only fire-adjacent label),
-  so expanding labels on an unverified model could worsen false positives. Sequence it after
-  the model-family verdict.
-- **Hard constraint.** The five scents are fixed cartridges; every new scene label needs a
-  scent mapping, and a "recognize-but-never-fire" sink label needs an `ai.scene_labels` seam
-  distinct from the mappings (D-001 R2) — that seam is **unscoped engineering** and would need
-  its own item if sink labels are pursued. Plain new *firing* scenes only need a mapping +
-  calibration.
+- **Why P2.** The recognition mechanism is cheap — the vocabulary is config-driven
+  (`sorted(scene_mappings keys)`), so a new label needs a mapping, not code — but it is
+  **quality-gated on §2.1/§2.2**: D-001's mechanism shows the label set shifts the softmax
+  competition (Fire absorbs residual mass because it is the only fire-adjacent label), so
+  expanding labels on an unverified model could worsen false positives. Sequence it after the
+  model-family verdict.
+- **Hard constraint.** The five scents are fixed cartridges and the decision engine keys the
+  cooldown on **scent, not scene** — so a 6th *firing* label must reuse one of five scents, and two
+  labels sharing a scent then starve each other under the shared 15 s cooldown. Scent assignment
+  for new labels is therefore an **owner product decision**, not just "calibration"; ROADMAP's
+  Phase 2 environment list (Desert, Beach, Cave, …) has no natural scent among the five. A
+  "recognize-but-never-fire" sink label additionally needs an `ai.scene_labels` seam (D-001 R2) —
+  unscoped engineering, its own item if pursued.
 - **Grounding.** SS-011 deferred vocabulary expansion; `docs/vision/ROADMAP.md` Phase 2 lists
   weather/lighting/more environments; `README.md` Phase 2 "more environments."
 
 ### 2.6 — Native capture APIs + dynamic capture FPS · **P3** · evaluate only
 
-- **Why P3 (Low).** mss + the rate-correct loop + drop-oldest slot already meet the <30 ms
-  capture target, and **AI inference (41–98 ms), not capture, is the bottleneck.** Replacing mss
-  with platform-native capture (e.g. Windows DXGI/Desktop Duplication) or adding dynamic FPS is
-  speculative until capture is the *measured* bottleneck. Evaluate-only; promote if profiling
-  says so. *Caveat:* mss is cross-platform; any native-capture work must preserve that or be
-  explicitly Windows-scoped — do not regress to a Windows-only path.
-- **Grounding.** `docs/research/LATENCY.md` (capture <30 ms target; AI inference is "the most
-  expensive stage"); `docs/research/{REFERENCES,LATENCY}.md` list native capture under Phase 2
-  performance.
+- **Why P3 (Low).** The repo's only measured capture figure is mss grab + NumPy copy **p50 56 ms
+  / p90 72 ms** (4K, pre-SS-010; `docs/implementation/PERFORMANCE.md`) against an implementation
+  target of **<50 ms** (`SCREEN_CAPTURE.md` / `PERFORMANCE.md`) — the <30 ms figure exists only in
+  research `LATENCY.md`, and no post-SS-010 real-display capture measurement is recorded. Even at
+  56 ms, **AI inference (87–130 ms CPU) dominates**, so capture is not the bottleneck and the P3
+  demotion holds. Replacing mss with platform-native capture (e.g. Windows DXGI/Desktop
+  Duplication) or adding dynamic FPS is speculative until capture is the *measured* bottleneck.
+  Evaluate-only; promote if profiling says so. *Caveat:* mss is cross-platform; any native-capture
+  work must preserve that or be explicitly Windows-scoped.
+- **Grounding.** `docs/implementation/PERFORMANCE.md` (measured capture p50 56 ms; <50 ms target);
+  `docs/research/{REFERENCES,LATENCY}.md` list native capture under Phase 2 performance.
 
 ---
 
@@ -343,12 +369,14 @@ Why this first:
   the next build slice. Either way the spike tells us what to build next.
 
 Why **not** a build-first slice (e.g. GPU enablement): GPU is *enablement*, not a recognition
-improvement, and the inference code already auto-detects CUDA. The first probe is not blocked
-on §2.3: B/32 fits the CPU budget (98 ms), SigLIP2-B/16 is ~1.7x (tighter on CPU but still
-under 200 ms, and ~10 ms-class on the dev machine's already-working CUDA torch — so the spike
-can measure GPU timing with **no** dependency change). Building *shipped* GPU support (§2.3,
-a dependency decision affecting every install) before knowing a heavier model even helps is
-premature; it becomes the next slice only if the spike's winner needs it shipped.
+improvement, and the inference code already auto-detects CUDA. The first probe is not blocked on
+§2.3: B/32 CPU inference is measured at 98 ms (D-002 postscript) to ~130 ms (the D-001 /
+fire-warm-fp same-session median), and SigLIP2-B/16 is ~1.7x that — which **may or may not fit
+the 200 ms CPU budget; the spike measures it.** It can also time on the dev machine's
+already-working CUDA torch with **no** dependency change, so a GPU-only fit is a *conditional*
+verdict, not a blocker. Building *shipped* GPU support (§2.3, a dependency decision affecting
+every install) before knowing a heavier model even helps is premature; it becomes the next slice
+only if the spike's winner needs it shipped.
 
 Why **not** re-ground as a standalone preceding slice: re-grounding is required before a
 *committed* model swap or fine-tune, but not for a *directional* probe — D-001/D-002 themselves
@@ -401,7 +429,7 @@ separate follow-up **after** the owner approves/merges this scope; this run crea
 
 | # | Title (proposed) | Priority | Maps to |
 |---|---|---|---|
-| 1 | `[Phase 2][P1] Model-family recognition spike: SigLIP2 + OpenCLIP vs the activation bar` | P1 | §2.1 (first slice) |
+| 1 | `[Phase 2][P1] Model-family recognition spike: SigLIP2 + OpenCLIP vs the D-002 trade` | P1 | §2.1 (first slice) |
 | 2 | `[Phase 2][P1] Re-ground + modestly expand the local calibration library (local-only)` | P1 | §2.2 |
 | 3 | `[Phase 2][P1] GPU inference: supported, tested path + torch dependency decision` | P1 | §2.3 |
 | 4 | `[Phase 2][P2] Fine-tuning / prompt-tuning feasibility study (go/no-go)` | P2 | §2.4 |
@@ -410,8 +438,9 @@ separate follow-up **after** the owner approves/merges this scope; this run crea
 
 Suggested issue bodies carry: the grounding (D-001/D-002 numbers, SS-011 status), the
 go/no-go criterion, the local-only / no-dependency-change constraints, and the hardware-track
-#20 coexistence note. The repo currently has **no issues and no labels** — a `phase-2` label
-would have to be created first (or the items filed unlabeled); decide at issue-creation time.
+#20 coexistence note. The repo has **no `phase-2` label** (only the nine GitHub defaults) and
+**one open issue, #20** — so a `phase-2` label would have to be created first (or the items
+filed unlabeled); decide at issue-creation time.
 
 ---
 
