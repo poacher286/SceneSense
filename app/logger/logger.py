@@ -12,12 +12,32 @@ from typing import ClassVar
 
 import colorama
 
-_RESERVED_RECORD_KEYS = frozenset({
-    "args", "asctime", "created", "exc_info", "exc_text", "filename", "funcName",
-    "levelname", "levelno", "lineno", "message", "module", "msecs", "msg", "name",
-    "pathname", "process", "processName", "relativeCreated", "stack_info",
-    "thread", "threadName",
-})
+_RESERVED_RECORD_KEYS = frozenset(
+    {
+        "args",
+        "asctime",
+        "created",
+        "exc_info",
+        "exc_text",
+        "filename",
+        "funcName",
+        "levelname",
+        "levelno",
+        "lineno",
+        "message",
+        "module",
+        "msecs",
+        "msg",
+        "name",
+        "pathname",
+        "process",
+        "processName",
+        "relativeCreated",
+        "stack_info",
+        "thread",
+        "threadName",
+    }
+)
 
 
 class Logger:
@@ -108,10 +128,16 @@ class Logger:
         # than renamed; stdlib would raise KeyError on message/asctime overwrites.
         # Params are named msg/level_num (not message) so flat extras like
         # message= land in **extra and get dropped below instead of colliding.
-        record_extra = {k: v for k, v in extra.items() if k not in _RESERVED_RECORD_KEYS}
+        record_extra = {
+            k: v for k, v in extra.items() if k not in _RESERVED_RECORD_KEYS
+        }
         self.logger.log(
-            level_num, msg, *args,
-            exc_info=exc_info, stack_info=stack_info, extra=record_extra or None,
+            level_num,
+            msg,
+            *args,
+            exc_info=exc_info,
+            stack_info=stack_info,
+            extra=record_extra or None,
         )
 
     def exception(self, message: str, **extra):
@@ -225,8 +251,12 @@ class JsonFormatter(logging.Formatter):
 class _RotatingFileHandler(logging.handlers.RotatingFileHandler):
     """Internal rotating file handler (avoid name conflict)."""
 
-    def __init__(self, filename: str, maxBytes=10 * 1024 * 1024, backupCount=5, **kwargs):
-        super().__init__(filename, mode="a", maxBytes=maxBytes, backupCount=backupCount, **kwargs)
+    def __init__(
+        self, filename: str, maxBytes=10 * 1024 * 1024, backupCount=5, **kwargs
+    ):
+        super().__init__(
+            filename, mode="a", maxBytes=maxBytes, backupCount=backupCount, **kwargs
+        )
 
 
 # Convenience functions for direct logging calls

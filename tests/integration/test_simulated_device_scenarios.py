@@ -189,9 +189,13 @@ class ScenarioSim(SimulatedTransport):
     def _on_hello(self, msg):
         self._hellos += 1
         status = "booting" if self._hellos <= self.booting_hellos else "ready"
-        self._respond({"id": msg["id"], "type": "hello_response",
-                       "payload": {"device": "ESP32", "firmware": "1.0.0",
-                                   "status": status}})
+        self._respond(
+            {
+                "id": msg["id"],
+                "type": "hello_response",
+                "payload": {"device": "ESP32", "firmware": "1.0.0", "status": status},
+            }
+        )
 
     def _on_heartbeat(self, msg):
         if self.silent_heartbeats:
@@ -208,8 +212,9 @@ class ScenarioSim(SimulatedTransport):
     def _on_activate(self, msg):
         self._activate_writes += 1
         if self.nack_code is not None:
-            self._respond({"id": msg["id"], "type": "nack",
-                           "payload": {"error": self.nack_code}})
+            self._respond(
+                {"id": msg["id"], "type": "nack", "payload": {"error": self.nack_code}}
+            )
         elif self.silent_activates:
             pass  # device silent on activate (FR4, pre-reconnect)
         elif self.swallow_first_activate and self._activate_writes == 1:
@@ -292,9 +297,7 @@ def test_decision_path_reaches_simulated_device(monkeypatch, caplog):
             super().__init__()
             sims.append(self)
 
-    monkeypatch.setattr(
-        "app.device.serial_controller.SimulatedTransport", RecordingSim
-    )
+    monkeypatch.setattr("app.device.serial_controller.SimulatedTransport", RecordingSim)
     _quiet_console_handlers()
     app = Bootstrap(log_level="INFO")
     with caplog.at_level(logging.INFO):
@@ -307,8 +310,10 @@ def test_decision_path_reaches_simulated_device(monkeypatch, caplog):
                     {"scene": "Forest", "confidence": 0.9, "scores": {"Forest": 0.9}},
                 )
             assert _wait_until(
-                lambda: len(sims) == 1
-                and any(w["type"] == "activate" for w in sims[0].written),
+                lambda: (
+                    len(sims) == 1
+                    and any(w["type"] == "activate" for w in sims[0].written)
+                ),
                 timeout=5.0,
             ), "no activate reached the simulated device"
             sim = sims[0]
@@ -316,7 +321,9 @@ def test_decision_path_reaches_simulated_device(monkeypatch, caplog):
             assert len(acts) == 1, acts
             activate = acts[0]
             assert activate["payload"] == {
-                "cartridge": "pine", "intensity": 35, "duration": 2.0,
+                "cartridge": "pine",
+                "intensity": 35,
+                "duration": 2.0,
             }, activate
             assert set(activate) == {"id", "type", "payload", "timestamp"}, activate
             assert _wait_until(
@@ -398,9 +405,9 @@ def test_reconnect_resends_once_with_fresh_id():
         hellos = [w for w in sim.written if w["type"] == "hello"]
         assert len(hellos) == 2, hellos  # initial + reconnect handshake
         assert sim.closes >= 1
-        assert _wait_until(
-            lambda: any("acknowledged" in i for i in spy.infos)
-        ), spy.infos
+        assert _wait_until(lambda: any("acknowledged" in i for i in spy.infos)), (
+            spy.infos
+        )
         assert sim.strict_errors == [], sim.strict_errors
     finally:
         ctrl.stop()
@@ -447,8 +454,7 @@ def test_heartbeat_while_idle_and_timeout_disconnects():
         )
         assert _wait_until(
             lambda: any(
-                w["type"] == "activate"
-                and w["payload"]["cartridge"] == "sea_breeze"
+                w["type"] == "activate" and w["payload"]["cartridge"] == "sea_breeze"
                 for w in sim.written
             ),
             timeout=3.0,
@@ -469,9 +475,9 @@ def test_nack_codes_are_definitive(code):
     ctrl.start()
     try:
         bus.publish("ScentTriggered", _scent())
-        assert _wait_until(
-            lambda: any(code in w for w in spy.warnings), timeout=3.0
-        ), spy.warnings
+        assert _wait_until(lambda: any(code in w for w in spy.warnings), timeout=3.0), (
+            spy.warnings
+        )
         acts = [w for w in sim.written if w["type"] == "activate"]
         assert len(acts) == 1, acts  # NACK is definitive: never retried
         assert sim.closes == 0  # a NACK is not a link failure

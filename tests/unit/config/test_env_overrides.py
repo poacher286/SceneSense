@@ -153,7 +153,11 @@ def test_env_empty_means_unset(monkeypatch, tmp_path):
     assert _loader(tmp_path).load() == DEFAULT_CONFIG  # skipped, never coerced
 
     # A bare .env key parses to None -> the same unset treatment.
-    for name in ("SCENESENSE_CAPTURE_FPS", "SCENESENSE_SIMULATION", "SCENESENSE_SERIAL_PORT"):
+    for name in (
+        "SCENESENSE_CAPTURE_FPS",
+        "SCENESENSE_SIMULATION",
+        "SCENESENSE_SERIAL_PORT",
+    ):
         monkeypatch.delenv(name)
     _write_env(monkeypatch, tmp_path, b"SCENESENSE_CAPTURE_FPS\n")
     assert _loader(tmp_path).load() == DEFAULT_CONFIG
@@ -171,7 +175,9 @@ def test_env_empty_means_unset(monkeypatch, tmp_path):
         ("SCENESENSE_MONITOR_INDEX", "-1", "monitor_index"),
     ],
 )
-def test_env_range_violations_surface_via_validate(monkeypatch, tmp_path, name, raw, path):
+def test_env_range_violations_surface_via_validate(
+    monkeypatch, tmp_path, name, raw, path
+):
     monkeypatch.setenv(name, raw)
     with pytest.raises(ConfigError, match=path):
         _loader(tmp_path).load()
@@ -288,6 +294,7 @@ def test_save_overlay_fails_with_broken_env(monkeypatch, tmp_path):
     with pytest.raises(ConfigError, match="SCENESENSE_CAPTURE_FPS"):
         loader.save_overlay({"capture_fps": 25})
     assert not loader.local_path.exists()  # fail-fast writes nothing
+
 
 def test_malformed_yaml_section_with_env_raises_config_error(monkeypatch, tmp_path):
     # Review Important #1: an env override on a scalar-where-mapping-expected

@@ -81,9 +81,14 @@ def test_unsupported_ai_model_rejected():
 
 
 def test_clip_config_accepted():
-    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest", "Ocean"]})
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": ["Forest", "Ocean"]}
+    )
     assert ai.scene_labels == ["Forest", "Ocean"]
-    assert ai._prompts == [PROMPT_TEMPLATE.format("Forest"), PROMPT_TEMPLATE.format("Ocean")]
+    assert ai._prompts == [
+        PROMPT_TEMPLATE.format("Forest"),
+        PROMPT_TEMPLATE.format("Ocean"),
+    ]
 
 
 def test_3channel_frame_passes_through():
@@ -110,9 +115,9 @@ def test_downscale_only_above_512():
 def test_rejects_bad_shapes():
     ai = AIEngine(None)
     with pytest.raises(ValueError):
-        ai._preprocess(np.zeros((4, 4), dtype=np.uint8))       # 2D
+        ai._preprocess(np.zeros((4, 4), dtype=np.uint8))  # 2D
     with pytest.raises(ValueError):
-        ai._preprocess(np.zeros((4, 4, 1), dtype=np.uint8))    # 1 channel
+        ai._preprocess(np.zeros((4, 4, 1), dtype=np.uint8))  # 1 channel
 
 
 # --- Task 3: lazy load, latch, scaled softmax, publish path ------------------
@@ -150,7 +155,7 @@ def test_publishes_scores_vector(monkeypatch):
     assert len(received) == 1
     assert received[0]["scores"][labels[2]] > 0.99
     assert abs(sum(received[0]["scores"].values()) - 1.0) < 1e-6
-    assert received[0]["scene"] == labels[2]          # backward-compat fields kept
+    assert received[0]["scene"] == labels[2]  # backward-compat fields kept
     assert abs(received[0]["confidence"] - received[0]["scores"][labels[2]]) < 1e-9
 
 
@@ -179,17 +184,25 @@ def test_load_failure_latches_and_skips_publish(monkeypatch):
     class _CountingLogger:
         level = logging.INFO
 
-        def debug(self, message, *a, **k): pass
-        def info(self, message, *a, **k): pass
-        def warning(self, message, *a, **k): pass
-        def error(self, message, *a, **k): errors.append(message)
+        def debug(self, message, *a, **k):
+            pass
+
+        def info(self, message, *a, **k):
+            pass
+
+        def warning(self, message, *a, **k):
+            pass
+
+        def error(self, message, *a, **k):
+            errors.append(message)
 
     stub = _CountingLogger()
     bus = EventBus(stub)
     received = []
     bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
-    ai = AIEngine(bus, config={"ai_model": "clip", "scene_labels": ["Forest"]},
-                  logger=stub)
+    ai = AIEngine(
+        bus, config={"ai_model": "clip", "scene_labels": ["Forest"]}, logger=stub
+    )
     monkeypatch.setattr(ai.crash_reporter, "report_exception", lambda e: None)
     calls = []
 
@@ -201,9 +214,9 @@ def test_load_failure_latches_and_skips_publish(monkeypatch):
     img = np.zeros((4, 4, 4), dtype=np.uint8)
     assert ai.predict_scene(img) is None
     ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
-    assert received == []      # nothing published
-    assert len(calls) == 1     # latched: one load attempt for the whole run
-    assert len(errors) == 1    # one actionable error, no per-frame spam
+    assert received == []  # nothing published
+    assert len(calls) == 1  # latched: one load attempt for the whole run
+    assert len(errors) == 1  # one actionable error, no per-frame spam
 
 
 def test_predict_failure_latches_logging(monkeypatch):
@@ -217,16 +230,28 @@ def test_predict_failure_latches_logging(monkeypatch):
     class _CountingLogger:
         level = logging.INFO
 
-        def debug(self, message, *a, **k): pass
-        def info(self, message, *a, **k): pass
-        def warning(self, message, *a, **k): pass
-        def error(self, message, *a, **k): errors.append(message)
+        def debug(self, message, *a, **k):
+            pass
 
-    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest"]},
-                  logger=_CountingLogger())
-    monkeypatch.setattr(ai.crash_reporter, "report_exception", lambda e: reports.append(e))
+        def info(self, message, *a, **k):
+            pass
+
+        def warning(self, message, *a, **k):
+            pass
+
+        def error(self, message, *a, **k):
+            errors.append(message)
+
+    ai = AIEngine(
+        None,
+        config={"ai_model": "clip", "scene_labels": ["Forest"]},
+        logger=_CountingLogger(),
+    )
+    monkeypatch.setattr(
+        ai.crash_reporter, "report_exception", lambda e: reports.append(e)
+    )
     _fake_bundle(monkeypatch, ai, [[0.0, 0.0]])  # model loads; the frame is the failure
-    gray = np.zeros((4, 4), dtype=np.uint8)      # 2-D -> _preprocess raises
+    gray = np.zeros((4, 4), dtype=np.uint8)  # 2-D -> _preprocess raises
     assert ai.predict_scene(gray) is None
     assert ai.predict_scene(gray) is None
     assert len(errors) == 1
@@ -236,8 +261,9 @@ def test_predict_failure_latches_logging(monkeypatch):
 def test_timeit_wraps_inference(monkeypatch):
     # D7: inference runs inside logger.timeit("ai_inference").
     stub = _StubLogger()
-    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("ab")},
-                  logger=stub)
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": list("ab")}, logger=stub
+    )
     _fake_bundle(monkeypatch, ai, [[0.0, 3.0]])
     ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
     assert "ai_inference" in stub.timed
@@ -249,8 +275,9 @@ def test_inference_timeit_requests_debug_level(monkeypatch):
     # engine must request DEBUG for the inference timeit; the aggregate
     # inference p50/max on the 5 s metrics line carries the timing at INFO.
     stub = _StubLogger()
-    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("ab")},
-                  logger=stub)
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": list("ab")}, logger=stub
+    )
     _fake_bundle(monkeypatch, ai, [[0.0, 3.0]])
     ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
     assert stub.levels == [logging.DEBUG]
@@ -264,8 +291,11 @@ def test_predict_without_frame_returns_none():
         def error(self, message, *a, **k):
             errors.append(message)
 
-    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["Forest"]},
-                  logger=_ErrLogger())
+    ai = AIEngine(
+        None,
+        config={"ai_model": "clip", "scene_labels": ["Forest"]},
+        logger=_ErrLogger(),
+    )
     assert ai.predict_scene(None) is None
     assert len(errors) == 1
 

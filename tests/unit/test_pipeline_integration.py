@@ -106,15 +106,21 @@ def test_ai_publishes_scene_detected_on_real_bus(monkeypatch):
     labels = ["Fire", "Forest", "Ocean", "Rain", "Snow"]
     ai = AIEngine(bus, config={"ai_model": "clip", "scene_labels": labels})
     monkeypatch.setattr(
-        ai, "_load_clip_model",
+        ai,
+        "_load_clip_model",
         lambda: (
-            lambda **kw: SimpleNamespace(logits_per_image=np.array([[0.0, 7.0, 0.0, 0.0, 0.0]])),
+            lambda **kw: SimpleNamespace(
+                logits_per_image=np.array([[0.0, 7.0, 0.0, 0.0, 0.0]])
+            ),
             lambda **kw: {},
             "cpu",
         ),
     )
     frame = Frame(
-        image=np.zeros((4, 4, 4), dtype=np.uint8), width=4, height=4, timestamp=time.time()
+        image=np.zeros((4, 4, 4), dtype=np.uint8),
+        width=4,
+        height=4,
+        timestamp=time.time(),
     )
     ai.on_frame_captured(frame)
     assert len(received) == 1

@@ -34,7 +34,9 @@ def test_ai_vocabulary_matches_scene_mappings():
     # FR2: adding a mapping makes the label recognizable with no code change.
     mappings = dict(ConfigLoader().load()["decision"]["scene_mappings"])
     mappings["Desert"] = {"scent": "DryAir", "intensity": 0.3, "duration": 2.0}
-    ai = AIEngine(event_bus=None, config={"ai_model": "clip", "scene_labels": sorted(mappings)})
+    ai = AIEngine(
+        event_bus=None, config={"ai_model": "clip", "scene_labels": sorted(mappings)}
+    )
     assert ai.scene_labels == sorted(mappings)
 
 
@@ -52,9 +54,15 @@ def test_stable_scene_flows_to_both_outputs_real_bus():
     for scene in ("Forest", "Ocean", "Forest"):
         bus.publish(
             "StableSceneDetectedEvent",
-            {"primary": scene, "entered": [scene], "exited": [],
-             "scores": {scene: 0.9}, "scene": scene, "confidence": 0.9,
-             "timestamp": datetime.now(UTC)},
+            {
+                "primary": scene,
+                "entered": [scene],
+                "exited": [],
+                "scores": {scene: 0.9},
+                "scene": scene,
+                "confidence": 0.9,
+                "timestamp": datetime.now(UTC),
+            },
         )
 
     assert [c["current_scene"] for c in changes] == ["Forest", "Ocean", "Forest"]
@@ -63,7 +71,11 @@ def test_stable_scene_flows_to_both_outputs_real_bus():
     # Exact payload shapes (FR3/FR4).
     assert set(changes[0].keys()) == {"previous_scene", "current_scene", "timestamp"}
     assert set(scents[0].keys()) == {
-        "scene", "scent", "intensity", "duration", "timestamp"
+        "scene",
+        "scent",
+        "intensity",
+        "duration",
+        "timestamp",
     }
     assert isinstance(scents[0]["timestamp"], datetime)
     assert isinstance(changes[0]["timestamp"], datetime)

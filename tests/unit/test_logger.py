@@ -333,7 +333,10 @@ class TestTimingContextManager:
         can be demoted to DEBUG instead of logging at INFO every frame."""
         logger = Logger(level=logging.DEBUG)
 
-        with caplog.at_level(logging.DEBUG), logger.timeit("quiet_operation", level=logging.DEBUG):
+        with (
+            caplog.at_level(logging.DEBUG),
+            logger.timeit("quiet_operation", level=logging.DEBUG),
+        ):
             pass
 
         completed = [
@@ -350,7 +353,7 @@ class TestCrashReporter:
         """CrashReporter initializes correctly."""
         reporter = CrashReporter()
         assert reporter is not None
-        assert hasattr(reporter, '_crash_dir')
+        assert hasattr(reporter, "_crash_dir")
 
     def test_get_platform_info(self):
         """Get platform information for crash reports."""
@@ -365,13 +368,14 @@ class TestCrashReporter:
         """Report crash generates a JSON file with all required fields."""
         # Use a temporary directory for testing
         with tempfile.TemporaryDirectory() as tmpdir:
-
             try:
                 reporter = CrashReporter()
                 reporter._crash_dir = Path(tmpdir)
                 test_exception = ValueError("Test exception for crash report")
 
-                result = reporter.report_crash(exception=test_exception, message="Testing crash report generation")
+                result = reporter.report_crash(
+                    exception=test_exception, message="Testing crash report generation"
+                )
 
                 # Verify result structure
                 assert "timestamp" in result
@@ -394,8 +398,14 @@ class TestCrashReporter:
 
         assert "exception_message" in result
         # The message should come from the exception arguments
-        msg_parts = [str(arg) for arg in test_exception.args] if hasattr(test_exception, 'args') and test_exception.args else []
-        assert any("Custom error message" in str(p) for p in msg_parts) or "Custom error message" in result.get("exception_message", "")
+        msg_parts = (
+            [str(arg) for arg in test_exception.args]
+            if hasattr(test_exception, "args") and test_exception.args
+            else []
+        )
+        assert any(
+            "Custom error message" in str(p) for p in msg_parts
+        ) or "Custom error message" in result.get("exception_message", "")
 
     def test_get_crash_reporter_singleton(self):
         """Get crash reporter uses singleton pattern."""
@@ -421,6 +431,7 @@ class TestLoggingIntegration:
 
     def test_log_with_timestamp(self):
         """Log messages include proper timestamps."""
+
         class MockRecord:
             timestamp = "2026-11-15T14:32:05.123456"
             levelname = "INFO"
@@ -459,7 +470,9 @@ class TestLoggingNoBlocking:
         max_time = max(times)
 
         # Average should be well under 5ms
-        assert avg_time < 1, f"Average logging time {avg_time:.3f}ms exceeds 1ms threshold"
+        assert avg_time < 1, (
+            f"Average logging time {avg_time:.3f}ms exceeds 1ms threshold"
+        )
         # Even max should be reasonable (allowing for occasional slow disk writes)
         assert max_time < 100, f"Max logging time {max_time:.3f}ms is suspiciously slow"
 

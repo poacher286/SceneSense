@@ -31,18 +31,27 @@ LABELS = ("Fire", "Forest", "Ocean", "Rain", "Snow")
 
 def _vec(**over):
     """A full 5-label score vector; unspecified labels sit at 0.02 (below exit)."""
-    return {"Fire": 0.02, "Forest": 0.02, "Ocean": 0.02, "Rain": 0.02, "Snow": 0.02, **over}
+    return {
+        "Fire": 0.02,
+        "Forest": 0.02,
+        "Ocean": 0.02,
+        "Rain": 0.02,
+        "Snow": 0.02,
+        **over,
+    }
 
 
 def _st(config=None):
-    return SceneStabilizer(event_bus=MockEventBus(), config=config or dict(CONFIG),
-                           on_stable_change=None)
+    return SceneStabilizer(
+        event_bus=MockEventBus(), config=config or dict(CONFIG), on_stable_change=None
+    )
 
 
 def _events(st, frames):
     """(tick, primary) for every published event."""
-    return [(i, e.primary) for i, f in enumerate(frames)
-            if (e := st.process(f)) is not None]
+    return [
+        (i, e.primary) for i, f in enumerate(frames) if (e := st.process(f)) is not None
+    ]
 
 
 class TestWarmup:
@@ -72,15 +81,20 @@ class TestHysteresis:
         # 0.25 frames sit inside the band (>= exit 0.20, < enter 0.35),
         # interleaved with 0.95 frames: an active label never exits on band frames.
         st = _st()
-        frames = ([_vec(Snow=0.95)] * 3
-                  + [_vec(Snow=0.25), _vec(Snow=0.95), _vec(Snow=0.25), _vec(Snow=0.95)])
+        frames = [_vec(Snow=0.95)] * 3 + [
+            _vec(Snow=0.25),
+            _vec(Snow=0.95),
+            _vec(Snow=0.25),
+            _vec(Snow=0.95),
+        ]
         assert _events(st, frames) == [(2, "Snow")]
 
     def test_exit_needs_all_frames_below_exit(self):
         st = _st()
         frames = [_vec(Snow=0.95)] * 3 + [_vec(Snow=0.15)] * 3
-        events = [(i, e) for i, f in enumerate(frames)
-                  if (e := st.process(f)) is not None]
+        events = [
+            (i, e) for i, f in enumerate(frames) if (e := st.process(f)) is not None
+        ]
         assert [i for i, _ in events] == [2, 5]
         assert events[1][1].primary is None
         assert events[1][1].exited == ("Snow",)
@@ -99,8 +113,10 @@ class TestMixture:
 
     def test_rank_flip_inside_set_emits_nothing(self):
         st = _st()
-        frames = ([_vec(Forest=0.6, Rain=0.9)] * 3
-                  + [_vec(Forest=0.85, Rain=0.45), _vec(Forest=0.45, Rain=0.85)] * 3)
+        frames = [_vec(Forest=0.6, Rain=0.9)] * 3 + [
+            _vec(Forest=0.85, Rain=0.45),
+            _vec(Forest=0.45, Rain=0.85),
+        ] * 3
         # Both labels stay >= 0.35 in every frame after warmup: the set never
         # changes, so the rank flip publishes nothing (total events: 1).
         assert len(_events(st, frames)) == 1
@@ -108,8 +124,9 @@ class TestMixture:
     def test_set_empties_publishes_primary_none(self):
         st = _st()
         frames = [_vec(Snow=0.95)] * 3 + [_vec(Snow=0.02)] * 3
-        events = [(i, e) for i, f in enumerate(frames)
-                  if (e := st.process(f)) is not None]
+        events = [
+            (i, e) for i, f in enumerate(frames) if (e := st.process(f)) is not None
+        ]
         assert [i for i, _ in events] == [2, 5]
         assert events[1][1].primary is None
         assert events[1][1].exited == ("Snow",)
@@ -127,14 +144,15 @@ class TestNoiseRobustnessShippedConfig:
 
     def test_alternating_confident_noise_emits_no_events(self):
         st = self._stabilizer()
-        frames = [_vec(Snow=0.90, Fire=0.05) if i % 2 == 0
-                  else _vec(Fire=0.90, Snow=0.05) for i in range(14)]
+        frames = [
+            _vec(Snow=0.90, Fire=0.05) if i % 2 == 0 else _vec(Fire=0.90, Snow=0.05)
+            for i in range(14)
+        ]
         assert _events(st, frames) == []
 
     def test_two_frame_flash_emits_only_startup_event(self):
         st = self._stabilizer()
-        frames = ([_vec(Snow=0.95)] * 10 + [_vec(Fire=0.90)] * 2
-                  + [_vec(Snow=0.95)] * 10)
+        frames = [_vec(Snow=0.95)] * 10 + [_vec(Fire=0.90)] * 2 + [_vec(Snow=0.95)] * 10
         # Startup S fires once the window fills (tick 2); a 2-frame flash never
         # reaches 3-in-a-row, so no spurious Fire (or return) event.
         assert _events(st, frames) == [(2, "Snow")]
@@ -142,9 +160,11 @@ class TestNoiseRobustnessShippedConfig:
     def test_immediate_cut_switches_on_third_prediction(self):
         st = self._stabilizer()
         frames = [_vec(Snow=0.95)] * 8 + [_vec(Fire=0.90)] * 12
-        events = [(i, e.primary, e.entered, e.exited)
-                  for i, f in enumerate(frames)
-                  if (e := st.process(f)) is not None]
+        events = [
+            (i, e.primary, e.entered, e.exited)
+            for i, f in enumerate(frames)
+            if (e := st.process(f)) is not None
+        ]
         # Fire is recognized on its 3rd consecutive frame (tick 10 — the same
         # cut latency the shipped tuning had). Snow's exit fires in the SAME
         # event: the Fire frames carry Snow at 0.02, so the window at tick 10
@@ -166,9 +186,11 @@ class TestCrossfade:
         rain = [0.05] * 4 + [0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70]
         frames = [{**_vec(), "Forest": f, "Rain": r} for f, r in zip(forest, rain)]
         st = _st()
-        events = [(i, e.primary, e.entered, e.exited)
-                  for i, f in enumerate(frames)
-                  if (e := st.process(f)) is not None]
+        events = [
+            (i, e.primary, e.entered, e.exited)
+            for i, f in enumerate(frames)
+            if (e := st.process(f)) is not None
+        ]
         assert events == [
             (2, "Forest", ("Forest",), ()),
             (7, "Forest", ("Rain",), ()),
@@ -204,8 +226,9 @@ class TestLatencyBudget:
 class TestCallback:
     def test_callback_invoked_once_per_set_change(self):
         calls = []
-        st = SceneStabilizer(event_bus=MockEventBus(), config=dict(CONFIG),
-                             on_stable_change=calls.append)
+        st = SceneStabilizer(
+            event_bus=MockEventBus(), config=dict(CONFIG), on_stable_change=calls.append
+        )
         for _ in range(4):
             st.process(_vec(Forest=0.9))
         assert len(calls) == 1

@@ -63,7 +63,9 @@ class AIEngine:
         self._device = None
         self._load_attempted = False
         self._load_failed = False
-        self._predict_failed = False  # log/report a predict-time failure once (D4 anti-spam)
+        self._predict_failed = (
+            False  # log/report a predict-time failure once (D4 anti-spam)
+        )
 
         if not self.scene_labels:
             self.logger.warning(
@@ -144,7 +146,8 @@ class AIEngine:
         device = "cuda" if torch.cuda.is_available() else "cpu"
         self.logger.info(
             "Loading CLIP model %s — the first run downloads weights once "
-            "(~300 MB), then everything is offline", CLIP_MODEL_ID,
+            "(~300 MB), then everything is offline",
+            CLIP_MODEL_ID,
         )
         processor = CLIPProcessor.from_pretrained(CLIP_MODEL_ID)
         model = CLIPModel.from_pretrained(CLIP_MODEL_ID).to(device).eval()
@@ -164,7 +167,8 @@ class AIEngine:
             self.logger.error(
                 "AI model load failed (%s: %s) — scene recognition is off for "
                 "this run. Check network / HuggingFace cache, then restart.",
-                type(e).__name__, e,
+                type(e).__name__,
+                e,
             )
             self.crash_reporter.report_exception(e)
             return False
@@ -194,12 +198,17 @@ class AIEngine:
         top = max(scores, key=scores.get)
         self.logger.debug(
             "AI prediction: scene=%s, confidence=%.2f",
-            top, scores[top], method="on_frame_captured"
+            top,
+            scores[top],
+            method="on_frame_captured",
         )
-        self.event_bus.publish("SceneDetectedEvent", {
-            "scene": top,
-            "confidence": scores[top],
-            "scores": scores,
-            "timestamp": datetime.now(tz=UTC),
-        })
+        self.event_bus.publish(
+            "SceneDetectedEvent",
+            {
+                "scene": top,
+                "confidence": scores[top],
+                "scores": scores,
+                "timestamp": datetime.now(tz=UTC),
+            },
+        )
         return (top, scores[top])

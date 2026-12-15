@@ -85,7 +85,9 @@ def test_capture_once_logs_via_instance_logger():
     capture.capture_once()
     assert any("Starting capture" in msg for msg, _ in recorder.debug_calls)
     # SS-010 T4: per-frame capture lines are DEBUG, not INFO.
-    entry = next(e for e in recorder.debug_calls if e[0] == "Frame captured successfully")
+    entry = next(
+        e for e in recorder.debug_calls if e[0] == "Frame captured successfully"
+    )
     assert entry[1]["method"] == "capture_once"
     assert isinstance(entry[1]["duration_ms"], float)
 
@@ -100,8 +102,8 @@ def test_get_monitor_index_selects_physical_not_virtual(monkeypatch):
     # mss index 0 is never selectable.
     class _ThreeMss:
         monitors = [  # noqa: RUF012 — static fixture table, same as _FakeMss
-            {"left": 0, "top": 0, "width": 3840, "height": 2160},    # [0] virtual
-            {"left": 0, "top": 0, "width": 1920, "height": 1080},    # [1] physical 0
+            {"left": 0, "top": 0, "width": 3840, "height": 2160},  # [0] virtual
+            {"left": 0, "top": 0, "width": 1920, "height": 1080},  # [1] physical 0
             {"left": 1920, "top": 0, "width": 2560, "height": 1440},  # [2] physical 1
         ]
 

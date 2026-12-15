@@ -13,7 +13,9 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root for app/config
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent)
+)  # repo root for app/config
 
 from app.ai.ai_engine import AIEngine
 from config.loader import ConfigLoader
@@ -34,13 +36,27 @@ def build_engine():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="CLIP scene-recognition smoke/calibration run")
-    ap.add_argument("--frames", type=int, default=10,
-                    help="display-mode frames to capture (default 10)")
-    ap.add_argument("--interval", type=float, default=1.0,
-                    help="seconds between captured frames (default 1.0)")
-    ap.add_argument("--image", action="append", default=[],
-                    help="classify this image file instead of the display (repeatable)")
+    ap = argparse.ArgumentParser(
+        description="CLIP scene-recognition smoke/calibration run"
+    )
+    ap.add_argument(
+        "--frames",
+        type=int,
+        default=10,
+        help="display-mode frames to capture (default 10)",
+    )
+    ap.add_argument(
+        "--interval",
+        type=float,
+        default=1.0,
+        help="seconds between captured frames (default 1.0)",
+    )
+    ap.add_argument(
+        "--image",
+        action="append",
+        default=[],
+        help="classify this image file instead of the display (repeatable)",
+    )
     args = ap.parse_args()
 
     engine, gate = build_engine()
@@ -70,7 +86,9 @@ def main():
             img = cv2.imread(path)
             if img is None:
                 sys.exit(f"cannot read image: {path}")
-            record(f"image {path}", img[:, :, ::-1])  # cv2 reads BGR; the engine wants RGB
+            record(
+                f"image {path}", img[:, :, ::-1]
+            )  # cv2 reads BGR; the engine wants RGB
     else:
         from app.capture.capture import ScreenCapture
 
@@ -97,7 +115,9 @@ def main():
         mean_ms = sum(timings) / len(timings)
         max_ms = max(timings)
         within = "within" if max_ms < MS_BUDGET else "OVER"
-        print(f"inference ms: mean {mean_ms:.1f}  max {max_ms:.1f}  ({within} {MS_BUDGET:.0f} ms budget)")
+        print(
+            f"inference ms: mean {mean_ms:.1f}  max {max_ms:.1f}  ({within} {MS_BUDGET:.0f} ms budget)"
+        )
 
 
 if __name__ == "__main__":

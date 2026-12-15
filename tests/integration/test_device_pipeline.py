@@ -64,8 +64,10 @@ def _wait_until(predicate, timeout=2.0, interval=0.02):
 
 def _activates_for(sim, cartridge):
     return [
-        w for w in sim.written
-        if w is not None and w.get("type") == "activate"
+        w
+        for w in sim.written
+        if w is not None
+        and w.get("type") == "activate"
         and w.get("payload", {}).get("cartridge") == cartridge
     ]
 
@@ -82,13 +84,23 @@ def test_scent_event_reaches_simulated_device_end_to_end():
     controller = SerialController(bus, config=config, logger=spy, transport=sim)
     controller.start()
     try:
-        bus.publish("ScentTriggered", {
-            "scene": "Rain", "scent": "Petrichor", "intensity": 0.45,
-            "duration": 3.0, "timestamp": "2026-12-13T00:00:00Z",
-        })
+        bus.publish(
+            "ScentTriggered",
+            {
+                "scene": "Rain",
+                "scent": "Petrichor",
+                "intensity": 0.45,
+                "duration": 3.0,
+                "timestamp": "2026-12-13T00:00:00Z",
+            },
+        )
         assert _wait_until(lambda: bool(_activates_for(sim, "petrichor")))
         activate = _activates_for(sim, "petrichor")[0]
-        assert activate["payload"] == {"cartridge": "petrichor", "intensity": 45, "duration": 3.0}
+        assert activate["payload"] == {
+            "cartridge": "petrichor",
+            "intensity": 45,
+            "duration": 3.0,
+        }
         # The ack correlation is logged at INFO with the message id (PROTOCOL.md Logging).
         assert _wait_until(lambda: any("acknowledged" in i for i in spy.infos))
     finally:

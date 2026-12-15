@@ -45,8 +45,12 @@ class Bootstrap:
 
         self.load_configuration()  # Load config first so log level can be read from it
 
-        self.initialize_logger(self.log_level)  # Now initialize logger with config-level or CLI arg
-        self.logger.info("Configuration loaded")  # D3: log after logger exists (was in load_configuration)
+        self.initialize_logger(
+            self.log_level
+        )  # Now initialize logger with config-level or CLI arg
+        self.logger.info(
+            "Configuration loaded"
+        )  # D3: log after logger exists (was in load_configuration)
 
         self.initialize_event_bus()
         self.initialize_crash_reporter()  # Initialize crash reporter after logger
@@ -67,9 +71,7 @@ class Bootstrap:
         self._capture_thread = threading.Thread(
             target=self._capture_loop, name="capture", daemon=True
         )
-        self._ai_thread = threading.Thread(
-            target=self._ai_loop, name="ai", daemon=True
-        )
+        self._ai_thread = threading.Thread(target=self._ai_loop, name="ai", daemon=True)
         self._capture_thread.start()
         self._ai_thread.start()
 
@@ -79,7 +81,9 @@ class Bootstrap:
         if self.decision is None:
             degraded.append("decision engine")
         if degraded:
-            print(f"\nSceneSense is ready (DEGRADED: {', '.join(degraded)} unavailable).\n")
+            print(
+                f"\nSceneSense is ready (DEGRADED: {', '.join(degraded)} unavailable).\n"
+            )
         else:
             print("\nSceneSense is ready.\n")
 
@@ -155,7 +159,9 @@ class Bootstrap:
         except Exception as e:  # noqa: BLE001 — boot net: one subscriber failure must not abort startup
             self.logger.error(f"Failed to subscribe SceneChangedEvent placeholder: {e}")
 
-        self.logger.info("Event Bus initialized with %d subscribers", len(self.event_bus.metrics))
+        self.logger.info(
+            "Event Bus initialized with %d subscribers", len(self.event_bus.metrics)
+        )
 
     def initialize_crash_reporter(self):
         """Initialize crash reporter for unhandled exceptions."""
@@ -166,6 +172,7 @@ class Bootstrap:
 
             # Ensure crash directory exists (created lazily when needed)
             import os
+
             try:
                 os.makedirs("logs/crash_reports", exist_ok=True)
                 self.logger.debug("Crash reports directory ready: logs/crash_reports")
@@ -249,7 +256,9 @@ class Bootstrap:
             # ignore stable scene events instead of spamming "no subscribers"
             # warnings (same rationale as the SceneDetectedEvent subscription
             # in initialize_stabilizer).
-            self.event_bus.subscribe("StableSceneDetectedEvent", self._handle_stable_scene)
+            self.event_bus.subscribe(
+                "StableSceneDetectedEvent", self._handle_stable_scene
+            )
 
             self.decision = DecisionEngine(
                 event_bus=self.event_bus,
@@ -286,7 +295,9 @@ class Bootstrap:
 
     def initialize_device(self):
 
-        self.device = SerialController(self.event_bus, config=self.config, logger=self.logger)
+        self.device = SerialController(
+            self.event_bus, config=self.config, logger=self.logger
+        )
         self.device.start()
 
         self.logger.info("Device Controller initialized")
@@ -302,7 +313,9 @@ class Bootstrap:
             with self.logger.timeit("capture_once_diagnostics"):
                 frame = self.capture.capture_once(save_debug_image=False)
 
-            self.logger.info(f"Captured frame: {frame.width}x{frame.height}", method="capture_once")
+            self.logger.info(
+                f"Captured frame: {frame.width}x{frame.height}", method="capture_once"
+            )
         except Exception as e:
             # Report crash if capture fails
             try:
@@ -323,7 +336,11 @@ class Bootstrap:
                 frame = self.capture.capture_once()
                 # stop landing mid-grab can still stray; stop-aware put keeps
                 # a stopped pipeline from feeding the AI thread (SS-005 I-1).
-                if frame is not None and not self._stop_event.is_set() and self._frame_slot.put(frame):
+                if (
+                    frame is not None
+                    and not self._stop_event.is_set()
+                    and self._frame_slot.put(frame)
+                ):
                     self._metrics.record_drop()
             except Exception:
                 self.logger.exception("Pipeline iteration failed")
@@ -350,16 +367,23 @@ class Bootstrap:
                 self.ai.on_frame_captured(frame)
             except Exception:
                 self.logger.exception("AI iteration failed")
-            self._metrics.record_inference((time.perf_counter() - inference_start) * 1000)
+            self._metrics.record_inference(
+                (time.perf_counter() - inference_start) * 1000
+            )
 
     def _log_metrics(self) -> None:
         s = self._metrics.summary()
         self.logger.info(
             "Capture metrics: fps=%.1f capture p50=%.1fms max=%.1fms "
             "resize p50=%.1fms max=%.1fms inference p50=%.1fms max=%.1fms drops=%d",
-            s["fps"], s["capture_ms_p50"], s["capture_ms_max"],
-            s["resize_ms_p50"], s["resize_ms_max"],
-            s["inference_ms_p50"], s["inference_ms_max"], s["drops"],
+            s["fps"],
+            s["capture_ms_p50"],
+            s["capture_ms_max"],
+            s["resize_ms_p50"],
+            s["resize_ms_max"],
+            s["inference_ms_p50"],
+            s["inference_ms_max"],
+            s["drops"],
         )
         # Reset so the next line describes only the new interval ("one line
         # every 5 s" = per-window fps/drops/p50, not a run average).

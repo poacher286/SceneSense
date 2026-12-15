@@ -95,12 +95,13 @@ class TestFileHandlerSetup:
         monkeypatch.chdir(tmp_path)
         logger = Logger("test.handler.params")
         file_handlers = [
-            h for h in logger.logger.handlers
-            if isinstance(h, _RotatingFileHandler)
+            h for h in logger.logger.handlers if isinstance(h, _RotatingFileHandler)
         ]
         assert len(file_handlers) == 1
         handler = file_handlers[0]
-        assert handler.baseFilename.endswith(os.path.join("logs", "scenesense", "app.log"))
+        assert handler.baseFilename.endswith(
+            os.path.join("logs", "scenesense", "app.log")
+        )
         assert handler.encoding == "utf-8"
         assert handler.mode == "a"
         assert handler.maxBytes == 10 * 1024 * 1024

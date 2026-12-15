@@ -84,11 +84,13 @@ def _patch_hermetic(monkeypatch):
     under). AI silencing is per-test: FR9 needs a recording stub, not a
     no-op."""
     merged = copy.deepcopy(DEFAULT_CONFIG)
-    merged.update({
-        "simulation": True,
-        "capture_fps": 10,
-        "protocol": {"timeout_ms": 300, "retries": 1, "heartbeat_seconds": 5},
-    })
+    merged.update(
+        {
+            "simulation": True,
+            "capture_fps": 10,
+            "protocol": {"timeout_ms": 300, "retries": 1, "heartbeat_seconds": 5},
+        }
+    )
     monkeypatch.setattr("config.loader.ConfigLoader.load", lambda self: merged)
     monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
     monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
@@ -199,9 +201,7 @@ def test_end_to_end_vote_phase_within_500ms(monkeypatch):
                 activates.append((msg, time.perf_counter()))
             super().write_line(line)
 
-    monkeypatch.setattr(
-        "app.device.serial_controller.SimulatedTransport", RecordingSim
-    )
+    monkeypatch.setattr("app.device.serial_controller.SimulatedTransport", RecordingSim)
     flag = threading.Event()
     t0_box = []
 
@@ -251,9 +251,9 @@ def test_shipped_config_fits_500ms_vote_budget_arithmetically():
     (tests/unit/config/test_loader.py::test_shipped_config_matches_defaults)
     enforces config.yaml == DEFAULT_CONFIG, so a config.yaml-only drift
     cannot slip past this test either (QA-08)."""
-    vote_phase_s = (
-        DEFAULT_CONFIG["stabilizer"]["buffer_size"] + 1
-    ) / DEFAULT_CONFIG["capture_fps"]
+    vote_phase_s = (DEFAULT_CONFIG["stabilizer"]["buffer_size"] + 1) / DEFAULT_CONFIG[
+        "capture_fps"
+    ]
     assert vote_phase_s <= 0.5, (
         f"shipped config vote phase {vote_phase_s:.2f} s exceeds the 0.5 s "
         f"SS-008 budget (buffer_size="

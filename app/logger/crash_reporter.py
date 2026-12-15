@@ -50,7 +50,8 @@ class CrashReporter:
             config = ConfigLoader().load()
             # Return only non-sensitive fields for privacy
             safe_config = {
-                k: v for k, v in config.items()
+                k: v
+                for k, v in config.items()
                 if k not in ["serial_port", "api_key", "password", "token"]
             }
             return safe_config
@@ -67,11 +68,17 @@ class CrashReporter:
 
         # Try to get memory usage if available (best-effort: absent on Windows)
         with contextlib.suppress(Exception):
-            state["memory_kb"] = os.sysconf("SC_PAGE_SIZE") * os.memusage() if hasattr(os, "memusage") else None
+            state["memory_kb"] = (
+                os.sysconf("SC_PAGE_SIZE") * os.memusage()
+                if hasattr(os, "memusage")
+                else None
+            )
 
         return state
 
-    def report_crash(self, exception: Exception | None = None, message: str = "") -> dict | None:
+    def report_crash(
+        self, exception: Exception | None = None, message: str = ""
+    ) -> dict | None:
         """
         Generate a crash report with full context.
 
@@ -88,7 +95,9 @@ class CrashReporter:
         crash_info = {
             "timestamp": start_time.isoformat(),
             "exception_type": exception.__class__.__name__ if exception else "None",
-            "exception_message": str(exception) if exception else message or "No message provided",
+            "exception_message": str(exception)
+            if exception
+            else message or "No message provided",
             "platform": self._get_platform_info(),
             "config_snapshot": self._get_config_snapshot(),
             "state_snapshot": {
@@ -99,7 +108,9 @@ class CrashReporter:
 
         # Add stack trace if exception provided
         if exception:
-            crash_info["stack_trace"] = traceback.format_exception(type(exception), exception, exception.__traceback__)
+            crash_info["stack_trace"] = traceback.format_exception(
+                type(exception), exception, exception.__traceback__
+            )
 
         # Create crash file path
         filename = f"{start_time.strftime('%Y%m%d-%H%M%S')}-crash-report.json"
@@ -142,7 +153,9 @@ class CrashReporter:
             exception = self._get_most_recent_exception()
 
         message = getattr(exception, "args", [])
-        message_str = ", ".join(str(a) for a in message) if message else str(exception) or ""
+        message_str = (
+            ", ".join(str(a) for a in message) if message else str(exception) or ""
+        )
 
         return self.report_crash(exception=exception, message=message_str)
 
@@ -170,7 +183,9 @@ def get_crash_reporter(logger: Logger | None = None) -> CrashReporter:
     return _crash_reporter_instance
 
 
-def setup_crash_handler(exception_handler: Exception | None = None, logger: Logger | None = None):
+def setup_crash_handler(
+    exception_handler: Exception | None = None, logger: Logger | None = None
+):
     """
     Set up a crash handler that generates reports and exits gracefully.
 
@@ -182,14 +197,17 @@ def setup_crash_handler(exception_handler: Exception | None = None, logger: Logg
     crash_info = reporter.report_exception(exception=exception_handler)
 
     if crash_info:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print("CRASH DETECTED - Report generated")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"Exception Type: {crash_info['exception_type']}")
         print(f"Message: {crash_info['exception_message'][:100]}...")
-        print(f"Report saved to: {Path('logs/crash_reports') / crash_info.get('_filename', 'N/A')!s}")
-        print(f"{'='*60}\n")
+        print(
+            f"Report saved to: {Path('logs/crash_reports') / crash_info.get('_filename', 'N/A')!s}"
+        )
+        print(f"{'=' * 60}\n")
 
     # Exit with error code for CI/pipeline detection
     import sys
+
     sys.exit(1) if exception_handler else None  # type: ignore[func-returns-value]
