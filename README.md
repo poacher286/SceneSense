@@ -43,6 +43,8 @@ The current goal is to validate the core idea:
 
 Everything else is considered future work.
 
+Status (2026-12-15): software complete except ESP32 firmware + hardware (#20) — see `docs/development/TASKS.md` → Phase 1 Success Criteria.
+
 ---
 
 # Vision

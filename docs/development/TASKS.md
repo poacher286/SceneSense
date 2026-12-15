@@ -77,7 +77,7 @@ Phase 1
 
 Overall Progress
 
-Phase 1 implementation (SS-009 complete)
+Phase 1 software complete; ESP32 firmware + hardware pending (#20)
 
 Software
 
@@ -106,7 +106,7 @@ In Progress
 | Initial Application Skeleton | 🟢 — app boots & runs (SS-005) |
 | Screen Capture Working | 🟢 — real display verified 2026-12-10 |
 | AI Scene Recognition | 🟢 — real CLIP zero-shot (SS-009, 2026-12-12) |
-| ESP32 Communication | 🟡 — host side merged (PR #37), simulation-verified; firmware (#10) + hardware pending |
+| ESP32 Communication | 🟡 — host side merged (PR #37), simulation-verified; firmware (#20) + hardware pending |
 | First Working Diffuser | ⚪ |
 | Public Alpha | ⚪ |
 | Open Source Release | ⚪ |
@@ -225,7 +225,7 @@ Status:
 
 🟢 — real CLIP zero-shot shipped (SS-009): lazy ViT-B/32 load, config-derived vocabulary, latched degradation, smoke-calibrated prompts
 
-⚠️ — activation calibration: every known lever measured and ruled out on the 37-asset library — threshold, prompt, Fire-wording, vocabulary (D-001, D-002) and the GPU checkpoint swap (D-002 postscript: L/14-336 and L/14-224 calibrated on an RTX 5070 Ti; neither beats the shipped trade, Forest's miss is checkpoint-independent). Forest gap persists (#34/#41); the D-002 template is the best measured option, and further progress needs a new approach beyond this frontier (different model family, fine-tuning, or re-grounded truth)
+⚠️ — activation calibration: every known lever measured and ruled out on the 37-asset library — threshold, prompt, Fire-wording, vocabulary (D-001, D-002) and the GPU checkpoint swap (D-002 postscript: L/14-336 and L/14-224 calibrated on an RTX 5070 Ti; neither beats the shipped trade, Forest's miss is checkpoint-independent). Forest gap persists as a documented, accepted limitation — tracking issues #34/#41 closed 2026-12-15; the D-002 template is the best measured option, and further progress needs a new approach beyond this frontier (different model family, fine-tuning, or re-grounded truth — Phase 2 research territory; no open Phase 1 work)
 
 Tasks:
 
@@ -316,7 +316,7 @@ P1
 
 Status:
 
-🟢 — app-side controller implemented (PR #37, issue #19): protocol layer, serial + simulated transports, handshake gate, retries, reconnect, heartbeat; verifiable without hardware via simulation mode. Firmware (#10) pending.
+🟢 — app-side controller implemented (PR #37, issue #19): protocol layer, serial + simulated transports, handshake gate, retries, reconnect, heartbeat; verifiable without hardware via simulation mode. Firmware (#20) pending.
 
 Tasks:
 
@@ -335,7 +335,7 @@ P1
 
 Status:
 
-🔴
+🔴 — open, tracked as issue #20; the only remaining Phase 1 work item (firmware + hardware)
 
 Tasks:
 
@@ -392,12 +392,14 @@ Tasks:
 
 # Phase 1 Success Criteria
 
-- Screen captured successfully
-- AI recognizes environments
-- Stable scene detection
-- ESP32 receives commands
-- Diffuser activates correctly
-- End-to-end latency <500 ms
+Status as of the 2026-12-15 closeout: met except the firmware/hardware-gated criteria (#20).
+
+- Screen captured successfully — ✅ met (real display verified 2026-12-10)
+- AI recognizes environments — ✅ met (SS-009; the Forest activation gap stands as a documented, accepted limitation — D-002)
+- Stable scene detection — ✅ met (stabilizer + decision engine, §6–§7; simulation-verified)
+- ESP32 receives commands — 🟡 host side merged and simulation-verified (PR #37); firmware + hardware pending (#20)
+- Diffuser activates correctly — ⚪ pending firmware + hardware (#20)
+- End-to-end latency <500 ms — ✅ met in simulation (performance budget tests, `docs/implementation/PERFORMANCE.md`); real-hardware measurement pending #20
 
 ---
 
@@ -737,7 +739,7 @@ By organizing work into clearly defined phases with priorities, success criteria
 
 | Phase | Focus | Status |
 |--------|-------|--------|
-| Phase 1 | Desktop MVP | 🔴 Planning |
+| Phase 1 | Desktop MVP | 🟡 — software complete except ESP32 firmware (#20) |
 | Phase 2 | Smarter AI | ⚪ Planned |
 | Phase 3 | Gameplay Events | ⚪ Planned |
 | Phase 4 | Production Hardware | ⚪ Planned |
