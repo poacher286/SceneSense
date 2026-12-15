@@ -349,3 +349,85 @@ def test_stop_is_idempotent_and_joins(make_controller_with_fake):
     engine.stop()  # idempotent
     assert engine._thread is None or not engine._thread.is_alive()
     assert fake.closes >= 1
+
+
+# --- connect-failure warning cadence (log hygiene) --------------------------
+
+
+class _FlippableTransport(FakeTransport):
+    """FakeTransport whose is_open can be toggled (models a device that goes
+    away / a cable yanked). Writes always succeed, so failures surface through
+    the connect path, not the I/O path."""
+
+    def __init__(self, script):
+        super().__init__(script)
+        self.open = False
+
+    @property
+    def is_open(self):
+        return self.open
+
+
+def test_connect_failure_warning_is_throttled():
+    # The port thread retries _connect every _IDLE_POLL_S while a command is
+    # queued; an unreachable device must not log one warning per retry.
+    bus = EventBus(_StubLogger())
+    spy = _RecordingStubLogger()
+    fake = _FlippableTransport([])
+    engine = SerialController(bus, config=_fast_cfg(), logger=spy, transport=fake)
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        time.sleep(0.4)  # ~8 loop polls at 50 ms; unthrottled this logs ~8 warnings
+        closed = [w for w in spy.warnings if "transport is closed" in w]
+        assert len(closed) == 1  # first failure warns; repeats wait for the interval
+        assert not any(w["type"] == "hello" for w in fake.written)
+    finally:
+        engine.stop()
+
+
+def test_connect_failure_rewarns_after_interval(monkeypatch):
+    # A failure episode that lasts (device absent for minutes) must keep
+    # warning at the throttled cadence, not once per controller lifetime.
+    monkeypatch.setattr(
+        "app.device.serial_controller._CONNECT_WARN_INTERVAL_S", 0.05)
+    bus = EventBus(_StubLogger())
+    spy = _RecordingStubLogger()
+    fake = _FlippableTransport([])
+    engine = SerialController(bus, config=_fast_cfg(), logger=spy, transport=fake)
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        time.sleep(0.4)  # 0.4 s at a 0.05 s interval -> several repeats
+        closed = [w for w in spy.warnings if "transport is closed" in w]
+        assert len(closed) >= 3
+    finally:
+        engine.stop()
+
+
+def test_connect_success_resets_warning_cadence():
+    # After a successful connect, the NEXT failure episode must warn
+    # immediately: the previous episode's interval must not swallow it.
+    bus = EventBus(_StubLogger())
+    spy = _RecordingStubLogger()
+    fake = _FlippableTransport([])
+    engine = SerialController(bus, config=_fast_cfg(), logger=spy, transport=fake)
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        assert _wait_until(lambda: any("transport is closed" in w for w in spy.warnings))
+        # Device appears on the same transport: hello -> ready, activate -> ack.
+        fake.script.extend([ready_hello("cmd-1"), ack("cmd-2")])
+        fake.open = True
+        assert _wait_until(lambda: any(w["type"] == "activate" for w in fake.written), timeout=2.0)
+        # Cable yanked again: the queued command times out and triggers a
+        # reconnect, whose first failure must warn without waiting out the
+        # previous episode's interval.
+        fake.open = False
+        n_before = len([w for w in spy.warnings if "transport is closed" in w])
+        bus.publish("ScentTriggered", _scent("Petrichor", scene="Ocean"))
+        assert _wait_until(
+            lambda: len([w for w in spy.warnings if "transport is closed" in w]) > n_before,
+            timeout=2.0)
+    finally:
+        engine.stop()
