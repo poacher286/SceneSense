@@ -223,8 +223,8 @@ Fire coverage (n=6, of which one asset is not a fire and two were never Fire sce
 **Reopen if.** A dependency decision unblocks a SigLIP-family measurement (then re-run
 this same harness on the re-grounded library — the method is reusable as-is); or the
 owner supplies Fire/Rain renders that move a denominator enough to change the ranking;
-or `uni_2` proves costly live (a genuine fire scored 0.212 against warm renders at
-0.536 — the shipped trade's one real recall loss).
+or `uni_2` proves costly live (a genuine fire scored 0.212 while the worst warm render
+scored 0.536 — the shipped trade's one real recall loss).
 
 **Evidence is local-only** (`scenesense-calibration/`: `labels_reground.json`,
 `out_of_domain.json`, the harness scripts `family_spike.py`, `openclip_spike.py`,
