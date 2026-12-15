@@ -163,6 +163,19 @@ So the scope doc's "no new package" premise holds for *installation* but not for
 checkpoint the issue names does not work with it. Measuring a genuinely different family
 requires a dependency change, which is a product-owner decision.
 
+**Is the blocker version-fixable?** Probed, because that is what turns the blocker into
+a decision. With `transformers==5.27.1` installed into an isolated `--target` directory
+(neither the repo venv nor the spike venv's site-packages touched), through the same
+official pipeline: the **named** `siglip2-base-patch16-224` is **unchanged** — still
+degenerate, top labels arbitrary (`val_1` → `Snow`, `bf_1` → `Forest`, `forest3` →
+`Snow`). The NAFlex variant improves but is still not usable: top scores land in
+1.4e-5–0.078, and although the top label is now right on five of six probes (both fire
+renders → `Fire`, `forest3` → `Forest`, `ocean` → `Ocean`, `snow` → `Snow`; the warm
+`ods_1` → `Fire` is wrong), a sigmoid operating range that compressed is not something
+any threshold can be set in. So an upgrade buys a stack change and a non-named
+checkpoint, not a measurement. This is a 6-asset probe, not a calibration run — it is
+recorded to size the decision, not to score the candidate.
+
 **Why this over the alternatives.** Measuring rather than swapping: the deliverable was
 a verdict, and the one candidate that could be measured loses decisively. Isolated venv
 rather than installing `open_clip_torch` into the repo venv: the D-002 baseline
@@ -192,9 +205,11 @@ Fire coverage (n=6, of which one asset is not a fire and two were never Fire sce
 **Owner follow-ups (not done here, by design).**
 
 1. **Dependency decision on the family question.** Measuring SigLIP2 needs a stack
-   change (a transformers version whose SigLIP2 surface loads these checkpoints, or
-   `sentencepiece` for SigLIP v1, or `open_clip_torch` in the shipped path). Until then
-   the "different model family" lever is unmeasured.
+   change, and the version probe above shows a transformers bump alone does not buy it:
+   the named checkpoint stays broken at 5.27.1, and the NAFlex fallback needs both the
+   bump and a checkpoint swap. The other routes are `sentencepiece` (SigLIP v1) or
+   `open_clip_torch` in the shipped path. Until one is chosen, the "different model
+   family" lever is unmeasured — it is **not** answered-negative.
 2. **The library needs renders, and the spike could not expand it.** No new assets
    exist locally. Priority order from the measured gaps: real **Fire** renders (n=3 is
    the weakest denominator in the project and the one D-002's trade was judged on),
