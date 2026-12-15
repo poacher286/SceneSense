@@ -83,7 +83,45 @@ thresholds once that machinery exists anyway.
 
 **Related:** D-001 (ruling + frontier table), issue #41 (closes with this
 decision), #34 (Forest gap persists: `bf_0` 0.144, `sh_4` 0.036), #46
-(checkpoint deferred).
+(checkpoint deferred — evaluated and closed, see postscript).
+
+**Postscript (2026-12-15) — GPU reopen condition evaluated: NOT met. This
+decision stands.**
+
+Checkpoint swap (#46) calibrated on GPU per the reopen condition:
+`openai/clip-vit-large-patch14-336` ("L/14-336") and `openai/clip-vit-large-patch14`
+224-input ("L/14-224") on an RTX 5070 Ti (16 GB, Blackwell sm_120), torch
+2.13.0+cu130, fp32, same template (`game footage: {}`), same 37-asset library,
+same ground truth. Validity check: GPU fp32 B/32 scores reproduce the CPU table
+above to max drift 0.0009 across all 37 common assets.
+
+- **Latency objection is dead.** Per-frame medians (preprocess included, through
+  the real `AIEngine`): B/32 41 ms, L/14-224 50 ms, L/14-336 62 ms (p90 75) —
+  all inside the 200 ms budget with 3–5x headroom. fp16 offered no speed benefit
+  at these sizes and perturbed scores; fp32 is what was gated on.
+- **Recognition regressed.** L/14-336 at enter 0.35: warm-imagery Fire FPs
+  2 -> 3 (`val_3` 0.625, `uni_1` 0.422, `ods_1` 0.357), Forest 3/5 -> 2/5
+  (`sh_1` flips to Ocean 0.472), Snow 6/7 -> 5/7, true Fire 3/6 -> 4/6
+  (`uni_2` back at 0.527). The 224 variant triples the wall (6 FPs).
+- **No threshold rescues it.** Sweep 0.25–0.50: enter 0.25 grows warm FPs to
+  8/16; enter > 0.625 costs `uni_2` and worsens Forest/Snow. No (enter, exit)
+  pair passes — same as the B/32 baseline.
+- **Forest's miss is checkpoint-independent.** The renders the swap was supposed
+  to rescue stay confidently Ocean on the larger checkpoint (`bf_0` 0.786 ->
+  0.904; `sh_4` 0.852 -> 0.803). #34's last lever is closed.
+
+**Verdict: NEGATIVE** — neither candidate beats the trade above; D-002 stands.
+Issue #46 closed (measured, not deferred); #34 stays open — the Forest gap
+persists with every known lever (prompt, threshold, vocabulary, wording,
+checkpoint) exhausted; a different model family, fine-tuning, or re-grounded
+truth would be new work, not a lever on this frontier.
+
+Evidence is local-only: calibration harness + GPU score vectors
+(`scores_gpu_b32.json`, `scores_gpu_l14_336.json`, `scores_gpu_l14_224.json`
+under `C:/Users/poach/scenesense-calibration/harness/`) — never committed, per
+the standing local-only rule. Kept side effect: the dev venv now runs CUDA
+torch (B/32 inference on this machine 98 -> 41 ms); `requirements.txt`
+unchanged (`torch==2.13.0` is PEP 440-satisfied by `2.13.0+cu130`).
 
 ---
 
