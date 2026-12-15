@@ -1,0 +1,40 @@
+# Findings ledger — PR #51 hygiene sweep (post-implementation review)
+
+Feature ID: 51-hygiene-sweep. Executed natively in the orchestrator session (no PM spec/plan
+pipeline); this ledger records the independent whole-branch review.
+
+Branch under review: `chore/hygiene-sweep` @ 93eb131, three commits off main @ 8b5a1c2:
+`ac983be` connect-failure warning cadence; `829838a` CLAUDE.md/.coveragerc docs freshness;
+`93eb131` ruff baseline 83→0.
+
+## Review round (independent, whole-branch)
+
+Verified by the reviewer (commands run at HEAD): full suite `.venv/Scripts/python -m pytest -q
+-p no:cacheprovider` → 343 passed; `ruff check app tests` → clean; CI gate rules
+`--select E9,F63,F7,F82` → clean; coverage run `--cov --cov-fail-under=87` → 343 passed, 91.49%
+(one run reddened on the known intermittent — see HS-07); `tests/integration/
+test_simulated_device_scenarios.py` → 14 passed.
+
+| ID | Raised by | Description | Severity | PM response | Resolution | Doc reference | Status |
+|----|-----------|-------------|----------|-------------|------------|---------------|--------|
+| HS-01 | Review | Cadence throttle semantics: first failure logs immediately (deadline 0.0), repeats suppressed until `_CONNECT_WARN_INTERVAL_S` elapsed, deadline reset to 0.0 only on successful connect. All three call sites ("cannot open device transport", "device transport is closed", "handshake attempt X/Y") routed through `_warn_connect_failure`. `time.monotonic` used. | Informational | Verified correct; no protocol behavior change — retry counts, same-id retries, reconnect/fresh-id resend, heartbeat timing untouched (only `self._logger.warning(...)` calls were wrapped). | None needed. | `app/device/serial_controller.py` | Closed |
+| HS-02 | Review | Thread safety of `_connect_warn_next`: written by `_warn_connect_failure` and reset in `_connect`. Both are reachable only from the single port thread `_run` (`_connect` ← `_run`/`_reconnect`; `_reconnect` ← `_send_command` ← `_run`). `stop()` touches other fields but not this one; no other thread reads it (grep-verified). | Informational | Verified. A theoretical cross-instance `time.monotonic()` comparability concern was dismissed: both instances' deadlines are set by their own port threads, which always co-exist. | None needed. | `app/device/serial_controller.py` | Closed |
+| HS-03 | Review | The three new tests discriminate: unthrottled code → test 1 sees ~8 warnings in 0.4 s (reds); warn-once-forever (never extend deadline) → test 2 gets 1 < 3 (reds); no reset-on-success → second episode's first warning lands inside the first episode's ~0.2 s deadline (reconnect happens ~0.2 s after success, timeout_ms=100) → swallowed, 2 s wait times out (reds). Test 2's monkeypatched module constant is read at call time, so it applies after construction. | Informational | Re-derived independently; matches the orchestrator's claimed mutant evidence. | None needed. | `tests/unit/device/test_serial_controller.py` | Closed |
+| HS-04 | Review | Test robustness: tests 1–2 use a fixed `time.sleep(0.4)`; under a stalled thread a repeat warning could slip in and red test 1. | Minor | Noted; the house already asserts absence after `time.sleep` (e.g. `test_booting_device_gates_commands`). A poll-based rework would add machinery for a near-zero risk. | Deferred — no action. | — | Open (minor) |
+| HS-05 | Review | The four bootstrap `.error(..., exc_info=True)` → `.exception()` conversions: same ERROR level; stdlib `Logger.exception` fills `exc_info` and delegates to the same handler chain, so the JSON file log still carries `stack_trace` (JsonFormatter unchanged; `test_json_formatter_renders_exc_info` passes). ConsoleFormatter does not render tracebacks at all, so the dropped inline `{e}` is a pure console cosmetic loss (file log is richer than before). | Minor | Accepted as cosmetic: message text and JSON record content unchanged; no consumer parses console lines. | Deferred — no action. | — | Open (minor) |
+| HS-06 | Review | 13 noqa review: D4 latches (`app/ai/ai_engine.py`) — verified the `_predict_failed` / `_load_failed` latch code beneath both; boot nets (`app/bootstrap.py` ×3, `app/logger/logger.py`) — verified each falls back without aborting boot; dispatch isolation (`app/events/event_bus.py`) — verified one bad subscriber cannot break the others; crash-report best effort (`crash_reporter.py`); G201 pins in `test_logger_api.py` — verified the comment is honest (`.error(exc_info=True)` exercises the house `_log` passthrough; `.exception` delegates to stdlib and would not pin it); SIM115 session sinks; manual runner BLE001. No noqa hides a defect. | Informational | Verified each reason against the code. | None needed. | — | Closed |
+| HS-07 | Review | Known intermittent `tests/unit/stabilizer/test_scene_stabilizer.py::TestPerformance::test_process_latency` reddened on the first full coverage run (1 failed / 342 passed) — consistent with the #29 disposition (coverage tracer active during the sub-millisecond assertion). Isolation run passed; one recorded re-run of the full suite (permitted) passed 343/343 at the same coverage 91.49%. | Informational | Disposition applied exactly: reported by name, one recorded re-run, test and gate untouched. | None needed. | issue #29 ledger QA-01/QA-09 | Closed |
+| HS-08 | Review | `crash_reporter._get_state_snapshot`: the `contextlib.suppress` conversion is equivalent (old code swallowed probe failures with `pass`); the removed local `import os` was redundant (module-level `os` exists); the stray blank line before `return state` was removed. Pre-existing quirk: `memory_info` stores a function object (`getattr(sys, "getsizeof", None)`) — untouched by this PR, not fixed here (out of scope; a hygiene sweep must not change behavior). | Informational | Verified equivalence; quirk noted only. | Deferred (pre-existing, out of scope). | — | Open (note) |
+| HS-09 | Review | `event_bus` removed `duration_ms` local: grep-verified truly dead — the debug line passes `duration_ms=publish_time_ms` as an extra and reads only `publish_time_ms`; no consumer of the local existed. Not a wiring bug. | Informational | Verified. | None needed. | — | Closed |
+| HS-10 | Review | CLAUDE.md claims all verified against code: load order `DEFAULT_CONFIG ← config.yaml ← config.local.yaml ← SCENESENSE_*` (env wins; `decision.scene_mappings` excluded from env) matches `config/loader.py`; `ConfigError` names key path + reason; repo-root resolution, not CWD; mirror test `test_shipped_config_matches_defaults` exists; module table rows (config YAML-only, capture MSS+OpenCV, ui shipped, domain, device key files) match the file tree; `docs/implementation/CONFIGURATION.md` exists. Pre-existing imprecision noted: bootstrap's logger re-pointing is half-wired and the `logging_config` keys `file_name`/`max_file_size_mb`/`keep_last_files` are validated but not consumed by `Logger` (hardcoded 10 MB / 5 backups) — outside this PR's scope. | Informational | Verified; pre-existing imprecision noted for a future docs pass. | Deferred (pre-existing). | — | Open (note) |
+| HS-11 | Review | Scope: the diff contains only hygiene changes — the one behavior change (warning cadence) is the PR's stated purpose; lint sweep is behavior-preserving; docs/CI-comment changes are informational. `ci.yml` gate rules deliberately unchanged (E9,F63,F7,F82); comment updated to match reality. | Informational | No drive-by behavior changes found. | None needed. | — | Closed |
+
+## Verdict
+
+No Critical or Important findings. Minors/notes HS-04, HS-05, HS-08, HS-10 deferred per rule
+(minors are never fixed silently). Branch is ready for merge as reviewed.
+
+Open policy question (user's decision, recommendation only): the full `ruff check app tests` is
+now clean and locally verified (this round re-ran it at 93eb131), so raising the CI gate from
+critical-rules-only to the full check is feasible. Recommendation: raise it (optionally as a
+follow-up PR so #51 stays a pure hygiene sweep), but the decision is the user's.
