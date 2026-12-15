@@ -488,18 +488,6 @@ ruff format app tests
 
 ---
 
-# Type Checking
-
-Run:
-
-```bash
-mypy app
-```
-
-Type hints are encouraged throughout the codebase.
-
----
-
 # Logging
 
 Logs are written to:
