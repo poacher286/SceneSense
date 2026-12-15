@@ -218,7 +218,7 @@ class TestPerformance:
         st = _st()
         for _ in range(100):
             start = time.time()
-            result = st.process(_vec(Forest=0.9))
+            st.process(_vec(Forest=0.9))
             elapsed = time.time() - start
             assert elapsed < 0.001  # Should be sub-millisecond
 
@@ -246,7 +246,7 @@ if __name__ == "__main__":
                 try:
                     method()
                     print(f"✅ {method_name}")
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001 — the manual runner must survive and report any suite failure
                     print(f"❌ {method_name}: {e}")
                     failures += 1
 

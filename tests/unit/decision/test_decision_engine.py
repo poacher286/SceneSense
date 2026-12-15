@@ -1,7 +1,7 @@
 """Decision engine unit tests (SS-007 T2)."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -71,7 +71,7 @@ def _stable(primary, entered=(), exited=(), scores=None, confidence=0.9):
     return {
         "primary": primary, "entered": list(entered), "exited": list(exited),
         "scores": scores, "scene": primary, "confidence": confidence,
-        "timestamp": datetime.now(timezone.utc),
+        "timestamp": datetime.now(UTC),
     }
 
 

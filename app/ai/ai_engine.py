@@ -124,7 +124,7 @@ class AIEngine:
                 scores = self._classify(image)
             return scores
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — deliberate: any inference failure must degrade to None, never crash the pipeline
             # D4 anti-spam covers the predict path too: a deterministic failure
             # (e.g., an odd frame shape) would otherwise log + write a crash
             # report at capture rate. First occurrence only; later frames
@@ -159,7 +159,7 @@ class AIEngine:
         try:
             self._model, self._processor, self._device = self._load_clip_model()
             return True
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — deliberate: D4 load latch, one attempt per run, failure degrades recognition
             self._load_failed = True
             self.logger.error(
                 "AI model load failed (%s: %s) — scene recognition is off for "

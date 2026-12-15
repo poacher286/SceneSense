@@ -6,8 +6,8 @@ from app.capture.capture import ScreenCapture
 from app.capture.frame_queue import LatestFrameSlot
 from app.capture.metrics import CaptureMetrics
 from app.device.serial_controller import SerialController
-from app.events.event_bus import EventBus, get_event_bus
-from app.logger.crash_reporter import CrashReporter, get_crash_reporter
+from app.events.event_bus import EventBus
+from app.logger.crash_reporter import get_crash_reporter
 from app.logger.logger import Logger
 from config.loader import ConfigLoader
 
@@ -152,7 +152,7 @@ class Bootstrap:
         try:
             self.event_bus.subscribe("SceneChangedEvent", lambda data: None)
             self.logger.debug("Subscribed to SceneChangedEvent placeholder")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — boot net: one subscriber failure must not abort startup
             self.logger.error(f"Failed to subscribe SceneChangedEvent placeholder: {e}")
 
         self.logger.info("Event Bus initialized with %d subscribers", len(self.event_bus.metrics))
@@ -168,13 +168,13 @@ class Bootstrap:
             import os
             try:
                 os.makedirs("logs/crash_reports", exist_ok=True)
-                self.logger.debug(f"Crash reports directory ready: logs/crash_reports")
+                self.logger.debug("Crash reports directory ready: logs/crash_reports")
             except PermissionError as e:
                 self.logger.error(f"Cannot create crash reports directory: {e}")
 
             self.logger.info("Crash Reporter initialized")
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — boot net: crash-reporter wiring must not abort startup
             self.logger.error(f"Failed to initialize crash reporter: {e}")
 
     def initialize_ai(self):
@@ -220,8 +220,8 @@ class Bootstrap:
         except ImportError as e:
             self.logger.error(f"Could not import SceneStabilizer: {e}")
             self.stabilizer = None
-        except Exception as e:
-            self.logger.error(f"Failed to initialize stabilizer: {e}", exc_info=True)
+        except Exception:
+            self.logger.exception("Failed to initialize stabilizer")
             self.stabilizer = None
 
     def _handle_scene_detected(self, data: dict) -> None:
@@ -262,8 +262,8 @@ class Bootstrap:
         except ImportError as e:
             self.logger.error(f"Could not import DecisionEngine: {e}")
             self.decision = None
-        except Exception as e:
-            self.logger.error(f"Failed to initialize decision engine: {e}", exc_info=True)
+        except Exception:
+            self.logger.exception("Failed to initialize decision engine")
             self.decision = None
 
     def _handle_stable_scene(self, data: dict) -> None:
@@ -307,7 +307,7 @@ class Bootstrap:
             # Report crash if capture fails
             try:
                 self.crash_reporter.report_exception(e)
-            except Exception as crash_error:
+            except Exception as crash_error:  # noqa: BLE001 — a failed crash report must not mask the original exception (re-raised below)
                 self.logger.error(f"Crash report generation failed: {crash_error}")
 
             raise
@@ -323,11 +323,10 @@ class Bootstrap:
                 frame = self.capture.capture_once()
                 # stop landing mid-grab can still stray; stop-aware put keeps
                 # a stopped pipeline from feeding the AI thread (SS-005 I-1).
-                if frame is not None and not self._stop_event.is_set():
-                    if self._frame_slot.put(frame):
-                        self._metrics.record_drop()
-            except Exception as e:
-                self.logger.error(f"Pipeline iteration failed: {e}", exc_info=True)
+                if frame is not None and not self._stop_event.is_set() and self._frame_slot.put(frame):
+                    self._metrics.record_drop()
+            except Exception:
+                self.logger.exception("Pipeline iteration failed")
             self._metrics.record_loop()
             now = time.perf_counter()
             if now - self._last_metrics_emit >= self._metrics_interval:
@@ -349,8 +348,8 @@ class Bootstrap:
             inference_start = time.perf_counter()
             try:
                 self.ai.on_frame_captured(frame)
-            except Exception as e:
-                self.logger.error(f"AI iteration failed: {e}", exc_info=True)
+            except Exception:
+                self.logger.exception("AI iteration failed")
             self._metrics.record_inference((time.perf_counter() - inference_start) * 1000)
 
     def _log_metrics(self) -> None:

@@ -47,7 +47,7 @@ def test_exc_info_is_forwarded():
     try:
         raise ValueError("boom")
     except ValueError:
-        logger.error("failed", exc_info=True)
+        logger.error("failed", exc_info=True)  # noqa: G201 — pins the .error exc_info passthrough (_log path); .exception delegates to stdlib and would not pin it
     assert capture.records[-1].exc_info is not None
 
 
@@ -84,7 +84,7 @@ def test_json_formatter_renders_exc_info():
     try:
         raise ValueError("boom")
     except ValueError:
-        logger.error("failed", exc_info=True)
+        logger.error("failed", exc_info=True)  # noqa: G201 — pins the .error exc_info passthrough (_log path); .exception delegates to stdlib and would not pin it
     record = capture.records[-1]
     payload = json.loads(JsonFormatter("test.jsonexc").format(record))
     assert "ValueError: boom" in payload["stack_trace"]

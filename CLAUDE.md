@@ -66,14 +66,15 @@ Game Window → Screen Capture → AI Recognition → Scene Stabilization
 | Package | Responsibility | Key Files |
 |---------|----------------|-----------|
 | `bootstrap` | Initializes all modules (logger, config, event bus, AI, capture, device) | `bootstrap.py` |
-| `config` | Loads configuration from YAML/JSON | `loader.py` |
-| `capture` | Captures screen frames using PyAutoGUI/MSS | `capture.py`, `frame.py`, `monitor.py` |
+| `config` | Loads configuration from YAML overlays + env overrides | `loader.py` |
+| `capture` | Captures screen frames (MSS capture, OpenCV resize) | `capture.py`, `frame.py`, `monitor.py` |
 | `ai` | Runs scene recognition models (CLIP, etc.) | `ai_engine.py` |
 | `stabilizer` | Smooths AI predictions to reduce noise | `scene_stabilizer.py` |
 | `decision` | Detects meaningful scene transitions | `decision_engine.py` |
-| `device` | Manages hardware communication via USB serial | `serial_controller.py` |
+| `device` | Manages hardware communication via USB serial | `serial_controller.py`, `protocol.py`, `transport.py` |
+| `domain` | Shared prediction/scene types and pipeline events | `prediction.py`, `scene.py` |
 | `events` | Event bus for module communication | `event_bus.py`, `events.py` |
-| `ui` | Desktop dashboard UI (PySide6) | *(TODO)* |
+| `ui` | Settings window (PySide6) | `__main__.py`, `settings_window.py` |
 | `logger` | Logging utilities | `logger.py` |
 | `common` | Shared utilities, types, exceptions | *(TODO)* |
 
@@ -102,17 +103,20 @@ The application uses multiple threads for parallel processing:
 
 ### Configuration Structure
 
-Configuration is centralized and externalized (default in `config/loader.py`):
+Defaults live in `DEFAULT_CONFIG` (`config/loader.py`); the shipped `config.yaml`
+mirrors it exactly (a test enforces the sync). Load order — each layer optional:
 
-```python
-{
-    "capture_fps": 10,             # Frames per second for screen capture
-    "serial_port": "/dev/tty.usbserial",  # USB port for ESP32
-    "simulation": False,           # True = canned simulated device (no hardware)
-    "protocol": {"timeout_ms": 1000, "retries": 3, "heartbeat_seconds": 5},  # device link tuning
-    "ai_model": "clip"             # AI model to use (CLIP, etc.)
-}
-```
+`DEFAULT_CONFIG` ← `config.yaml` (repo root) ← `config.local.yaml` (gitignored;
+written by the settings UI, `python -m app.ui`) ← `SCENESENSE_*` env overrides
+(e.g. `SCENESENSE_CAPTURE_FPS`; repo-root `.env` is read; `decision.scene_mappings`
+is excluded) → validation (`ConfigError` names the key path and reason).
+
+Files resolve relative to the repository root (never the CWD); missing files fall
+back to code defaults. Sections: `capture_fps`, `capture_max_side`, `monitor_index`,
+`serial_port`, `simulation`, `protocol` (timeout_ms/retries/heartbeat_seconds),
+`ai_model`, `logging_config`, `stabilizer` (buffer_size, enter/exit thresholds),
+`decision` (cooldown, intensity/duration defaults, `scene_mappings`). Full
+reference: `docs/implementation/CONFIGURATION.md`.
 
 ### Key Design Principles
 

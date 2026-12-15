@@ -44,6 +44,10 @@ _REQUIRED_KEYS = ("scent", "intensity", "duration")
 
 _IDLE_POLL_S = 0.05    # loop sleep while disconnected/idle; tests assert counts, not wall-clock
 _READ_POLL_S = 0.05    # per-read timeout inside a response wait
+# The port thread retries _connect every _IDLE_POLL_S while a command is queued,
+# so an unreachable device would log connect-failure warnings ~20x/s. First
+# failure logs immediately; repeats wait this long (log-cadence hygiene).
+_CONNECT_WARN_INTERVAL_S = 10.0
 
 _ACK_NACK = frozenset({"ack", "nack"})
 _HELLO_RESPONSE = frozenset({"hello_response"})
@@ -69,6 +73,7 @@ class SerialController:
         self._disabled = False
         self._start_warned = False
         self._drop_warned = False
+        self._connect_warn_next = 0.0  # monotonic deadline for the next connect-failure warning
         protocol = self._config.get("protocol") or {}
         self._timeout_s = protocol.get("timeout_ms", 1000) / 1000.0
         self._retries = protocol.get("retries", 3)
@@ -180,18 +185,29 @@ class SerialController:
                 self._logger.warning("device loop error: %s; marking device disconnected", exc)
                 self._disconnect()
 
+    def _warn_connect_failure(self, message, *args) -> None:
+        """Throttled connect-failure warning: logs now, or not again until
+        _CONNECT_WARN_INTERVAL_S has passed. Reset on a successful connect so a
+        new failure episode warns immediately."""
+        now = time.monotonic()
+        if now < self._connect_warn_next:
+            return
+        self._connect_warn_next = now + _CONNECT_WARN_INTERVAL_S
+        self._logger.warning(message, *args)
+
     def _connect(self) -> bool:
         if self._transport is None:
             try:
                 self._transport = self._factory()
             except _IO_ERRORS as exc:
-                self._logger.warning("cannot open device transport: %s", exc)
+                self._warn_connect_failure("cannot open device transport: %s", exc)
                 return False
         if not self._transport.is_open:
-            self._logger.warning("device transport is closed; cannot connect")
+            self._warn_connect_failure("device transport is closed; cannot connect")
             return False
         if self._handshake():
             self._connected = True
+            self._connect_warn_next = 0.0
             return True
         return False
 
@@ -220,7 +236,7 @@ class SerialController:
             if resp is not None and is_hello_ready(resp):
                 self._logger.info("device handshake complete: %s", resp.get("payload"))
                 return True
-            self._logger.warning("handshake attempt %d/%d failed (device not ready)", attempt + 1, attempts)
+            self._warn_connect_failure("handshake attempt %d/%d failed (device not ready)", attempt + 1, attempts)
         return False
 
     def _send_command(self, command) -> bool:

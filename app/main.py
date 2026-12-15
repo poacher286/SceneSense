@@ -1,4 +1,5 @@
 import sys
+
 from app.bootstrap import Bootstrap
 from config.loader import ConfigError
 

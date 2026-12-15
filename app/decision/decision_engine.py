@@ -12,7 +12,7 @@ exceptions (D7).
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 DEFAULT_CONFIG = {
     "cooldown_seconds": 15,
@@ -80,7 +80,7 @@ class DecisionEngine:
                 self.event_bus.publish("SceneChangedEvent", {
                     "previous_scene": previous,
                     "current_scene": primary,
-                    "timestamp": datetime.now(timezone.utc),
+                    "timestamp": datetime.now(UTC),
                 })
                 self.logger.info(f"Scene changed: {previous} -> {primary}")
             scent = resolved["scent"]
@@ -94,7 +94,7 @@ class DecisionEngine:
                     "scent": scent,
                     "intensity": resolved["intensity"],
                     "duration": resolved["duration"],
-                    "timestamp": datetime.now(timezone.utc),
+                    "timestamp": datetime.now(UTC),
                 })
                 self.logger.info(
                     f"Scent triggered: {scent} for {primary} "
@@ -123,7 +123,7 @@ class DecisionEngine:
                 "scent": scent,
                 "intensity": resolved["intensity"],
                 "duration": resolved["duration"],
-                "timestamp": datetime.now(timezone.utc),
+                "timestamp": datetime.now(UTC),
             })
             self.logger.info(
                 f"Scent triggered: {scent} for {scene} (entered) "

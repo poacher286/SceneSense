@@ -128,7 +128,7 @@ class TestTimingIntegration:
 
         with logger.timeit("test_operation"):
             # Simulate some work
-            total = sum(range(100))
+            _ = sum(range(100))
 
         # Verify operation completed without error
 
