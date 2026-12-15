@@ -111,10 +111,12 @@ above to max drift 0.0009 across all 37 common assets.
   0.904; `sh_4` 0.852 -> 0.803). #34's last lever is closed.
 
 **Verdict: NEGATIVE** — neither candidate beats the trade above; D-002 stands.
-Issue #46 closed (measured, not deferred); #34 stays open — the Forest gap
-persists with every known lever (prompt, threshold, vocabulary, wording,
-checkpoint) exhausted; a different model family, fine-tuning, or re-grounded
-truth would be new work, not a lever on this frontier.
+Issue #46 closed (measured, not deferred); #34 closed 2026-12-15 at the
+Phase 1 closeout — the Forest gap persists with every known lever (prompt,
+threshold, vocabulary, wording, checkpoint) exhausted and stands as a
+documented, accepted limitation; a different model family, fine-tuning, or
+re-grounded truth would be new work (Phase 2 research), not a lever on this
+frontier.
 
 Evidence is local-only: calibration harness + GPU score vectors
 (`scores_gpu_b32.json`, `scores_gpu_l14_336.json`, `scores_gpu_l14_224.json`
