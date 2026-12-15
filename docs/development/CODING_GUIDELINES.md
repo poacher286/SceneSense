@@ -93,7 +93,7 @@ SceneSense follows:
 - **PEP 257** for docstrings
 - **PEP 484** for type hints
 
-Formatting is enforced automatically using **Black**.
+Formatting is performed using **Ruff** (`ruff format`).
 
 Linting is performed using **Ruff**.
 
@@ -771,8 +771,7 @@ By following consistent naming conventions, enforcing clear module boundaries, u
 | Tool | Purpose |
 |------|---------|
 | Python 3.11+ | Programming language |
-| Black | Code formatting |
-| Ruff | Linting |
+| Ruff | Code formatting (`ruff format`) and linting |
 | MyPy | Static type checking |
 | PyTest | Testing |
 | Git | Version control |
@@ -785,7 +784,7 @@ By following consistent naming conventions, enforcing clear module boundaries, u
 Before committing code:
 
 - [ ] Code follows PEP 8
-- [ ] Formatted with Black
+- [ ] Formatted with `ruff format`
 - [ ] Passes Ruff checks
 - [ ] Includes type hints
 - [ ] Public APIs documented
