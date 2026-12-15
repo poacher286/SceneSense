@@ -27,15 +27,22 @@ def test_empty_file_returns_defaults(tmp_path):
 
 
 def test_overlay_merges_partially(tmp_path):
-    loader = ConfigLoader(config_path=_write(tmp_path, data={
-        "capture_fps": 20,
-        "stabilizer": {"scene_enter_threshold": 0.40},
-    }))
+    loader = ConfigLoader(
+        config_path=_write(
+            tmp_path,
+            data={
+                "capture_fps": 20,
+                "stabilizer": {"scene_enter_threshold": 0.40},
+            },
+        )
+    )
     config = loader.load()
     assert config["capture_fps"] == 20
     assert config["stabilizer"]["scene_enter_threshold"] == 0.40
-    assert config["stabilizer"]["buffer_size"] == 3          # untouched default survives
-    assert config["stabilizer"]["scene_exit_threshold"] == 0.20  # untouched default survives
+    assert config["stabilizer"]["buffer_size"] == 3  # untouched default survives
+    assert (
+        config["stabilizer"]["scene_exit_threshold"] == 0.20
+    )  # untouched default survives
 
 
 def test_unknown_top_level_key_warns_and_is_ignored(tmp_path, caplog):
@@ -56,7 +63,9 @@ def test_load_is_cwd_independent(monkeypatch, tmp_path):
     elsewhere.mkdir()
     _write(elsewhere, data={"capture_fps": 60})
     monkeypatch.chdir(elsewhere)
-    monkeypatch.setattr("config.loader._REPO_ROOT", tmp_path)  # no config.yaml / config.local.yaml here
+    monkeypatch.setattr(
+        "config.loader._REPO_ROOT", tmp_path
+    )  # no config.yaml / config.local.yaml here
     assert ConfigLoader().load() == DEFAULT_CONFIG
 
 
@@ -74,31 +83,44 @@ BAD_CASES = [
     ({"capture_fps": 0}, "capture_fps"),
     ({"capture_fps": 61}, "capture_fps"),
     ({"capture_fps": "fast"}, "capture_fps"),
-    ({"capture_fps": True}, "capture_fps"),            # bool must not pass as int
+    ({"capture_fps": True}, "capture_fps"),  # bool must not pass as int
     ({"serial_port": 5}, "serial_port"),
     ({"ai_model": ""}, "ai_model"),
-    ({"logging_config": "loud"}, "logging_config"),   # section must be a mapping
+    ({"logging_config": "loud"}, "logging_config"),  # section must be a mapping
     ({"logging_config": {"level": "VERBOSE"}}, "level"),
     ({"logging_config": {"max_file_size_mb": 0}}, "max_file_size_mb"),
     ({"logging_config": {"keep_last_files": 0}}, "keep_last_files"),
     ({"stabilizer": {"buffer_size": 1}}, "buffer_size"),
     ({"stabilizer": {"scene_enter_threshold": 1.5}}, "scene_enter_threshold"),
     ({"stabilizer": {"scene_exit_threshold": -0.1}}, "scene_exit_threshold"),
-    ({"stabilizer": {"scene_enter_threshold": 0.2}}, "scene_enter_threshold"),  # 0.2 <= default exit 0.20
+    (
+        {"stabilizer": {"scene_enter_threshold": 0.2}},
+        "scene_enter_threshold",
+    ),  # 0.2 <= default exit 0.20
     ({"decision": {"cooldown_seconds": -1}}, "cooldown_seconds"),
     ({"decision": {"default_intensity": 1.2}}, "default_intensity"),
     ({"decision": {"default_duration": 0}}, "default_duration"),
     ({"decision": {"scene_mappings": "Forest"}}, "scene_mappings"),
     ({"decision": {"scene_mappings": {"Forest": "Pine"}}}, "Forest"),
     ({"decision": {"scene_mappings": {"Forest": {"scent": ""}}}}, "scent"),
-    ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 2.0}}}}, "intensity"),
-    ({"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "duration": 0}}}}, "duration"),
+    (
+        {
+            "decision": {
+                "scene_mappings": {"Forest": {"scent": "Pine", "intensity": 2.0}}
+            }
+        },
+        "intensity",
+    ),
+    (
+        {"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "duration": 0}}}},
+        "duration",
+    ),
     ({"simulation": "yes"}, "simulation"),
-    ({"protocol": "loud"}, "protocol"),               # section must be a mapping
+    ({"protocol": "loud"}, "protocol"),  # section must be a mapping
     ({"protocol": {"timeout_ms": 0}}, "timeout_ms"),
     ({"protocol": {"timeout_ms": "fast"}}, "timeout_ms"),
     ({"protocol": {"retries": -1}}, "retries"),
-    ({"protocol": {"retries": True}}, "retries"),     # bool must not pass as int
+    ({"protocol": {"retries": True}}, "retries"),  # bool must not pass as int
     ({"protocol": {"heartbeat_seconds": 0}}, "heartbeat_seconds"),
 ]
 
@@ -111,16 +133,25 @@ def test_invalid_values_raise_config_error(tmp_path, overlay, expected_key):
 
 
 def test_first_violation_wins_in_fixed_order(tmp_path):
-    loader = ConfigLoader(config_path=_write(tmp_path, data={"capture_fps": 0, "ai_model": ""}))
+    loader = ConfigLoader(
+        config_path=_write(tmp_path, data={"capture_fps": 0, "ai_model": ""})
+    )
     with pytest.raises(ConfigError, match="capture_fps"):
         loader.load()
 
 
 def test_valid_overlay_passes(tmp_path):
-    loader = ConfigLoader(config_path=_write(tmp_path, data={
-        "capture_fps": 20,
-        "decision": {"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 0.0}}},
-    }))
+    loader = ConfigLoader(
+        config_path=_write(
+            tmp_path,
+            data={
+                "capture_fps": 20,
+                "decision": {
+                    "scene_mappings": {"Forest": {"scent": "Pine", "intensity": 0.0}}
+                },
+            },
+        )
+    )
     config = loader.load()
     assert config["capture_fps"] == 20
     assert config["decision"]["scene_mappings"]["Forest"]["intensity"] == 0.0
@@ -129,7 +160,11 @@ def test_valid_overlay_passes(tmp_path):
 def test_protocol_defaults_present(tmp_path):
     config = ConfigLoader(config_path=tmp_path / "nope.yaml").load()
     assert config["simulation"] is False
-    assert config["protocol"] == {"timeout_ms": 1000, "retries": 3, "heartbeat_seconds": 5}
+    assert config["protocol"] == {
+        "timeout_ms": 1000,
+        "retries": 3,
+        "heartbeat_seconds": 5,
+    }
 
 
 def test_shipped_config_matches_defaults():
@@ -165,9 +200,9 @@ def test_local_overlay_merges_over_shipped(tmp_path):
     shipped = _write(tmp_path, data={"capture_fps": 15})
     _write_local(tmp_path, data={"capture_fps": 20, "simulation": True})
     config = ConfigLoader(config_path=shipped).load()
-    assert config["capture_fps"] == 20          # local wins over shipped
+    assert config["capture_fps"] == 20  # local wins over shipped
     assert config["simulation"] is True
-    assert config["capture_max_side"] == 1280   # untouched default survives
+    assert config["capture_max_side"] == 1280  # untouched default survives
 
 
 def test_local_overlay_unknown_keys_ignored(tmp_path):
@@ -183,10 +218,13 @@ def test_save_overlay_round_trip_and_replace(tmp_path):
     assert loader.load()["capture_fps"] == 20
     assert loader.load()["monitor_index"] == 0
     assert yaml.safe_load(loader.local_path.read_text(encoding="utf-8")) == {
-        "capture_fps": 20, "monitor_index": 0,
+        "capture_fps": 20,
+        "monitor_index": 0,
     }
     loader.save_overlay({"capture_fps": 25})  # whole-file replace, not append
-    assert yaml.safe_load(loader.local_path.read_text(encoding="utf-8")) == {"capture_fps": 25}
+    assert yaml.safe_load(loader.local_path.read_text(encoding="utf-8")) == {
+        "capture_fps": 25
+    }
     assert loader.load()["monitor_index"] is None
 
 

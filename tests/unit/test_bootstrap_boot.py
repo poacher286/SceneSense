@@ -152,7 +152,8 @@ def test_degraded_boot_when_stabilizer_fails(boot, capsys, caplog):
     assert "DEGRADED" in out
     assert app.stabilizer is None
     assert any(
-        r.levelno >= logging.ERROR and "Failed to initialize stabilizer" in r.getMessage()
+        r.levelno >= logging.ERROR
+        and "Failed to initialize stabilizer" in r.getMessage()
         for r in caplog.records
     )
 
@@ -168,7 +169,8 @@ def test_scene_detected_event_feeds_stabilizer(boot):
 
     app.stabilizer.process = spy
     app.event_bus.publish(
-        "SceneDetectedEvent", {"scene": "Forest", "confidence": 0.9, "scores": {"Forest": 0.9}}
+        "SceneDetectedEvent",
+        {"scene": "Forest", "confidence": 0.9, "scores": {"Forest": 0.9}},
     )
     assert {"Forest": 0.9} in calls
 
@@ -176,7 +178,9 @@ def test_scene_detected_event_feeds_stabilizer(boot):
 def test_stable_scene_logged_on_bus(boot, caplog):
     stable = []
     app = boot()
-    app.event_bus.subscribe("StableSceneDetectedEvent", lambda data: stable.append(data))
+    app.event_bus.subscribe(
+        "StableSceneDetectedEvent", lambda data: stable.append(data)
+    )
     with caplog.at_level(logging.INFO):
         for _ in range(5):
             app.event_bus.publish(
@@ -400,9 +404,15 @@ def test_decision_engine_wired_on_happy_boot(boot):
     app.event_bus.subscribe("ScentTriggered", scents.append)
     app.event_bus.publish(
         "StableSceneDetectedEvent",
-        {"primary": "Forest", "entered": ["Forest"], "exited": [],
-         "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
-         "timestamp": datetime.now(UTC)},
+        {
+            "primary": "Forest",
+            "entered": ["Forest"],
+            "exited": [],
+            "scores": {"Forest": 0.9},
+            "scene": "Forest",
+            "confidence": 0.9,
+            "timestamp": datetime.now(UTC),
+        },
     )
     assert len(changes) == 1
     assert changes[0]["previous_scene"] is None
@@ -431,9 +441,15 @@ def test_degraded_boot_when_decision_engine_fails(boot, capsys, caplog):
     # Green pin: a degraded boot must not raise when stable scenes arrive.
     app.event_bus.publish(
         "StableSceneDetectedEvent",
-        {"primary": "Forest", "entered": ["Forest"], "exited": [],
-         "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
-         "timestamp": datetime.now(UTC)},
+        {
+            "primary": "Forest",
+            "entered": ["Forest"],
+            "exited": [],
+            "scores": {"Forest": 0.9},
+            "scene": "Forest",
+            "confidence": 0.9,
+            "timestamp": datetime.now(UTC),
+        },
     )
 
 
@@ -456,9 +472,15 @@ def test_scene_changed_publish_is_warning_free(boot, caplog):
     with caplog.at_level(logging.WARNING):
         app.event_bus.publish(
             "StableSceneDetectedEvent",
-            {"primary": "Forest", "entered": ["Forest"], "exited": [],
-             "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
-             "timestamp": datetime.now(UTC)},
+            {
+                "primary": "Forest",
+                "entered": ["Forest"],
+                "exited": [],
+                "scores": {"Forest": 0.9},
+                "scene": "Forest",
+                "confidence": 0.9,
+                "timestamp": datetime.now(UTC),
+            },
         )
     assert len(changes) == 1
     assert not any("No subscribers" in r.getMessage() for r in caplog.records)

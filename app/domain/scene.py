@@ -11,7 +11,7 @@ class StableScene:
 
     scene: str
     confidence: float
-    votes: int                     # Number of predictions supporting this scene
+    votes: int  # Number of predictions supporting this scene
     timestamp: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
 
 

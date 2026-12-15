@@ -1,4 +1,5 @@
 """python -m app.ui — standalone settings editor (issue #28)."""
+
 import sys
 
 from PySide6.QtWidgets import QApplication

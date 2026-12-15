@@ -55,7 +55,9 @@ def test_parse_message_rejects_garbage():  # Review Focus #5 (protocol side)
 
 def test_response_helpers():
     assert is_hello_ready({"type": "hello_response", "payload": {"status": "ready"}})
-    assert not is_hello_ready({"type": "hello_response", "payload": {"status": "booting"}})
+    assert not is_hello_ready(
+        {"type": "hello_response", "payload": {"status": "booting"}}
+    )
     assert ack_matches({"type": "ack", "id": "cmd-1"}, "cmd-1")
     assert not ack_matches({"type": "ack", "id": "cmd-1"}, "cmd-2")
     assert nack_matches({"type": "nack", "id": "cmd-1"}, "cmd-1")
@@ -64,7 +66,16 @@ def test_response_helpers():
 
 
 def test_error_codes_are_the_protocol_nine():
-    assert ERROR_CODES == frozenset({
-        "invalid_json", "invalid_command", "invalid_payload", "invalid_cartridge",
-        "invalid_duration", "invalid_intensity", "busy", "timeout", "internal_error",
-    })
+    assert ERROR_CODES == frozenset(
+        {
+            "invalid_json",
+            "invalid_command",
+            "invalid_payload",
+            "invalid_cartridge",
+            "invalid_duration",
+            "invalid_intensity",
+            "busy",
+            "timeout",
+            "internal_error",
+        }
+    )

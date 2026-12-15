@@ -50,7 +50,9 @@ class EventBus:
         self._subscribers: dict[str, list[Callable]] = {}
         self._metrics: dict[str, EventMetrics] = {}
         self.logger = logger or Logger("app.events.event_bus")
-        self._metrics_history: list[EventMetricsSnapshot] = deque(maxlen=100)  # Keep last 100 snapshots
+        self._metrics_history: list[EventMetricsSnapshot] = deque(
+            maxlen=100
+        )  # Keep last 100 snapshots
 
     def subscribe(self, event_name: str, callback: Callable) -> int:
         """
@@ -77,7 +79,9 @@ class EventBus:
                 self._metrics[event_name] = EventMetrics(event_name=event_name)
             self._metrics[event_name].subscribers_count += 1
 
-            self.logger.debug(f"Subscribed to '{event_name}' (subscribers: {len(self._subscribers[event_name])})")
+            self.logger.debug(
+                f"Subscribed to '{event_name}' (subscribers: {len(self._subscribers[event_name])})"
+            )
             return subscriber_id
 
     def unsubscribe(self, event_name: str, subscriber_id: int) -> bool:
@@ -96,7 +100,9 @@ class EventBus:
             for index, (sid, callback) in enumerate(subscribers):
                 if sid == subscriber_id:
                     subscribers.pop(index)
-                    self.logger.debug(f"Unsubscribed from '{event_name}' (removed {callback.__name__ if hasattr(callback, '__name__') else 'callback'})")
+                    self.logger.debug(
+                        f"Unsubscribed from '{event_name}' (removed {callback.__name__ if hasattr(callback, '__name__') else 'callback'})"
+                    )
                     return True
             return False
 
@@ -142,14 +148,20 @@ class EventBus:
                 self._metrics[event_name].publish_count += 1
                 self._metrics[event_name].total_publish_time_ms += publish_time_ms
                 self._metrics[event_name].average_publish_time_ms = (
-                    self._metrics[event_name].total_publish_time_ms / self._metrics[event_name].publish_count
-                    if self._metrics[event_name].publish_count > 0 else 0.0
+                    self._metrics[event_name].total_publish_time_ms
+                    / self._metrics[event_name].publish_count
+                    if self._metrics[event_name].publish_count > 0
+                    else 0.0
                 )
                 self._metrics[event_name].last_publish_time = end_time
 
         # Log event if DEBUG level enabled
         if self.logger.level <= logging.DEBUG:
-            method = getattr(self, "_last_method", "unknown") if hasattr(self, "_last_method") else "unknown"
+            method = (
+                getattr(self, "_last_method", "unknown")
+                if hasattr(self, "_last_method")
+                else "unknown"
+            )
             self.logger.debug(
                 f"Event '{event_name}' published to {len(subscribers)} subscriber(s) - {publish_time_ms:.3f}ms ({method})",
                 extra={
@@ -205,7 +217,12 @@ class EventBus:
                         "subscribers_count": metrics.subscribers_count,
                         "total_publish_time_ms": metrics.total_publish_time_ms,
                     }
-                return {"all_events": all_events, "total_events_published": sum(m.publish_count for m in self._metrics.values())}
+                return {
+                    "all_events": all_events,
+                    "total_events_published": sum(
+                        m.publish_count for m in self._metrics.values()
+                    ),
+                }
 
             if event_name in self._metrics:
                 metrics = self._metrics[event_name]
@@ -230,7 +247,7 @@ class EventBus:
     def metrics(self) -> dict[str, EventMetrics]:
         """Get copy of current metrics dictionary."""
         with self._lock:
-            return dict(self._metrics) if hasattr(self, '_metrics') else {}
+            return dict(self._metrics) if hasattr(self, "_metrics") else {}
 
 
 # Store in module level for easy access

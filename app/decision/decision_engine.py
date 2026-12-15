@@ -26,12 +26,14 @@ DEFAULT_CONFIG = {
 class DecisionEngine:
     """Rule layer between the stabilizer and scent outputs (SS-007 D1)."""
 
-    def __init__(self, event_bus, config: dict | None = None, logger=None,
-                 now_fn=time.monotonic):
+    def __init__(
+        self, event_bus, config: dict | None = None, logger=None, now_fn=time.monotonic
+    ):
         self.config = {**DEFAULT_CONFIG, **(config or {})}
         self.event_bus = event_bus
         self.logger = (
-            logger if logger is not None
+            logger
+            if logger is not None
             else logging.getLogger("app.decision.decision_engine")
         )
         self.now_fn = now_fn
@@ -42,7 +44,7 @@ class DecisionEngine:
     def on_stable_scene(self, data: dict) -> None:
         if not isinstance(data, dict) or "primary" not in data:
             self.logger.warning(f"Ignoring stable scene with invalid payload: {data!r}")
-            return                                              # rule 1a (Review Focus #1)
+            return  # rule 1a (Review Focus #1)
         primary = data["primary"]
         entered = data.get("entered") or []
         scores = data.get("scores") or {}
@@ -73,29 +75,35 @@ class DecisionEngine:
             self.logger.debug(f"Duplicate scene suppressed: {primary}")
             fires = False
         if fires:
-            resolved = self._resolve_scent(primary)                    # rule 4
-            if primary != self._current_scene:                         # rule 3
+            resolved = self._resolve_scent(primary)  # rule 4
+            if primary != self._current_scene:  # rule 3
                 previous = self._current_scene
                 self._current_scene = primary
-                self.event_bus.publish("SceneChangedEvent", {
-                    "previous_scene": previous,
-                    "current_scene": primary,
-                    "timestamp": datetime.now(UTC),
-                })
+                self.event_bus.publish(
+                    "SceneChangedEvent",
+                    {
+                        "previous_scene": previous,
+                        "current_scene": primary,
+                        "timestamp": datetime.now(UTC),
+                    },
+                )
                 self.logger.info(f"Scene changed: {previous} -> {primary}")
             scent = resolved["scent"]
             now = self.now_fn()
             if self._cooldown_active(scent, now):
                 self.logger.debug(f"Scent suppressed by cooldown: {scent}")
             else:
-                self._last_scent_emit[scent] = now                     # emission anchor (D4)
-                self.event_bus.publish("ScentTriggered", {
-                    "scene": primary,
-                    "scent": scent,
-                    "intensity": resolved["intensity"],
-                    "duration": resolved["duration"],
-                    "timestamp": datetime.now(UTC),
-                })
+                self._last_scent_emit[scent] = now  # emission anchor (D4)
+                self.event_bus.publish(
+                    "ScentTriggered",
+                    {
+                        "scene": primary,
+                        "scent": scent,
+                        "intensity": resolved["intensity"],
+                        "duration": resolved["duration"],
+                        "timestamp": datetime.now(UTC),
+                    },
+                )
                 self.logger.info(
                     f"Scent triggered: {scent} for {primary} "
                     f"(intensity={resolved['intensity']}, duration={resolved['duration']}s)"
@@ -118,13 +126,16 @@ class DecisionEngine:
                 self.logger.debug(f"Scent suppressed by cooldown: {scent}")
                 continue
             self._last_scent_emit[scent] = now
-            self.event_bus.publish("ScentTriggered", {
-                "scene": scene,
-                "scent": scent,
-                "intensity": resolved["intensity"],
-                "duration": resolved["duration"],
-                "timestamp": datetime.now(UTC),
-            })
+            self.event_bus.publish(
+                "ScentTriggered",
+                {
+                    "scene": scene,
+                    "scent": scent,
+                    "intensity": resolved["intensity"],
+                    "duration": resolved["duration"],
+                    "timestamp": datetime.now(UTC),
+                },
+            )
             self.logger.info(
                 f"Scent triggered: {scent} for {scene} (entered) "
                 f"(intensity={resolved['intensity']}, duration={resolved['duration']}s)"
@@ -144,8 +155,12 @@ class DecisionEngine:
         duration = entry.get("duration")
         return {
             "scent": entry["scent"],
-            "intensity": self.config["default_intensity"] if intensity is None else intensity,
-            "duration": self.config["default_duration"] if duration is None else duration,
+            "intensity": self.config["default_intensity"]
+            if intensity is None
+            else intensity,
+            "duration": self.config["default_duration"]
+            if duration is None
+            else duration,
         }
 
     def _cooldown_active(self, scent: str, now: float) -> bool:
@@ -156,7 +171,9 @@ class DecisionEngine:
         """Keep only valid entries: dict, non-empty str scent, intensity a float in
         0.0..1.0 when present, duration > 0 when present. Invalid -> warning, skipped."""
         if not isinstance(raw, dict) or not raw:
-            self.logger.warning("No scene mappings configured; all scenes will be ignored.")
+            self.logger.warning(
+                "No scene mappings configured; all scenes will be ignored."
+            )
             return {}
         valid = {}
         for scene, entry in raw.items():

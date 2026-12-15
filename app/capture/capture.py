@@ -11,7 +11,9 @@ from app.capture.monitor import MonitorManager
 
 
 class ScreenCapture:
-    def __init__(self, logger=None, capture_max_side=1280, metrics=None, monitor_index=None):
+    def __init__(
+        self, logger=None, capture_max_side=1280, metrics=None, monitor_index=None
+    ):
         self.capture_max_side = capture_max_side
         self.metrics = metrics
         self.sct = mss()
@@ -22,6 +24,7 @@ class ScreenCapture:
             self.logger = logger
         else:
             from app.logger.logger import Logger
+
             self.logger = Logger("app.capture.capture")
 
     def print_monitor_info(self):

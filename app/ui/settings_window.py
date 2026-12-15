@@ -19,10 +19,14 @@ from config.loader import ConfigError, ConfigLoader
 
 
 class SettingsWindow(QWidget):
-    def __init__(self, loader=None, port_provider=None, monitor_provider=None, parent=None):
+    def __init__(
+        self, loader=None, port_provider=None, monitor_provider=None, parent=None
+    ):
         super().__init__(parent)
         self.loader = loader if loader is not None else ConfigLoader()
-        self.port_provider = port_provider if port_provider is not None else self._default_ports
+        self.port_provider = (
+            port_provider if port_provider is not None else self._default_ports
+        )
         self.monitor_provider = (
             monitor_provider if monitor_provider is not None else self._default_monitors
         )

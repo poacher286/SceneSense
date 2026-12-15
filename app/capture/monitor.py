@@ -4,7 +4,6 @@ from config.loader import ConfigError  # config imports nothing from app — no 
 
 
 class MonitorManager:
-
     def __init__(self):
 
         self.sct = mss()

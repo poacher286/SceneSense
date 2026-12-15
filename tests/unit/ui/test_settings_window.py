@@ -18,6 +18,7 @@ from config.loader import ConfigError, ConfigLoader
 @pytest.fixture(scope="module")
 def qapp():
     from PySide6.QtWidgets import QApplication
+
     return QApplication.instance() or QApplication([])
 
 
@@ -40,7 +41,7 @@ def test_window_saves_overlay(qapp, tmp_path):
     saved = yaml.safe_load(w.loader.local_path.read_text(encoding="utf-8"))
     assert saved == {
         "capture_fps": 20,
-        "monitor_index": None,   # Auto
+        "monitor_index": None,  # Auto
         "serial_port": "COM3",
         "simulation": True,
     }

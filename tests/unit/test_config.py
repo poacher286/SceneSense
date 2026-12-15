@@ -7,6 +7,7 @@ from config.loader import ConfigLoader
 
 def test_capture_max_side_validated(tmp_path, monkeypatch):
     import config.loader
+
     (tmp_path / "config.yaml").write_text("capture_max_side: 100\n", encoding="utf-8")
     monkeypatch.setattr(config.loader, "_REPO_ROOT", tmp_path)
     with pytest.raises(config.loader.ConfigError) as excinfo:

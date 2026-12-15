@@ -13,10 +13,17 @@ class _StubLogger:
 
     level = logging.INFO
 
-    def debug(self, *args, **kwargs): pass
-    def info(self, *args, **kwargs): pass
-    def warning(self, *args, **kwargs): pass
-    def error(self, *args, **kwargs): pass
+    def debug(self, *args, **kwargs):
+        pass
+
+    def info(self, *args, **kwargs):
+        pass
+
+    def warning(self, *args, **kwargs):
+        pass
+
+    def error(self, *args, **kwargs):
+        pass
 
 
 def _bus():
@@ -184,7 +191,9 @@ def test_concurrent_subscribe_unsubscribe_does_not_raise():
         try:
             for _ in range(300):
                 result = bus.publish("RaceEvent", {})
-                assert result is None or result.startswith("Event 'RaceEvent' has no subscribers")
+                assert result is None or result.startswith(
+                    "Event 'RaceEvent' has no subscribers"
+                )
         except Exception as exc:  # noqa: BLE001 — test collects thread failures
             errors.append(exc)
 
@@ -257,4 +266,6 @@ def test_stale_subscriber_id_never_removes_another_callback():
     a_id = bus.subscribe("E", lambda _d: None)
     bus.subscribe("E", lambda _d: None)
     assert bus.unsubscribe("E", a_id) is True
-    assert bus.unsubscribe("E", a_id) is False  # positional ids would pop the live second callback
+    assert (
+        bus.unsubscribe("E", a_id) is False
+    )  # positional ids would pop the live second callback

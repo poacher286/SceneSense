@@ -11,10 +11,19 @@ from datetime import UTC, datetime
 PROTOCOL_VERSION = "1.0"
 
 # Stable error codes per PROTOCOL.md; firmware must not invent new ones.
-ERROR_CODES = frozenset({
-    "invalid_json", "invalid_command", "invalid_payload", "invalid_cartridge",
-    "invalid_duration", "invalid_intensity", "busy", "timeout", "internal_error",
-})
+ERROR_CODES = frozenset(
+    {
+        "invalid_json",
+        "invalid_command",
+        "invalid_payload",
+        "invalid_cartridge",
+        "invalid_duration",
+        "invalid_intensity",
+        "busy",
+        "timeout",
+        "internal_error",
+    }
+)
 
 
 class MessageIds:
@@ -42,11 +51,17 @@ def build_hello(message_id: str, client: str = "SceneSense") -> dict:
     }
 
 
-def build_activate(message_id: str, cartridge: str, intensity: int, duration: float) -> dict:
+def build_activate(
+    message_id: str, cartridge: str, intensity: int, duration: float
+) -> dict:
     return {
         "id": message_id,
         "type": "activate",
-        "payload": {"cartridge": cartridge, "intensity": intensity, "duration": duration},
+        "payload": {
+            "cartridge": cartridge,
+            "intensity": intensity,
+            "duration": duration,
+        },
         "timestamp": iso_timestamp(),
     }
 

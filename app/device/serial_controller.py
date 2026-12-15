@@ -42,8 +42,10 @@ SCENT_TO_CARTRIDGE = {
 QUEUE_MAX = 32
 _REQUIRED_KEYS = ("scent", "intensity", "duration")
 
-_IDLE_POLL_S = 0.05    # loop sleep while disconnected/idle; tests assert counts, not wall-clock
-_READ_POLL_S = 0.05    # per-read timeout inside a response wait
+_IDLE_POLL_S = (
+    0.05  # loop sleep while disconnected/idle; tests assert counts, not wall-clock
+)
+_READ_POLL_S = 0.05  # per-read timeout inside a response wait
 # The port thread retries _connect every _IDLE_POLL_S while a command is queued,
 # so an unreachable device would log connect-failure warnings ~20x/s. First
 # failure logs immediately; repeats wait this long (log-cadence hygiene).
@@ -64,7 +66,7 @@ class SerialController:
         self._queue = queue.Queue(maxsize=QUEUE_MAX)
         self._simulation = bool(self._config.get("simulation", False))
         self._injected_transport = transport
-        self._transport = None          # materialized on first need (port thread)
+        self._transport = None  # materialized on first need (port thread)
         self._ids = MessageIds()
         self._stop_event = threading.Event()
         self._thread = None
@@ -73,7 +75,9 @@ class SerialController:
         self._disabled = False
         self._start_warned = False
         self._drop_warned = False
-        self._connect_warn_next = 0.0  # monotonic deadline for the next connect-failure warning
+        self._connect_warn_next = (
+            0.0  # monotonic deadline for the next connect-failure warning
+        )
         protocol = self._config.get("protocol") or {}
         self._timeout_s = protocol.get("timeout_ms", 1000) / 1000.0
         self._retries = protocol.get("retries", 3)
@@ -87,21 +91,28 @@ class SerialController:
         if self._disabled:
             if not self._drop_warned:
                 self._drop_warned = True
-                self._logger.warning("scent command dropped: device disabled (simulation off)")
+                self._logger.warning(
+                    "scent command dropped: device disabled (simulation off)"
+                )
             return
         if not isinstance(data, dict) or any(key not in data for key in _REQUIRED_KEYS):
-            self._logger.warning("ScentTriggered event missing required keys; ignored: %r", data)
+            self._logger.warning(
+                "ScentTriggered event missing required keys; ignored: %r", data
+            )
             return
         cartridge = SCENT_TO_CARTRIDGE.get(data["scent"])
         if cartridge is None:
-            self._logger.warning("No cartridge mapping for scent %r; command dropped", data["scent"])
+            self._logger.warning(
+                "No cartridge mapping for scent %r; command dropped", data["scent"]
+            )
             return
         try:
             intensity = max(0, min(100, round(float(data["intensity"]) * 100)))
             duration = float(data["duration"])
         except (TypeError, ValueError):
             self._logger.warning(
-                "ScentTriggered event has non-numeric intensity/duration; ignored: %r", data
+                "ScentTriggered event has non-numeric intensity/duration; ignored: %r",
+                data,
             )
             return
         self._enqueue((cartridge, intensity, duration))
@@ -110,9 +121,13 @@ class SerialController:
         try:
             self._queue.put_nowait(command)
         except queue.Full:
-            with contextlib.suppress(queue.Empty):  # pragma: no cover — Full implies non-empty
+            with contextlib.suppress(
+                queue.Empty
+            ):  # pragma: no cover — Full implies non-empty
                 self._queue.get_nowait()  # discard the oldest pending command
-            self._logger.warning("Command queue full (%d); dropped oldest scent command", QUEUE_MAX)
+            self._logger.warning(
+                "Command queue full (%d); dropped oldest scent command", QUEUE_MAX
+            )
             self._queue.put_nowait(command)
 
     # -- lifecycle ------------------------------------------------------------
@@ -132,7 +147,9 @@ class SerialController:
             return
         self._stop_event = threading.Event()
         self._ids = MessageIds()
-        self._thread = threading.Thread(target=self._run, name="device-serial", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, name="device-serial", daemon=True
+        )
         self._running = True
         self._thread.start()
 
@@ -182,7 +199,9 @@ class SerialController:
                 else:
                     self._stop_event.wait(min(due_in, _IDLE_POLL_S))
             except Exception as exc:  # noqa: BLE001 — last-resort net: an escaped exception would kill the port thread and silently disable the device
-                self._logger.warning("device loop error: %s; marking device disconnected", exc)
+                self._logger.warning(
+                    "device loop error: %s; marking device disconnected", exc
+                )
                 self._disconnect()
 
     def _warn_connect_failure(self, message, *args) -> None:
@@ -226,7 +245,12 @@ class SerialController:
         attempts = 1 + self._retries
         for attempt in range(attempts):
             msg = build_hello(self._ids.next())
-            self._logger.info("hello %s sent (handshake attempt %d/%d)", msg["id"], attempt + 1, attempts)
+            self._logger.info(
+                "hello %s sent (handshake attempt %d/%d)",
+                msg["id"],
+                attempt + 1,
+                attempts,
+            )
             if not self._write(msg):
                 return False
             # hello_response matched by TYPE only: a late "ready" means the
@@ -236,7 +260,11 @@ class SerialController:
             if resp is not None and is_hello_ready(resp):
                 self._logger.info("device handshake complete: %s", resp.get("payload"))
                 return True
-            self._warn_connect_failure("handshake attempt %d/%d failed (device not ready)", attempt + 1, attempts)
+            self._warn_connect_failure(
+                "handshake attempt %d/%d failed (device not ready)",
+                attempt + 1,
+                attempts,
+            )
         return False
 
     def _send_command(self, command) -> bool:
@@ -244,10 +272,15 @@ class SerialController:
         msg_id = self._ids.next()
         attempts = 1 + self._retries
         for attempt in range(attempts):
-            msg = build_activate(msg_id, cartridge, intensity, duration)  # SAME id on retries
+            msg = build_activate(
+                msg_id, cartridge, intensity, duration
+            )  # SAME id on retries
             self._logger.info(
                 "activate %s sent (cartridge %s, attempt %d/%d)",
-                msg_id, cartridge, attempt + 1, attempts,
+                msg_id,
+                cartridge,
+                attempt + 1,
+                attempts,
             )
             if not self._write(msg):
                 return False
@@ -257,27 +290,41 @@ class SerialController:
             if resp.get("type") == "ack":
                 self._logger.info("activate %s acknowledged", msg_id)
                 return True
-            self._logger.warning("device NACKed activate %s: %s", msg_id, nack_error_code(resp))
+            self._logger.warning(
+                "device NACKed activate %s: %s", msg_id, nack_error_code(resp)
+            )
             return False  # NACK is definitive: never retried
-        self._logger.warning("activate %s timed out after %d attempts; reconnecting", msg_id, attempts)
+        self._logger.warning(
+            "activate %s timed out after %d attempts; reconnecting", msg_id, attempts
+        )
         self._reconnect()
         if not self._connected:
-            self._logger.warning("giving up on activate %s (cartridge %s): reconnect failed", msg_id, cartridge)
+            self._logger.warning(
+                "giving up on activate %s (cartridge %s): reconnect failed",
+                msg_id,
+                cartridge,
+            )
             return False
         resend_id = self._ids.next()
         msg = build_activate(resend_id, cartridge, intensity, duration)  # FRESH id
         self._logger.info("activate %s resent after reconnect", resend_id)
         if not self._write(msg):
-            self._logger.warning("giving up on activate %s (cartridge %s)", msg_id, cartridge)
+            self._logger.warning(
+                "giving up on activate %s (cartridge %s)", msg_id, cartridge
+            )
             return False
         resp = self._wait_for(_ACK_NACK, self._timeout_s, resend_id)
         if resp is not None and resp.get("type") == "ack":
             self._logger.info("resent activate %s acknowledged", resend_id)
             return True
         if resp is not None:
-            self._logger.warning("device NACKed resent activate %s: %s", resend_id, nack_error_code(resp))
+            self._logger.warning(
+                "device NACKed resent activate %s: %s", resend_id, nack_error_code(resp)
+            )
             return False
-        self._logger.warning("giving up on activate %s (cartridge %s) after resend", msg_id, cartridge)
+        self._logger.warning(
+            "giving up on activate %s (cartridge %s) after resend", msg_id, cartridge
+        )
         return False
 
     def _send_heartbeat(self) -> None:
@@ -287,7 +334,9 @@ class SerialController:
             return
         resp = self._wait_for(_HB_RESPONSE, self._timeout_s, msg["id"])
         if resp is None:
-            self._logger.warning("heartbeat %s timed out; marking device disconnected", msg["id"])
+            self._logger.warning(
+                "heartbeat %s timed out; marking device disconnected", msg["id"]
+            )
             self._disconnect()
         else:
             self._logger.debug("heartbeat %s acknowledged", msg["id"])
@@ -327,7 +376,11 @@ class SerialController:
             if msg.get("type") not in wanted_types:
                 continue
             if msg_id is not None and msg.get("id") != msg_id:
-                self._logger.debug("ignoring unsolicited %r while waiting for %s", msg.get("type"), msg_id)
+                self._logger.debug(
+                    "ignoring unsolicited %r while waiting for %s",
+                    msg.get("type"),
+                    msg_id,
+                )
                 continue
             return msg
         return None

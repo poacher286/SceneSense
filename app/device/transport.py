@@ -68,19 +68,29 @@ class SimulatedTransport:
     def write_line(self, line: str) -> None:
         msg = parse_message(line)
         if msg is None:
-            self._respond({"id": "cmd-0", "type": "nack",
-                           "payload": {"error": "invalid_json"}})
+            self._respond(
+                {"id": "cmd-0", "type": "nack", "payload": {"error": "invalid_json"}}
+            )
             return
         msg_id = msg.get("id")
         if not isinstance(msg_id, str):
-            self._respond({"id": "cmd-0", "type": "nack",
-                           "payload": {"error": "invalid_payload"}})
+            self._respond(
+                {"id": "cmd-0", "type": "nack", "payload": {"error": "invalid_payload"}}
+            )
             return
         msg_type = msg.get("type")
         if msg_type == "hello":
-            self._respond({"id": msg_id, "type": "hello_response",
-                           "payload": {"device": "ESP32", "firmware": "1.0.0",
-                                       "status": "ready"}})
+            self._respond(
+                {
+                    "id": msg_id,
+                    "type": "hello_response",
+                    "payload": {
+                        "device": "ESP32",
+                        "firmware": "1.0.0",
+                        "status": "ready",
+                    },
+                }
+            )
         elif msg_type == "heartbeat":
             self._respond({"id": msg_id, "type": "heartbeat_response"})
         else:

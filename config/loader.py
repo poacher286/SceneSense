@@ -18,38 +18,36 @@ _LOCAL_FILENAME = "config.local.yaml"
 DEFAULT_CONFIG = {
     "capture_fps": 10,
     "capture_max_side": 1280,
-    "monitor_index": None,                 # 0-based physical monitor index; None = primary (Auto)
+    "monitor_index": None,  # 0-based physical monitor index; None = primary (Auto)
     "serial_port": "/dev/tty.usbserial",
-    "simulation": False,                  # True = simulated device transport (no hardware)
-    "protocol": {                         # PROTOCOL.md v1.0 wire settings (issue #19)
-        "timeout_ms": 1000,               # Per-attempt response wait
-        "retries": 3,                     # Same-id resends after the initial send
-        "heartbeat_seconds": 5,           # Idle heartbeat interval
+    "simulation": False,  # True = simulated device transport (no hardware)
+    "protocol": {  # PROTOCOL.md v1.0 wire settings (issue #19)
+        "timeout_ms": 1000,  # Per-attempt response wait
+        "retries": 3,  # Same-id resends after the initial send
+        "heartbeat_seconds": 5,  # Idle heartbeat interval
     },
     "ai_model": "clip",
     # Logging configuration
     "logging_config": {
-        "level": "INFO",                    # DEBUG | INFO | WARNING | ERROR | CRITICAL
-        "console_format": True,             # Enable colorized console output
+        "level": "INFO",  # DEBUG | INFO | WARNING | ERROR | CRITICAL
+        "console_format": True,  # Enable colorized console output
         "file_output": "logs/scenesense/",  # CWD-relative; absolute breaks non-Windows (CI: /logs denied)
-        "file_name": "app.log",             # Base log filename
-        "max_file_size_mb": 10,             # Rotate at this size (MB)
-        "keep_last_files": 5,               # Keep N rotated files
-        "performance_profiling": True       # Enable timing hooks for critical operations
+        "file_name": "app.log",  # Base log filename
+        "max_file_size_mb": 10,  # Rotate at this size (MB)
+        "keep_last_files": 5,  # Keep N rotated files
+        "performance_profiling": True,  # Enable timing hooks for critical operations
     },
-
-    "stabilizer": {                         # Per-label presence tracking (SS-011)
-        "buffer_size": 3,                   # Rolling window length (per-label quorum)
-        "scene_enter_threshold": 0.35,      # ALL window frames >= this -> label enters (calibration-tentative)
-        "scene_exit_threshold": 0.20,       # ALL window frames < this -> label exits; < enter = hysteresis band
+    "stabilizer": {  # Per-label presence tracking (SS-011)
+        "buffer_size": 3,  # Rolling window length (per-label quorum)
+        "scene_enter_threshold": 0.35,  # ALL window frames >= this -> label enters (calibration-tentative)
+        "scene_exit_threshold": 0.20,  # ALL window frames < this -> label exits; < enter = hysteresis band
     },
-
-    "decision": {                         # Scent trigger rules (SS-007; DECISION_ENGINE.md + SCENT_MAPING.md)
-        "cooldown_seconds": 15,           # Per-scent re-trigger cooldown
-        "ignore_duplicates": True,        # Skip re-triggers for same scene
-        "default_intensity": 0.40,        # Fallback if a mapping entry omits intensity
-        "default_duration": 2.5,          # Fallback if a mapping entry omits duration
-        "scene_mappings": {               # SCENT_MAPING.md table
+    "decision": {  # Scent trigger rules (SS-007; DECISION_ENGINE.md + SCENT_MAPING.md)
+        "cooldown_seconds": 15,  # Per-scent re-trigger cooldown
+        "ignore_duplicates": True,  # Skip re-triggers for same scene
+        "default_intensity": 0.40,  # Fallback if a mapping entry omits intensity
+        "default_duration": 2.5,  # Fallback if a mapping entry omits duration
+        "scene_mappings": {  # SCENT_MAPING.md table
             "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2.0},
             "Rain": {"scent": "Petrichor", "intensity": 0.45, "duration": 3.0},
             "Ocean": {"scent": "SeaBreeze", "intensity": 0.30, "duration": 2.0},
@@ -135,9 +133,7 @@ def _apply_env_overrides(config, env, logger):
                 )
             value = float(raw)
             if not math.isfinite(value):
-                raise ConfigError(
-                    f"{name}: must be finite for '{path}' (got {raw!r})"
-                )
+                raise ConfigError(f"{name}: must be finite for '{path}' (got {raw!r})")
         else:
             value = raw
         parts = path.split(".")
@@ -181,11 +177,15 @@ def _validate(config: dict) -> None:
 
     side = config["capture_max_side"]
     if not _is_int(side) or not 256 <= side <= 3840:
-        raise ConfigError(f"capture_max_side: must be an integer 256-3840 (got {side!r})")
+        raise ConfigError(
+            f"capture_max_side: must be an integer 256-3840 (got {side!r})"
+        )
 
     index = config["monitor_index"]
     if index is not None and (not _is_int(index) or index < 0):
-        raise ConfigError(f"monitor_index: must be null or an integer >= 0 (got {index!r})")
+        raise ConfigError(
+            f"monitor_index: must be null or an integer >= 0 (got {index!r})"
+        )
 
     port = config["serial_port"]
     if port is not None and not isinstance(port, str):
@@ -197,16 +197,24 @@ def _validate(config: dict) -> None:
 
     protocol = config["protocol"]
     if not isinstance(protocol, dict):
-        raise ConfigError(f"protocol: must be a mapping (got {type(protocol).__name__})")
+        raise ConfigError(
+            f"protocol: must be a mapping (got {type(protocol).__name__})"
+        )
     timeout_ms = protocol["timeout_ms"]
     if not _is_number(timeout_ms) or not timeout_ms > 0:
-        raise ConfigError(f"protocol.timeout_ms: must be a number > 0 (got {timeout_ms!r})")
+        raise ConfigError(
+            f"protocol.timeout_ms: must be a number > 0 (got {timeout_ms!r})"
+        )
     retries = protocol["retries"]
     if not _is_int(retries) or retries < 0:
-        raise ConfigError(f"protocol.retries: must be an integer >= 0 (got {retries!r})")
+        raise ConfigError(
+            f"protocol.retries: must be an integer >= 0 (got {retries!r})"
+        )
     heartbeat = protocol["heartbeat_seconds"]
     if not _is_number(heartbeat) or not heartbeat > 0:
-        raise ConfigError(f"protocol.heartbeat_seconds: must be a number > 0 (got {heartbeat!r})")
+        raise ConfigError(
+            f"protocol.heartbeat_seconds: must be a number > 0 (got {heartbeat!r})"
+        )
 
     model = config["ai_model"]
     if not isinstance(model, str) or not model:
@@ -224,7 +232,9 @@ def _validate(config: dict) -> None:
         )
     max_size = logging_config["max_file_size_mb"]
     if not _is_number(max_size) or not max_size > 0:
-        raise ConfigError(f"logging_config.max_file_size_mb: must be > 0 (got {max_size!r})")
+        raise ConfigError(
+            f"logging_config.max_file_size_mb: must be > 0 (got {max_size!r})"
+        )
     keep = logging_config["keep_last_files"]
     if not _is_int(keep) or keep < 1:
         raise ConfigError(
@@ -259,7 +269,9 @@ def _validate(config: dict) -> None:
 
     decision = config["decision"]
     if not isinstance(decision, dict):
-        raise ConfigError(f"decision: must be a mapping (got {type(decision).__name__})")
+        raise ConfigError(
+            f"decision: must be a mapping (got {type(decision).__name__})"
+        )
     cooldown = decision["cooldown_seconds"]
     if not _is_number(cooldown) or cooldown < 0:
         raise ConfigError(
@@ -288,12 +300,12 @@ def _validate(config: dict) -> None:
     for scene, entry in mappings.items():
         path = f"decision.scene_mappings.{scene}"
         if not isinstance(entry, dict):
-            raise ConfigError(
-                f"{path}: must be a mapping (got {type(entry).__name__})"
-            )
+            raise ConfigError(f"{path}: must be a mapping (got {type(entry).__name__})")
         scent = entry.get("scent")
         if not isinstance(scent, str) or not scent:
-            raise ConfigError(f"{path}.scent: must be a non-empty string (got {scent!r})")
+            raise ConfigError(
+                f"{path}.scent: must be a non-empty string (got {scent!r})"
+            )
         intensity = entry.get("intensity")
         if intensity is not None and (
             not _is_number(intensity) or not 0 <= intensity <= 1
@@ -311,11 +323,14 @@ def _validate(config: dict) -> None:
 class ConfigLoader:
     def __init__(self, config_path=None, logger=None):
         self.config_path = (
-            Path(config_path) if config_path is not None
+            Path(config_path)
+            if config_path is not None
             else _REPO_ROOT / _CONFIG_FILENAME
         )
         self.local_path = self.config_path.parent / _LOCAL_FILENAME
-        self.logger = logger if logger is not None else logging.getLogger("config.loader")
+        self.logger = (
+            logger if logger is not None else logging.getLogger("config.loader")
+        )
 
     def load(self) -> dict:
         config = copy.deepcopy(DEFAULT_CONFIG)

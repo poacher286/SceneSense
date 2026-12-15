@@ -40,7 +40,8 @@ class SceneStabilizer:
         """
         self.event_bus = event_bus
         self.logger = (
-            logger if logger is not None
+            logger
+            if logger is not None
             else logging.getLogger("app.stabilizer.scene_stabilizer")
         )
         self.window_len = max(2, int(config.get("buffer_size", 3)))
@@ -58,10 +59,14 @@ class SceneStabilizer:
 
         self.logger.info(
             "SceneStabilizer initialized: window=%d, enter>=%.2f, exit<%.2f",
-            self.window_len, self.enter_threshold, self.exit_threshold,
+            self.window_len,
+            self.enter_threshold,
+            self.exit_threshold,
         )
 
-    def process(self, scores: dict[str, float] | None) -> StableSceneDetectedEvent | None:
+    def process(
+        self, scores: dict[str, float] | None
+    ) -> StableSceneDetectedEvent | None:
         """Feed one frame's per-label score vector (SS-011).
 
         Args:
@@ -77,9 +82,9 @@ class SceneStabilizer:
 
         self._window.append(scores)
         if len(self._window) < self.window_len:
-            return None                                    # warmup: window filling
+            return None  # warmup: window filling
 
-        union = {l for frame in self._window for l in frame}   # Ruling 7
+        union = {l for frame in self._window for l in frame}  # Ruling 7
         entered, exited = set(), set()
         for label in union:
             frames = [f.get(label, 0.0) for f in self._window]
@@ -90,10 +95,13 @@ class SceneStabilizer:
                 entered.add(label)
 
         if not entered and not exited:
-            return None                    # set-change-only: rank flips publish nothing
+            return None  # set-change-only: rank flips publish nothing
 
         self._active = (self._active - exited) | entered
-        avg = {l: sum(f.get(l, 0.0) for f in self._window) / len(self._window) for l in union}
+        avg = {
+            l: sum(f.get(l, 0.0) for f in self._window) / len(self._window)
+            for l in union
+        }
         primary = max(self._active, key=lambda l: (avg[l], l)) if self._active else None
         event = StableSceneDetectedEvent(
             primary=primary,
@@ -105,7 +113,9 @@ class SceneStabilizer:
 
         self.logger.info(
             "Stable scene set: primary=%s entered=%s exited=%s",
-            primary, sorted(entered), sorted(exited),
+            primary,
+            sorted(entered),
+            sorted(exited),
         )
 
         payload = {

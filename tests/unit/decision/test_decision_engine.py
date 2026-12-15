@@ -67,10 +67,16 @@ class _RecordingStubLogger:
 
 
 def _stable(primary, entered=(), exited=(), scores=None, confidence=0.9):
-    scores = scores if scores is not None else ({primary: confidence} if primary else {})
+    scores = (
+        scores if scores is not None else ({primary: confidence} if primary else {})
+    )
     return {
-        "primary": primary, "entered": list(entered), "exited": list(exited),
-        "scores": scores, "scene": primary, "confidence": confidence,
+        "primary": primary,
+        "entered": list(entered),
+        "exited": list(exited),
+        "scores": scores,
+        "scene": primary,
+        "confidence": confidence,
         "timestamp": datetime.now(UTC),
     }
 
@@ -153,8 +159,13 @@ def test_unknown_scene_warns_and_ignores(make_engine):
 def test_invalid_payload_warns_and_never_raises(make_engine):
     # Review Focus #1: malformed payloads are logged and ignored, never fatal.
     e = make_engine()
-    for bad in ({}, {"primary": 42}, {"primary": ""}, "Forest",
-                {"primary": "Forest", "entered": "Rain"}):
+    for bad in (
+        {},
+        {"primary": 42},
+        {"primary": ""},
+        "Forest",
+        {"primary": "Forest", "entered": "Rain"},
+    ):
         e.bus.publish("StableSceneDetectedEvent", bad)
     assert e.changes == []
     assert e.scents == []
@@ -219,7 +230,9 @@ def test_flag_off_duplicate_reevaluates_without_change_event(make_engine):
 def test_suppressed_attempt_does_not_reset_cooldown_anchor(make_engine):
     # D4: a cooldown-suppressed attempt must NOT move the emission anchor.
     e = make_engine(config={**DECISION_CONFIG, "ignore_duplicates": False})
-    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))  # t=1000: fires, anchor=1000
+    e.bus.publish(
+        "StableSceneDetectedEvent", _stable("Forest")
+    )  # t=1000: fires, anchor=1000
     e.clock.advance(10)
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))  # 10 < 15: suppressed
     assert len(e.changes) == 1  # flag-off duplicate never fires SceneChangedEvent
@@ -307,16 +320,22 @@ class TestNoneSemantics:
     """SS-008 D7 (closes the SS-007 parked minor): explicit None falls back."""
 
     def test_explicit_none_falls_back_to_defaults(self, make_engine):
-        env = make_engine(config={"scene_mappings": {
-            "Forest": {"scent": "Pine", "intensity": None, "duration": None}}})
+        env = make_engine(
+            config={
+                "scene_mappings": {
+                    "Forest": {"scent": "Pine", "intensity": None, "duration": None}
+                }
+            }
+        )
         env.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
-        assert env.scents[0]["intensity"] == 0.40   # engine DEFAULT_CONFIG
+        assert env.scents[0]["intensity"] == 0.40  # engine DEFAULT_CONFIG
         assert env.scents[0]["duration"] == 2.5
 
     def test_zero_intensity_is_preserved(self, make_engine):
         # Discrimination: an `or default` implementation would swallow 0.0.
-        env = make_engine(config={"scene_mappings": {
-            "Forest": {"scent": "Pine", "intensity": 0.0}}})
+        env = make_engine(
+            config={"scene_mappings": {"Forest": {"scent": "Pine", "intensity": 0.0}}}
+        )
         env.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
         assert env.scents[0]["intensity"] == 0.0
         assert env.scents[0]["duration"] == 2.5
@@ -330,17 +349,24 @@ def test_entered_secondary_fires_its_own_scent(make_engine):
     e = make_engine()
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Rain"]))
-    assert [c["current_scene"] for c in e.changes] == ["Forest"]   # primary unchanged
+    assert [c["current_scene"] for c in e.changes] == ["Forest"]  # primary unchanged
     assert [s["scent"] for s in e.scents] == ["Pine", "Petrichor"]
 
 
 def test_secondaries_fire_primary_first_then_by_score_descending(make_engine):
     e = make_engine()
-    e.bus.publish("StableSceneDetectedEvent",
-                  _stable("Forest", entered=["Forest"], scores={"Forest": 0.9}))
-    e.bus.publish("StableSceneDetectedEvent", _stable(
-        "Forest", entered=["Rain", "Ocean"],
-        scores={"Forest": 0.5, "Rain": 0.4, "Ocean": 0.7}))
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Forest", entered=["Forest"], scores={"Forest": 0.9}),
+    )
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Forest",
+            entered=["Rain", "Ocean"],
+            scores={"Forest": 0.5, "Rain": 0.4, "Ocean": 0.7},
+        ),
+    )
     assert [s["scent"] for s in e.scents] == ["Pine", "SeaBreeze", "Petrichor"]
     # Ocean (0.7) before Rain (0.4); both after the primary's Pine.
 
@@ -348,7 +374,9 @@ def test_secondaries_fire_primary_first_then_by_score_descending(make_engine):
 def test_shared_cooldown_spans_primary_and_secondaries(make_engine):
     e = make_engine()
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
-    e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Rain"]))  # Petrichor t=1000
+    e.bus.publish(
+        "StableSceneDetectedEvent", _stable("Forest", entered=["Rain"])
+    )  # Petrichor t=1000
     e.clock.advance(10)
     e.bus.publish("StableSceneDetectedEvent", _stable("Rain", entered=["Rain"]))
     # Transition Forest->Rain stands (SceneChanged), but Petrichor re-fire is
@@ -369,13 +397,16 @@ def test_empty_set_clears_current_scene_then_reentry_is_fresh(make_engine):
     e.clock.advance(15.1)
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
     assert [c["current_scene"] for c in e.changes] == ["Forest", "Forest"]
-    assert [s["scent"] for s in e.scents] == ["Pine", "Pine"]   # fresh transition fires again
+    assert [s["scent"] for s in e.scents] == [
+        "Pine",
+        "Pine",
+    ]  # fresh transition fires again
 
 
 def test_menu_reentry_within_cooldown_fires_scene_change_not_scent(make_engine):
     e = make_engine()
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
-    e.bus.publish("StableSceneDetectedEvent", _stable(None))   # short menu (< 15 s)
+    e.bus.publish("StableSceneDetectedEvent", _stable(None))  # short menu (< 15 s)
     e.clock.advance(5)
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
     # The clear makes re-entry a fresh SceneChanged (not a suppressed duplicate),
@@ -395,15 +426,17 @@ def test_entered_containing_primary_fires_scent_once(make_engine):
 def test_exited_scene_takes_no_action(make_engine):
     e = make_engine()
     e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=["Forest"]))
-    e.bus.publish("StableSceneDetectedEvent",
-                  _stable("Rain", entered=["Rain"], exited=["Forest"]))
+    e.bus.publish(
+        "StableSceneDetectedEvent", _stable("Rain", entered=["Rain"], exited=["Forest"])
+    )
     assert [s["scent"] for s in e.scents] == ["Pine", "Petrichor"]
     assert [c["current_scene"] for c in e.changes] == ["Forest", "Rain"]
 
 
 def test_unknown_secondary_warns_and_is_skipped(make_engine):
     e = make_engine()
-    e.bus.publish("StableSceneDetectedEvent",
-                  _stable("Forest", entered=["Forest", "Desert"]))
+    e.bus.publish(
+        "StableSceneDetectedEvent", _stable("Forest", entered=["Forest", "Desert"])
+    )
     assert [s["scent"] for s in e.scents] == ["Pine"]
     assert any("Desert" in w for w in e.spy.warnings)
