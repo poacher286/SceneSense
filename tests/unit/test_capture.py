@@ -1,5 +1,7 @@
 """Unit tests for ScreenCapture (SS-005 T5/FR4)."""
 
+from typing import ClassVar
+
 import numpy as np
 import pytest
 
@@ -32,7 +34,7 @@ class _FakeShot:
 
 
 class _FakeMss:
-    monitors = [
+    monitors: ClassVar[list[dict[str, int]]] = [
         {"left": 0, "top": 0, "width": 3840, "height": 2160},  # [0] = all monitors
         {"left": 0, "top": 0, "width": 1920, "height": 1080},  # [1] = primary
     ]

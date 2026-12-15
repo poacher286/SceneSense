@@ -8,6 +8,7 @@ import sys
 import time
 import traceback
 from datetime import UTC, datetime
+from typing import ClassVar
 
 import colorama
 
@@ -23,7 +24,7 @@ class Logger:
     """SceneSense logger with console and file output support."""
 
     # Color codes for console output
-    COLORS = {
+    COLORS: ClassVar[dict[str, str]] = {
         "DEBUG": colorama.Fore.CYAN + colorama.Style.DIM,
         "INFO": colorama.Fore.GREEN,
         "WARNING": colorama.Fore.YELLOW,
@@ -73,7 +74,7 @@ class Logger:
         except OSError as e:
             # If logs directory can't be created (permission/exists), continue with console only
             self.logger.error(f"Cannot create log directory {log_file}: {e}")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — best-effort setup: any failure falls back to console-only logging; boot must not die
             # Catch-all for unexpected errors during handler setup
             self.logger.error(f"Unexpected error in _setup_handlers: {e}")
 
@@ -156,7 +157,7 @@ class Logger:
 class ConsoleFormatter(logging.Formatter):
     """Console formatter with color support."""
 
-    COLORS = {
+    COLORS: ClassVar[dict[str, str]] = {
         "DEBUG": colorama.Fore.CYAN + colorama.Style.DIM,
         "INFO": colorama.Fore.GREEN,
         "WARNING": colorama.Fore.YELLOW,

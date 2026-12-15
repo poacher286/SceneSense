@@ -5,8 +5,8 @@ import logging
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional
 
 from app.logger.logger import Logger
 
@@ -19,7 +19,7 @@ class EventMetrics:
     publish_count: int = 0
     total_publish_time_ms: float = 0.0
     subscribers_count: int = 0
-    last_publish_time: Optional[float] = None
+    last_publish_time: float | None = None
     average_publish_time_ms: float = 0.0
 
 
@@ -27,7 +27,7 @@ class EventMetrics:
 class EventMetricsSnapshot:
     """Snapshot of all event metrics for diagnostics."""
 
-    events: Dict[str, EventMetrics] = field(default_factory=dict)
+    events: dict[str, EventMetrics] = field(default_factory=dict)
     total_events_published: int = 0
     longest_event_name: str = ""
     highest_publish_count_event: str = ""
@@ -44,13 +44,13 @@ class EventBus:
     so a slow callback cannot block another thread's publish.
     """
 
-    def __init__(self, logger: Optional[Logger] = None):
+    def __init__(self, logger: Logger | None = None):
         self._lock = threading.RLock()
         self._subscriber_ids = itertools.count()
-        self._subscribers: Dict[str, List[Callable]] = {}
-        self._metrics: Dict[str, EventMetrics] = {}
+        self._subscribers: dict[str, list[Callable]] = {}
+        self._metrics: dict[str, EventMetrics] = {}
         self.logger = logger or Logger("app.events.event_bus")
-        self._metrics_history: List[EventMetricsSnapshot] = deque(maxlen=100)  # Keep last 100 snapshots
+        self._metrics_history: list[EventMetricsSnapshot] = deque(maxlen=100)  # Keep last 100 snapshots
 
     def subscribe(self, event_name: str, callback: Callable) -> int:
         """
@@ -100,7 +100,7 @@ class EventBus:
                     return True
             return False
 
-    def publish(self, event_name: str, data: dict, metrics: bool = True) -> Optional[str]:
+    def publish(self, event_name: str, data: dict, metrics: bool = True) -> str | None:
         """
         Publish an event to all subscribers.
 
@@ -127,7 +127,7 @@ class EventBus:
         for _subscriber_id, subscriber in subscribers:
             try:
                 subscriber(data)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — dispatch is best-effort by design: one bad subscriber must not break the others
                 error_msg = f"Subscriber {subscriber.__name__ if hasattr(subscriber, '__name__') else repr(subscriber)} failed: {e}"
                 self.logger.error(error_msg)
                 error_messages.append(error_msg)
@@ -150,7 +150,6 @@ class EventBus:
         # Log event if DEBUG level enabled
         if self.logger.level <= logging.DEBUG:
             method = getattr(self, "_last_method", "unknown") if hasattr(self, "_last_method") else "unknown"
-            duration_ms = getattr(data, "duration_ms", "<1ms") if isinstance(data, dict) and "duration_ms" in data else publish_time_ms
             self.logger.debug(
                 f"Event '{event_name}' published to {len(subscribers)} subscriber(s) - {publish_time_ms:.3f}ms ({method})",
                 extra={
@@ -194,7 +193,7 @@ class EventBus:
 
             return snapshot
 
-    def get_metrics(self, event_name: Optional[str] = None) -> dict:
+    def get_metrics(self, event_name: str | None = None) -> dict:
         """Get detailed metrics for an event (or all events if no name specified)."""
         with self._lock:
             if event_name is None:
@@ -228,17 +227,17 @@ class EventBus:
             self.logger.debug("Cleared all event metrics")
 
     @property
-    def metrics(self) -> Dict[str, EventMetrics]:
+    def metrics(self) -> dict[str, EventMetrics]:
         """Get copy of current metrics dictionary."""
         with self._lock:
             return dict(self._metrics) if hasattr(self, '_metrics') else {}
 
 
 # Store in module level for easy access
-event_bus_instance: Optional[EventBus] = None
+event_bus_instance: EventBus | None = None
 
 
-def get_event_bus(logger: Optional[Logger] = None) -> EventBus:
+def get_event_bus(logger: Logger | None = None) -> EventBus:
     """Get or create the global event bus instance."""
     global event_bus_instance
     if event_bus_instance is None:

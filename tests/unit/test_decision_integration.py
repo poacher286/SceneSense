@@ -1,7 +1,7 @@
 """Decision engine integration: loader config -> engine -> real bus outputs (SS-007 T4)."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.ai.ai_engine import AIEngine
 from app.decision.decision_engine import DecisionEngine
@@ -54,7 +54,7 @@ def test_stable_scene_flows_to_both_outputs_real_bus():
             "StableSceneDetectedEvent",
             {"primary": scene, "entered": [scene], "exited": [],
              "scores": {scene: 0.9}, "scene": scene, "confidence": 0.9,
-             "timestamp": datetime.now(timezone.utc)},
+             "timestamp": datetime.now(UTC)},
         )
 
     assert [c["current_scene"] for c in changes] == ["Forest", "Ocean", "Forest"]

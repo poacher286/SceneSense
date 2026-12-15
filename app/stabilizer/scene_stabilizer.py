@@ -2,8 +2,8 @@
 
 import logging
 from collections import deque
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from app.events.event_bus import EventBus
 
@@ -25,7 +25,7 @@ class SceneStabilizer:
     def __init__(
         self,
         event_bus: EventBus,
-        config: Dict[str, Any],
+        config: dict[str, Any],
         on_stable_change=None,
         logger=None,
     ):
@@ -61,7 +61,7 @@ class SceneStabilizer:
             self.window_len, self.enter_threshold, self.exit_threshold,
         )
 
-    def process(self, scores: dict[str, float] | None) -> Optional[StableSceneDetectedEvent]:
+    def process(self, scores: dict[str, float] | None) -> StableSceneDetectedEvent | None:
         """Feed one frame's per-label score vector (SS-011).
 
         Args:
@@ -100,7 +100,7 @@ class SceneStabilizer:
             entered=tuple(sorted(entered)),
             exited=tuple(sorted(exited)),
             scores=avg,
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
         )
 
         self.logger.info(

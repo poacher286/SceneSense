@@ -1,5 +1,6 @@
 """Crash report generation module for SceneSense."""
 
+import contextlib
 import datetime
 import json
 import os
@@ -23,7 +24,6 @@ class CrashReporter:
     def _get_platform_info():
         """Get platform and Python version information."""
         import platform
-        import sysconfig
 
         return {
             "python_version": sys.version,
@@ -54,23 +54,20 @@ class CrashReporter:
                 if k not in ["serial_port", "api_key", "password", "token"]
             }
             return safe_config
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — best-effort snapshot during crash reporting; must never mask the crash itself
             self.logger.warning(f"Failed to capture config snapshot: {e}")
             return {}
 
     def _get_state_snapshot(self):
         """Capture current application state snapshot."""
         state = {
-            "thread_count": sum(1 for _ in sys._current_frames().keys()),
+            "thread_count": sum(1 for _ in sys._current_frames()),
             "memory_info": getattr(sys, "getsizeof", None),
         }
 
-        # Try to get memory usage if available
-        try:
-            import os
+        # Try to get memory usage if available (best-effort: absent on Windows)
+        with contextlib.suppress(Exception):
             state["memory_kb"] = os.sysconf("SC_PAGE_SIZE") * os.memusage() if hasattr(os, "memusage") else None
-        except Exception:
-            pass
 
         return state
 
@@ -85,7 +82,7 @@ class CrashReporter:
         Returns:
             Dictionary with crash report data, or None if no file was created
         """
-        start_time = datetime.datetime.now(datetime.timezone.utc)
+        start_time = datetime.datetime.now(datetime.UTC)
 
         # Gather crash information
         crash_info = {
@@ -125,12 +122,12 @@ class CrashReporter:
                 json.dump(crash_info, f, indent=2, default=str)
             self.logger.info(f"Crash report saved: {filepath}")
             return crash_info
-        except (IOError, OSError) as e:
+        except OSError as e:
             self.logger.error(f"Failed to write crash report: {e}")
             # Still return the in-memory data for debugging
             return crash_info
 
-    def report_exception(self, exception: Exception = None) -> dict | None:
+    def report_exception(self, exception: Exception | None = None) -> dict | None:
         """
         Report an exception with full context automatically.
 
@@ -151,15 +148,11 @@ class CrashReporter:
 
     def _get_most_recent_exception(self) -> Exception | None:
         """Get the most recently caught exception from traceback."""
-        try:
-            import traceback
-
+        with contextlib.suppress(Exception):
             # Get last exception from sys.exc_info if in an except block
-            exc_type, exc_value, exc_tb = sys.exc_info()
+            exc_type, exc_value, _ = sys.exc_info()
             if exc_type is not None:
                 return exc_value
-        except Exception:
-            pass
 
         # Otherwise return None - caller will provide exception or message
         return None
@@ -194,7 +187,7 @@ def setup_crash_handler(exception_handler: Exception | None = None, logger: Logg
         print(f"{'='*60}")
         print(f"Exception Type: {crash_info['exception_type']}")
         print(f"Message: {crash_info['exception_message'][:100]}...")
-        print(f"Report saved to: {str(Path('logs/crash_reports') / crash_info.get('_filename', 'N/A'))}")
+        print(f"Report saved to: {Path('logs/crash_reports') / crash_info.get('_filename', 'N/A')!s}")
         print(f"{'='*60}\n")
 
     # Exit with error code for CI/pipeline detection

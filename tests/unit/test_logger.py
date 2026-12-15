@@ -2,24 +2,24 @@
 
 import json
 import logging
-import os
 import sys
 import tempfile
 import time
-from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import patch, MagicMock
 
 import pytest
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
 
+from app.logger.crash_reporter import CrashReporter, get_crash_reporter
 from app.logger.logger import (
-    Logger, ConsoleFormatter, JsonFormatter, _RotatingFileHandler,
+    ConsoleFormatter,
+    JsonFormatter,
+    Logger,
+    _RotatingFileHandler,
 )
 from config.loader import ConfigLoader
-from app.logger.crash_reporter import CrashReporter, get_crash_reporter
 
 
 class TestLoggerCreation:
@@ -333,9 +333,8 @@ class TestTimingContextManager:
         can be demoted to DEBUG instead of logging at INFO every frame."""
         logger = Logger(level=logging.DEBUG)
 
-        with caplog.at_level(logging.DEBUG):
-            with logger.timeit("quiet_operation", level=logging.DEBUG):
-                pass
+        with caplog.at_level(logging.DEBUG), logger.timeit("quiet_operation", level=logging.DEBUG):
+            pass
 
         completed = [
             r for r in caplog.records if "Operation completed" in r.getMessage()
@@ -414,10 +413,8 @@ class TestLoggingIntegration:
         # Verify that extra parameter is accepted by Logger's internal log method
         logger = Logger("app.test.integration")
 
-        try:
-            logger.info("Test message", extra={"extra_field": "test_value"})
-        except Exception as e:
-            assert False, f"Logger should accept extra parameters: {e}"
+        # Any failure surfaces as the test error, with its full traceback.
+        logger.info("Test message", extra={"extra_field": "test_value"})
 
         # Verify logging works without error - the key check is that extra={} doesn't break it
         logger.info("Simple message")
@@ -504,8 +501,8 @@ class TestLoggerExceptionHandling:
         # The exception() method should call logger.exception() which handles both
         try:
             raise ValueError("Test exception for tracing")
-        except Exception as e:
-            logger.exception("Exception caught and logged", exc_info=True)
+        except Exception:
+            logger.exception("Exception caught and logged")
 
     def test_timeit_on_exception(self):
         """Timeit context manager reports error when exception occurs."""
@@ -513,7 +510,7 @@ class TestLoggerExceptionHandling:
 
         try:
             with logger.timeit("failing_operation"):
-                1 / 0  # This will raise
+                raise ZeroDivisionError  # This will raise
         except ZeroDivisionError:
             pass  # Expected
 

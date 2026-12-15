@@ -5,7 +5,8 @@ import os
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -13,7 +14,7 @@ import pytest
 from app.bootstrap import Bootstrap
 
 # Session-wide null sink for console handlers (see _quiet_console_handlers).
-_NULL_STREAM = open(os.devnull, "w")
+_NULL_STREAM = open(os.devnull, "w")  # noqa: SIM115 — session-lifetime sink; closing it would break handler parking
 
 
 def _quiet_console_handlers():
@@ -47,7 +48,7 @@ class _FakeShot:
 
 
 class _FakeMss:
-    monitors = [
+    monitors: ClassVar[list[dict[str, int]]] = [
         {"left": 0, "top": 0, "width": 3840, "height": 2160},
         {"left": 0, "top": 0, "width": 1920, "height": 1080},
     ]
@@ -401,7 +402,7 @@ def test_decision_engine_wired_on_happy_boot(boot):
         "StableSceneDetectedEvent",
         {"primary": "Forest", "entered": ["Forest"], "exited": [],
          "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
-         "timestamp": datetime.now(timezone.utc)},
+         "timestamp": datetime.now(UTC)},
     )
     assert len(changes) == 1
     assert changes[0]["previous_scene"] is None
@@ -432,7 +433,7 @@ def test_degraded_boot_when_decision_engine_fails(boot, capsys, caplog):
         "StableSceneDetectedEvent",
         {"primary": "Forest", "entered": ["Forest"], "exited": [],
          "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
-         "timestamp": datetime.now(timezone.utc)},
+         "timestamp": datetime.now(UTC)},
     )
 
 
@@ -457,7 +458,7 @@ def test_scene_changed_publish_is_warning_free(boot, caplog):
             "StableSceneDetectedEvent",
             {"primary": "Forest", "entered": ["Forest"], "exited": [],
              "scores": {"Forest": 0.9}, "scene": "Forest", "confidence": 0.9,
-             "timestamp": datetime.now(timezone.utc)},
+             "timestamp": datetime.now(UTC)},
         )
     assert len(changes) == 1
     assert not any("No subscribers" in r.getMessage() for r in caplog.records)

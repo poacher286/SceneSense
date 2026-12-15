@@ -2,9 +2,9 @@
 
 from app.events.events import (
     FrameCaptured,
-    ScentTriggered,
     SceneChanged,
     SceneDetected,
+    ScentTriggered,
 )
 
 

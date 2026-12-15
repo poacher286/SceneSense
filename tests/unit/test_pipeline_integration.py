@@ -3,6 +3,7 @@
 import logging
 import os
 import time
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -13,7 +14,7 @@ from app.capture.frame import Frame
 from app.events.event_bus import EventBus
 
 # Session-wide null sink for console handlers (see _quiet_console_handlers).
-_NULL_STREAM = open(os.devnull, "w")
+_NULL_STREAM = open(os.devnull, "w")  # noqa: SIM115 — session-lifetime sink; closing it would break handler parking
 
 
 def _quiet_console_handlers():
@@ -63,7 +64,7 @@ class _FakeShot:
 
 
 class _FakeMss:
-    monitors = [
+    monitors: ClassVar[list[dict[str, int]]] = [
         {"left": 0, "top": 0, "width": 3840, "height": 2160},
         {"left": 0, "top": 0, "width": 1920, "height": 1080},
     ]
