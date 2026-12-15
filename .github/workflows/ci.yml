@@ -21,12 +21,14 @@ jobs:
         run: python -m pip install ruff==0.17.5
       - name: Compile check (syntax-clean code)
         run: python -m compileall -q app tests
-      # Full ruff check (default rule set, pinned via ruff==0.17.5 above so the
-      # rule set is deterministic across runs). Clean as of 2026-12-15: PR #51
-      # cleared the ~96-finding style baseline documented in the SS-005 plan, and
-      # the PM review gate re-verified it at the post-review head.
+      # Full ruff check over the whole repo (default rule set, pinned via
+      # ruff==0.17.5 above so the rule set is deterministic across runs). Clean
+      # as of 2026-12-15: PR #51 cleared the ~96-finding style baseline
+      # documented in the SS-005 plan. Path scope widened from `app tests` to
+      # `.` (RG-05, PR #52 review) so tracked code outside those dirs
+      # (config/, scripts/) is gated too; gitignored paths stay excluded.
       - name: Ruff check
-        run: python -m ruff check app tests
+        run: python -m ruff check .
 
   test:
     name: test

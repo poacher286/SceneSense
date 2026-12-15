@@ -182,7 +182,6 @@ Recommended extensions:
 - Python
 - Pylance
 - Ruff
-- Black Formatter
 - GitLens
 - YAML
 - Markdown All in One
@@ -484,7 +483,7 @@ ruff check . --fix
 Format code:
 
 ```bash
-black app tests
+ruff format app tests
 ```
 
 ---
@@ -602,7 +601,7 @@ pytest
 Format code:
 
 ```bash
-black .
+ruff format .
 ```
 
 Lint:
