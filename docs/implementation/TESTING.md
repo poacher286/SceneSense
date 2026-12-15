@@ -191,6 +191,33 @@ Device
 
 These tests use real implementations whenever practical.
 
+## Simulated Device Scenarios (issue #29)
+
+`tests/integration/test_simulated_device_scenarios.py` proves the device controller's
+documented protocol semantics against the real `SimulatedTransport` — zero hardware,
+zero display, runs in CI:
+
+| Test | Requirement | What it proves |
+|------|-------------|----------------|
+| `test_decision_path_reaches_simulated_device` | FR1 | Decision → device full path through a hermetic `Bootstrap`: three Forest predictions produce exactly one `activate` on the wire with payload `{"cartridge": "pine", "intensity": 35, "duration": 2.0}` |
+| `test_booting_device_gates_handshake_until_ready` | FR2 | Handshake repeats with distinct ids until the device is ready; no activate before it |
+| `test_activate_timeout_retries_with_same_id` | FR3 | A timed-out command is retried with the **same** id |
+| `test_reconnect_resends_once_with_fresh_id` | FR4 | After the link drops and reconnects, the command is resent **exactly once** with a fresh id |
+| `test_heartbeat_while_idle_and_timeout_disconnects` | FR5 | Idle links are kept alive by heartbeats; a silent device times out and is marked disconnected |
+| `test_nack_codes_are_definitive` | FR6 | All nine stable NACK codes (`ERROR_CODES`) are definitive: no retry, the code is logged |
+
+**Scenario rule: subclass the real `SimulatedTransport`, never hand-roll a transport.**
+A scenario subclass (`ScenarioSim`) may only add scenario behaviour; response policy
+delegates to the canned implementation. Two traps define the pattern:
+
+- **Record violations, do not raise.** The controller classifies a raised `ValueError`
+  as a dead port and swallows everything else, so a raise from a sim becomes a silent
+  disconnect rather than a test failure. Protocol violations (unparsable lines, non-str
+  ids) land in `sim.strict_errors`, and every scenario asserts `strict_errors == []`.
+- **`close()` follows the `FakeTransport` precedent:** the device is still physically
+  there, so `is_open` stays `True` (the controller must reconnect), but `_pending` is
+  cleared — a stale queued response must not satisfy a post-reconnect handshake.
+
 ---
 
 # End-to-End Testing
@@ -256,6 +283,35 @@ Example targets:
 | Event Dispatch | < 5 ms |
 | Device Response | < 100 ms |
 | End-to-End | < 500 ms |
+
+## Automated Performance Budgets (issue #29)
+
+`tests/integration/test_performance_budget.py` turns the criteria above into
+deterministic, CI-runnable checks (fake mss, stubbed AI feed, simulated device):
+
+| Test | Requirement | What it proves |
+|------|-------------|----------------|
+| `test_capture_loop_paces_at_configured_fps` | FR7 | The capture loop runs at the configured rate: ~10 iterations/s at `capture_fps=10`, accepted in the window `[5, 16]` |
+| `test_capture_loop_skips_missed_deadlines_without_bursting` | FR8 | After a slow phase the loop skips missed deadlines instead of replaying them: ~5 fast-phase iterations vs a ~12-iteration replay burst, bound `<= 8` |
+| `test_end_to_end_vote_phase_within_500ms` | FR9 | First prediction → `activate` on the wire stays inside the <500 ms criterion (~0.25–0.27 s measured) |
+| `test_shipped_config_fits_500ms_vote_budget_arithmetically` | FR10 | Zero wall clock: `(stabilizer.buffer_size + 1) / capture_fps <= 0.5` on the shipped `DEFAULT_CONFIG` |
+
+**Margin and disposition rules:**
+
+- Wall-clock assertions are made only at the product budget criterion with at least
+  **1.6× margin** around the expected value (FR7's window; FR9 asserts exactly the
+  criterion, never a tightened number).
+- Count loop iterations by **timestamp** (`time.perf_counter()` per call), never by a
+  fixed call offset — boot contributes nondeterministic extra iterations.
+- Silence the AI feed before `start()` in every test that boots the app, or local runs
+  load real CLIP and CI hits the latched torch-import degradation.
+- Config is hermetic: patch `ConfigLoader.load`; the untracked `config.local.yaml` is
+  never read.
+- **CI (Linux) is the authoritative runner.** A red wall-clock test is reported by name
+  with the measured number; the known intermittent
+  `tests/unit/stabilizer/test_scene_stabilizer.py::TestPerformance::test_process_latency`
+  baseline flake (also seen on this development box) is recorded context, not a
+  regression — one recorded re-run is permitted.
 
 ---
 
@@ -803,6 +859,9 @@ pytest tests/unit
 
 # Run integration tests
 pytest tests/integration
+
+# Issue #29 gates: simulated device scenarios + performance budgets
+pytest tests/integration/test_simulated_device_scenarios.py tests/integration/test_performance_budget.py
 
 # Run end-to-end tests
 pytest tests/e2e

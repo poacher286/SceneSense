@@ -20,6 +20,21 @@
   hardware (SS-010 T5) from DEBUG "AI prediction" line spacing.
 - **Monitoring surface:** one INFO `Capture metrics:` line every 5 s (fps,
   capture/resize/inference p50+max, drops); per-frame lines at DEBUG.
+- **Automated since issue #29** (`tests/integration/test_performance_budget.py`,
+  2026-12-15): the <500 ms vote-phase budget and the capture pacing rules are now
+  CI-enforced, not just manually verified.
+  - FR9 `test_end_to_end_vote_phase_within_500ms`: first prediction → activate on
+    the wire measured ~0.25–0.27 s against the 0.5 s criterion; FR10
+    `test_shipped_config_fits_500ms_vote_budget_arithmetically` pins the same budget
+    arithmetically from `DEFAULT_CONFIG`.
+  - FR7 `test_capture_loop_paces_at_configured_fps`: ~10 iterations/s at
+    `capture_fps=10`, accepted in `[5, 16]`. FR8
+    `test_capture_loop_skips_missed_deadlines_without_bursting`: fast-phase count 5
+    after a slow phase vs a 12-iteration deadline-replay burst, bound `<= 8`.
+- **Still manual:** real-display capture timing (SS-010 T5 mss p50/p90 above) and
+  real-CLIP inference timing (SS-009) need the actual display and model weights, so
+  they stay hardware/manual checks; the automated budgets use a fake grab and a
+  stubbed AI feed.
 
 ---
 
