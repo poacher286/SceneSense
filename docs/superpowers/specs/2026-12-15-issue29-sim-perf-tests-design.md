@@ -96,10 +96,14 @@ stubbed AI feed, simulated device — no display, GPU, weights, or port.
   window: iteration count within a generous window (e.g. [5, 15]) — proving
   the loop paces at the configured rate, neither spinning (unbounded upper
   violation) nor crawling.
-- **FR8 — overrun never bursts (SS-010 rule).** Stub grab takes ~5× the
-  frame interval: the loop skips missed deadlines — iteration count stays
-  near window/work-time and far below window/interval (a deadline-replaying
-  loop would burst).
+- **FR8 — overrun never bursts (SS-010 rule).** A uniform slow grab cannot
+  discriminate the rule (every pacing variant runs back-to-back when work >
+  interval — Dev round 1). The stub therefore alternates: ~3 slow grabs
+  (0.3 s, accumulating missed deadlines), then instant grabs. The shipped
+  skip-missed-deadlines loop paces the fast phase at the frame interval; a
+  deadline-replaying loop would burn the accumulated lag as a catch-up
+  burst. Assert the fast-phase iteration count stays far below the burst
+  count (bound chosen so shipped ≈5 vs replay ≈11 separate with margin).
 - **FR9 — end-to-end latency < 500 ms (SS-008 vote-phase budget).** Boot the
   pipeline hermetically (shipped defaults + `simulation: true`, fake mss,
   recording sim transport, stub AI that is silent until the test flips a
@@ -164,9 +168,11 @@ stubbed AI feed, simulated device — no display, GPU, weights, or port.
 
 ## Error handling (test-code)
 
-- Scenario sims fail loudly: an unexpected message type raises in the test
-  transport rather than being silently ignored, so a controller regression
-  cannot masquerade as a pass.
+- Scenario sims fail loudly **by recording, not raising**: the controller
+  classifies a raised `ValueError` as a dead port (`_write`) and swallows the
+  rest (`_run`), so a raise becomes a silent disconnect, never a failure
+  (Dev round 1, F-01). Sims record protocol violations (unparsable lines,
+  non-str ids) in `strict_errors`; every scenario asserts it is empty.
 - Every wait uses the existing `_wait_until` polling pattern with an
   explicit deadline; no bare `sleep`-then-assert.
 - Teardown stops the controller/app in `finally` or fixtures so daemon
