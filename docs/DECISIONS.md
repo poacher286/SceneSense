@@ -5,10 +5,47 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-002 — Adopt the `game footage: {}` prompt template; checkpoint deferred to GPU (#41, #34, #46)
+
+**Date:** 2026-12-15. **Status:** decided by the product owner; shipped on
+`fix/fire-warm-fp-template`.
+
+**Decision.** The owner took the D-001 reopen condition: `game footage: {}` is
+accepted as a deliberate trade and shipped as `PROMPT_TEMPLATE`. The checkpoint
+swap (#46) is deferred to the Phase-2 GPU revisit, not rejected; the ~3.2 GB
+probe cache (`clip-vit-large-patch14-336`) was deleted at the owner's request
+and is re-downloadable if #46 resumes.
+
+**Measured trade (37-asset local library, enter 0.35, `spike_scores.json`).**
+Warm-imagery Fire FPs 9 -> 2 (`val_3` 0.411, `uni_1` 0.536 remain). Forest
+2/5 -> 3/5 (`sh_1` Forest 0.030 -> 0.356). True Fire 5/6 -> 3/6: `sh_1`
+flips to Forest, `uni_2` to Rain 0.414 — neither render goes silent, both
+re-scent; `sh_2` was already below bar. Strong fires keep >= 0.744 (`fire.jpg`
+0.902, `val_1` 0.895, `bf_1` 0.744). Unchanged: Ocean 6/7, Rain 2/2, Snow
+6/7. AC-only truth activation 14/20 -> 13/20.
+
+**Why this over the alternatives.** One-line change, no new machinery. The
+Fire-only thresholds need per-label plumbing for less relief (T=0.40 removes
+2 of 9; T~0.80 removes all 9 but costs 3 of 6 true Fires, and `bf_1` survives
+by 0.006). The >= 80% Fire-label bar is restated as scene-level activation:
+every ground-truth render still fires *a* scent, and the D-001 noise cases
+stop smelling like smoke.
+
+**Reopen if.** The GPU checkpoint (#46) is calibrated and beats this trade;
+or `val_3`/`uni_1` prove costly live; or the owner prefers per-label
+thresholds once that machinery exists anyway.
+
+**Related:** D-001 (ruling + frontier table), issue #41 (closes with this
+decision), #34 (Forest gap persists: `bf_0` 0.144, `sh_4` 0.036), #46
+(checkpoint deferred).
+
+---
+
 ## D-001 — Fire-on-warm is noise, not a mood feature (#41)
 
 **Date:** 2026-12-15. **Status:** ruled; no fix shipped — every measured lever breaks the
-activation bar, and the one lever that does not needs a product decision.
+activation bar, and the one lever that does not needs a product decision. *(Superseded by
+D-002: the owner made that product decision the same day.)*
 
 **Decision.** A scene may enter as `Fire` only when the frame actually contains fire.
 Warm palettes, golden-hour lighting, gold UI accents and torch-lit interiors are not Fire,
