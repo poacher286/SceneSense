@@ -5,6 +5,170 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-005 — Fine-tuning / prompt-tuning feasibility: NO-GO for now; the gate's own preconditions are unmet (#62)
+
+**Date:** 2026-12-16. **Status:** decided by the PM; docs-only — no training run, no model
+download, no dependency change, no `requirements.txt` change, no shipped code. The go/no-go
+*decision* is the owner's, so issue #62 stays open; this record is the assessment it is made on.
+
+**Decision.** The §4.4 study runs, and it returns **NO-GO for a training trial on the current
+library — deferred, not rejected.** Three rulings:
+
+1. **The gate cannot be evaluated yet, and that is the primary reason.** §4.4's own go/no-go is
+   "proceed only if §4.1 + §4.2 leave a recognition gap worth training on." §4.1 did not close
+   the family question — D-004 ruling 3 records it as **unanswered, not answered-negative**,
+   blocked on an owner dependency decision. Training is backbone-specific (CoOp context vectors,
+   ProLIP's projection matrix, LoRA adapters are all fitted to one model): if the family decision
+   moves the shipped model, every trained artifact is thrown away. §4.4 sits downstream of an
+   open owner decision and should not be spent before it.
+2. **The library cannot support a falsifiable trial.** Every option in the literature is
+   few-shot (1–16 shots/class), and the local library has **Fire 4, Rain 2** — with **no held-out
+   split** and no way to make one locally. Training on the library and re-scoring the library
+   measures memorization, not generalization.
+3. **If it reopens, the cheapest option that fits the architecture is CoOp-class prompt
+   learning**, not the heavier methods — and the classifier-head route is rejected on
+   architectural grounds before data is even considered (below).
+
+**What the library can actually supply** (recomputed from `labels_reground.json`, local-only;
+matches D-004's denominators):
+
+| | total | game renders | royalty-free photos |
+|---|---|---|---|
+| Fire | **4** | 4 | **0** |
+| Forest | 5 | 3 | 2 |
+| Ocean | 7 | 6 | 1 |
+| Rain | **2** | 1 | 1 |
+| Snow | 7 | 5 | 2 |
+| empty-label (warm-FP denominator) | 16 | 15 | 1 |
+
+36 in-domain assets = 30 game renders + 6 royalty-free photos, of which 3 renders are non-scenes
+(`rog_0`, `sh_3`, `val_4`). The shot protocol is the binding constraint: CoOp's standard
+16-shot setting is 4 images/class = 80 images for five labels, and 4-shot is 20. **Fire has
+exactly 4** — spending all of them on training leaves zero Fire for evaluation, and Fire is the
+axis every prior verdict (D-001, D-002, D-004) was judged on. **Rain has 2**, below even the
+4-shot floor. The royalty-free items are photographs, not game renders, so they do not cover the
+domain the app actually sees (D-004 follow-up 3 makes the same point about `fire.jpg`).
+
+**No held-out set is the structural blocker.** All 36 in-domain assets are simultaneously the
+evaluation set for D-001, D-002 and D-004. A trial today has nothing to be scored *against*, and
+D-004 follow-up 2 records that no new renders exist locally to build one.
+
+**Is the gap even a capacity gap?** The issue asks this directly, and the project's own evidence
+says only partly:
+
+- **Warm false positives are a label-set mechanism, not a representation failure.** D-001's
+  mechanism finding: Fire wins on warm renders "only because it is the sole fire-adjacent label
+  in a five-label set — it absorbs the residual softmax mass that has nowhere else to go." The
+  shipped template already cut warm FPs 9 → 2 by re-phrasing, with no training.
+- **The one measured lever that changes the model's fire sensitivity points the wrong way.**
+  D-004's laion2b candidate (different training corpus, same architecture) raised true Fire
+  2/4 → 3/4 but moved warm FPs **2 → 9** and regressed Rain and Snow. That is the closest thing
+  in this project to "train it better on fire-ish data", and it made the dominant defect worse.
+  Not proof against game-render training, but the only direct evidence available.
+- **Forest is a semantic misread, not a capacity gap.** D-002's postscript: the misses stay
+  confidently wrong on the larger checkpoint (`bf_0` 0.786 → 0.904, `sh_4` 0.852 → 0.803).
+  Three Forest game renders would not fix that; that is precisely the overfitting case.
+- **What a fine-tune plausibly could fix** is the recall misses (`uni_2` 0.212, `sh_2`'s brazier
+  0.007 — no model on the shelf detects it). But at n=4 a fix cannot be told apart from
+  memorization.
+
+**Option specifics — verified at pick-up, not asserted from memory.** The issue explicitly
+forbade carrying the scope doc's claims forward, so each was checked against a primary source.
+
+| Option | Trainable surface (verified) | Data need | Cost (verified) | Licensing / stack fit |
+|---|---|---|---|---|
+| **CoOp** (arXiv 2109.01134, IJCV 2022) | M context vectors × 512 dims; M=16 → **8,192 params ≈ 0.005%** | 1–16 shots/class (5 labels → 20–80 images) | wall-clock **not stated** in paper or repo; reference config is single-GPU ViT-B/32, SGD 2e-3, ≤200 epochs | **MIT** repo (`KaiyangZhou/CoOp`) with a **verified `vit_b32` trainer config**; keeps the zero-shot text path |
+| **ProLIP** (arXiv **2410.05270**, v1 Oct **2024**, WACV **2026**) | only the frozen vision encoder's final projection `W_o` (512×768) = **393,216 params ≈ 0.26%** | 1–16 shots/class, no validation set needed | feature save ≤57 s + **~7 s training** on a V100-32GB (§5.5) | **reference repo has NO license file** (GitHub API `license: null`) — cannot be vendored; **no game-render evaluation** (11 natural/remote-sensing benchmarks); SigLIP transfer **is** demonstrated (SigLIP ViT-B/16 0-shot 75.26 → 85.35 at N=16) |
+| **CLIP-LoRA** (arXiv 2405.18541) | LoRA r=2 on q/k/v of both encoders, dropout 0.25 | 1–16 shots/class | **~50 min on a single 24 GB GPU**; ViT-B/32 backbone | paper config; `peft` route (Apache-2.0) |
+| **Full ViT-B/32 fine-tune** | all **151,277,440** params (read from the shipped checkpoint's safetensors header: vision 87,456,050 / text 63,428,173) | needs far more than the library holds | fits a 16 GB card at 224 px, but the documented small-data failure mode is exactly this project's risk | no upside over the cheap options at n=4 |
+| **Classifier head / linear probe** | ~2.6K params (512→5) | fewest | minutes | **rejected — breaks the shipped architecture** (below) |
+| **Training-free** (TPT arXiv 2209.07511; 2403.01209; 2406.14830) | none | none | TPT optimizes prompts **per test frame** → per-frame latency against the <200 ms budget | 2403.01209 needs an LLM and targets multi-label; 2406.14830 trains a decoder head |
+
+Corrections to the issue's framing, recorded because they change the pick:
+
+- **ProLIP is not a 2025 paper.** v1 is October 2024; the venue is WACV 2026. There are also two
+  unrelated "ProLIP"s — NAVER's *Probabilistic Language-Image Pre-Training* (arXiv 2410.18857,
+  ICLR 2025) — so citations must be disambiguated.
+- Its description is half right: it does tune only a small projection matrix, but that matrix is
+  **inside CLIP's own vision encoder**, not a bridge between CLIP features and an LLM text
+  encoder. "Fast" and "transfers to SigLIP" verify; "SOTA-class few-shot" is the authors' claim,
+  not independently reproduced here.
+- **"<1% params" for the PEFT route holds** and is now measured rather than asserted: r=8 LoRA
+  on the vision tower's four attention projections is 4·2·8·768·12 = **589,824 params = 0.39%**
+  of the shipped checkpoint (width 768, 12 blocks, read from the safetensors header).
+- **The test-time method is TPT, not "TLP"** (arXiv 2207.07435 is an astrophysics paper).
+
+**Stack and architecture facts verified locally (this repo, not the literature).**
+
+- `transformers==5.14.1` has **no prompt-learning or PEFT surface for CLIP**. The only `Prompt*`
+  classes in the installed package are vision prompt encoders (SAM, SAM2, SAM3-tracker, EdgeTam,
+  Depth-Anything); there is no LoRA/PEFT integration and no CLIP prompt class. The issue's
+  dependency claim holds: any trial needs a package the pinned stack does not have.
+- **A trial does not have to touch `requirements.txt`.** `.github/workflows/ci.yml` installs a
+  curated subset and never imports torch or transformers, so a training dependency cannot break
+  CI — and D-004 set the precedent for running a candidate in an **isolated venv under the
+  local-only calibration directory**. The owner sign-off gate is therefore about *shipping* a
+  trained artifact, not about *running* an experiment. This run proposes no dependency change.
+- **The classifier-head route is architecturally incompatible.** `bootstrap.py:192` sets
+  `scene_labels = sorted(config["decision"]["scene_mappings"].keys())`, and `ai_engine.py`
+  formats prompts from that list and zips the softmax back onto the labels (lines 57, 188). The
+  zero-shot text path **is** the vocabulary mechanism, and §4.5 (vocabulary expansion) is scoped
+  on it staying config-driven. A trained head replaces it with fixed class indices. Prompt
+  learning and LoRA both keep the text path and are unaffected.
+- **Dependency footprint if a PEFT route were ever taken:** `peft` 0.22.0 is Apache-2.0,
+  pure-Python wheel, declares only `torch>=1.13.0` and an unbounded `transformers`, but drags in
+  `accelerate>=0.21.0` as a hard dependency. Adding `datasets` would additionally force
+  `huggingface_hub` 1.26.0 → ≥1.31.0 plus pyarrow/pandas. CoOp needs none of this — the
+  reference repo trains context vectors directly.
+
+**Recommendation.** Do not spend a training trial now. In priority order:
+
+1. **Close §4.1 first** (the owner dependency decision). It decides both the family lever and
+   *which* backbone §4.4 would train.
+2. **Grow the library before growing the method.** D-004 follow-up 2's order still stands —
+   Fire first (n=4 is the weakest denominator and the one every verdict turns on), then Rain
+   (n=2) — and a trial additionally needs a **held-out split** disjoint from the D-001/D-002/
+   D-004 evaluation set.
+3. **Then run the cheapest thing that fits**: CoOp-class prompt learning in an isolated venv
+   (MIT reference implementation, verified ViT-B/32 config, ~8K params, no new shipped
+   dependency). ProLIP is the strongest-evidenced option and becomes the better pick *if* the
+   family question resolves toward SigLIP — but its reference repo is unlicensed, so it would
+   mean reimplementing from the paper or asking the authors, and it has no game-render evidence.
+4. **Do not** full fine-tune, and do not add a classifier head.
+
+**Owner sign-off items (surfaced, not decided here).**
+
+1. **The §4.1 dependency decision** — still outstanding from D-004 and now gating §4.4 by
+   sequencing, not just by preference.
+2. **Data acquisition is a product/privacy question, not an engineering one.** Either licensed
+   game renders are sourced, or a labeling path is built from the user's own gameplay — and the
+   latter is *new collection of screen data*, which is owner-gated under the local-first policy
+   (ADR-0003/0004, `docs/vision/NON_GOALS.md`). Nothing in this record assumes either.
+3. **No dependency change is proposed.** If a trial is ever greenlit, it runs in an isolated
+   venv; `requirements.txt` changes only if a trained artifact would ship.
+
+**Reopen if.** §4.1 resolves to a shipped model (then §4.4 can be scoped against that backbone);
+or the library gains Fire/Rain renders **with a held-out split** (a trial needs enough Fire that
+training and evaluation do not consume the same images); or a live defect shows a trained model
+is the only remaining lever; or the owner greenlights a licensed/local data source and accepts
+the isolated-venv trial.
+
+**Method note.** No experiment was run for this record — no training, no new model weights
+downloaded. The recognition numbers are D-001/D-002/D-004's, re-read from the local calibration
+directory; the library arithmetic above was recomputed from `labels_reground.json`; the stack and
+architecture facts were checked against this repo's venv, `requirements.txt`, CI workflow and
+source. The literature claims were verified by two independent research passes against primary
+sources (arXiv, PyPI metadata, GitHub API, publisher pages), which is also where the corrections
+above came from. Evidence stays local-only per the standing rule; nothing from
+`scenesense-calibration/` is committed.
+
+**Related:** issue #62 (this study — stays open, the decision is the owner's), D-004 (§4.1 spike
+verdict + the library denominators this builds on), D-002 (the trade; its postscript names
+fine-tuning as Phase 2 research), D-001 (the softmax mechanism and the margins-not-crossings
+rule), scope doc `docs/development/PHASE2-SCOPE.md` §4.4.
+
+---
+
 ## D-004 — Phase 2 first slice: re-ground lands; the model-family spike is NEGATIVE and half blocked (#59, #60)
 
 **Date:** 2026-12-15. **Status:** decided by the PM; docs-only — no model swap, no
