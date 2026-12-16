@@ -49,9 +49,12 @@ axis every prior verdict (D-001, D-002, D-004) was judged on. **Rain has 2**, be
 4-shot floor. The royalty-free items are photographs, not game renders, so they do not cover the
 domain the app actually sees (D-004 follow-up 3 makes the same point about `fire.jpg`).
 
-**No held-out set is the structural blocker.** All 36 in-domain assets are simultaneously the
-evaluation set for D-001, D-002 and D-004. A trial today has nothing to be scored *against*, and
-D-004 follow-up 2 records that no new renders exist locally to build one.
+**No held-out set is the structural blocker.** The scored set is the only local data, and it is
+the same set every prior verdict was measured on: D-001 and D-002 scored the 37-asset library,
+and D-004 re-scored it after the re-ground (36 in-domain once `fire.jpg` left the domain). The
+counts above are D-004's denominators, not a new measurement. A trial today has nothing disjoint
+to be scored *against*, and D-004 follow-up 2 records that no new renders exist locally to build
+one.
 
 **Is the gap even a capacity gap?** The issue asks this directly, and the project's own evidence
 says only partly:
@@ -79,16 +82,17 @@ forbade carrying the scope doc's claims forward, so each was checked against a p
 |---|---|---|---|---|
 | **CoOp** (arXiv 2109.01134, IJCV 2022) | M context vectors × 512 dims; M=16 → **8,192 params ≈ 0.005%** | 1–16 shots/class (5 labels → 20–80 images) | wall-clock **not stated** in paper or repo; reference config is single-GPU ViT-B/32, SGD 2e-3, ≤200 epochs | **MIT** repo (`KaiyangZhou/CoOp`) with a **verified `vit_b32` trainer config**; keeps the zero-shot text path |
 | **ProLIP** (arXiv **2410.05270**, v1 Oct **2024**, WACV **2026**) | only the frozen vision encoder's final projection `W_o` (512×768) = **393,216 params ≈ 0.26%** | 1–16 shots/class, no validation set needed | feature save ≤57 s + **~7 s training** on a V100-32GB (§5.5) | **reference repo has NO license file** (GitHub API `license: null`) — cannot be vendored; **no game-render evaluation** (11 natural/remote-sensing benchmarks); SigLIP transfer **is** demonstrated (SigLIP ViT-B/16 0-shot 75.26 → 85.35 at N=16) |
-| **CLIP-LoRA** (arXiv 2405.18541) | LoRA r=2 on q/k/v of both encoders, dropout 0.25 | 1–16 shots/class | **~50 min on a single 24 GB GPU**; ViT-B/32 backbone | paper config; `peft` route (Apache-2.0) |
-| **Full ViT-B/32 fine-tune** | all **151,277,440** params (read from the shipped checkpoint's safetensors header: vision 87,456,050 / text 63,428,173) | needs far more than the library holds | fits a 16 GB card at 224 px, but the documented small-data failure mode is exactly this project's risk | no upside over the cheap options at n=4 |
-| **Classifier head / linear probe** | ~2.6K params (512→5) | fewest | minutes | **rejected — breaks the shipped architecture** (below) |
+| **CLIP-LoRA** (arXiv 2405.18541) | LoRA r=2 on q/k/v of both encoders, dropout 0.25 | 1–16 shots/class | **~50 min measured on a single A100 80 GB** (Table 1); the paper separately *designs for* one 24 GB GPU; ViT-B/32 backbone | paper config; `peft` route (Apache-2.0) |
+| **Full ViT-B/32 fine-tune** | all **151,277,440** params (read from the shipped checkpoint's safetensors header: vision tower 87,456,050 + text tower 63,166,029 + the two projections 393,216 / 262,144) | needs far more than the library holds | memory unmeasured here — scope doc §4.4 and issue #62 both assert a 16 GB card covers it; the documented small-data failure mode is exactly this project's risk | no upside over the cheap options at n=4 |
+| **Classifier head / linear probe** | ~2.6K params (512→5) | fewest | minutes | **rejected — needs code outside the config-driven path** (below) |
 | **Training-free** (TPT arXiv 2209.07511; 2403.01209; 2406.14830) | none | none | TPT optimizes prompts **per test frame** → per-frame latency against the <200 ms budget | 2403.01209 needs an LLM and targets multi-label; 2406.14830 trains a decoder head |
 
 Corrections to the issue's framing, recorded because they change the pick:
 
-- **ProLIP is not a 2025 paper.** v1 is October 2024; the venue is WACV 2026. There are also two
-  unrelated "ProLIP"s — NAVER's *Probabilistic Language-Image Pre-Training* (arXiv 2410.18857,
-  ICLR 2025) — so citations must be disambiguated.
+- **ProLIP is not a 2025 paper.** v1 is October 2024; the venue is WACV 2026, and the reference
+  repo is `astra-vision/ProLIP`. A *different* paper also goes by "ProLIP" — NAVER's
+  *Probabilistic Language-Image Pre-Training* (arXiv 2410.18857, ICLR 2025; official repo
+  `naver-ai/prolip`) — so the two must not be cited interchangeably.
 - Its description is half right: it does tune only a small projection matrix, but that matrix is
   **inside CLIP's own vision encoder**, not a bridge between CLIP features and an LLM text
   encoder. "Fast" and "transfers to SigLIP" verify; "SOTA-class few-shot" is the authors' claim,
@@ -98,26 +102,36 @@ Corrections to the issue's framing, recorded because they change the pick:
   of the shipped checkpoint (width 768, 12 blocks, read from the safetensors header).
 - **The test-time method is TPT, not "TLP"** (arXiv 2207.07435 is an astrophysics paper).
 
-**Stack and architecture facts verified locally (this repo, not the literature).**
+**Stack, architecture and precedent — checked against this repo, the pinned stack and D-004.**
 
-- `transformers==5.14.1` has **no prompt-learning or PEFT surface for CLIP**. The only `Prompt*`
-  classes in the installed package are vision prompt encoders (SAM, SAM2, SAM3-tracker, EdgeTam,
-  Depth-Anything); there is no LoRA/PEFT integration and no CLIP prompt class. The issue's
-  dependency claim holds: any trial needs a package the pinned stack does not have.
+- `transformers==5.14.1` has **no CLIP prompt-learning surface**: there is no `PromptLearningMixin`
+  and no `prompt_*` CLIP model — the only `Prompt*` classes in the installed package are vision
+  prompt encoders (SAM, SAM2, SAM3-tracker, EdgeTam, Depth-Anything). The PEFT picture is
+  narrower than "none", and an earlier draft of this record got it wrong: `PreTrainedModel`
+  inherits `PeftAdapterMixin` (`modeling_utils.py:1199`), so `CLIPModel.add_adapter` exists — but
+  `peft` is not installed, and transformers gates the integration at `peft>=0.19.1`
+  (`integrations/peft.py:47`). Either way the issue's dependency claim holds: a trial needs a
+  package the pinned stack does not have.
 - **A trial does not have to touch `requirements.txt`.** `.github/workflows/ci.yml` installs a
   curated subset and never imports torch or transformers, so a training dependency cannot break
   CI — and D-004 set the precedent for running a candidate in an **isolated venv under the
-  local-only calibration directory**. The owner sign-off gate is therefore about *shipping* a
-  trained artifact, not about *running* an experiment. This run proposes no dependency change.
-- **The classifier-head route is architecturally incompatible.** `bootstrap.py:192` sets
+  local-only calibration directory**. Issue #62 ties the owner sign-off gate to the item "most
+  likely to touch `requirements.txt`" without separating *running* a trial from *shipping* an
+  artifact, so this record **recommends** reading the gate as covering shipping a trained
+  artifact; that reading is the owner's to confirm, not established here. No dependency change
+  is proposed.
+- **The classifier-head route does not fit the shipped architecture.** `bootstrap.py:192` sets
   `scene_labels = sorted(config["decision"]["scene_mappings"].keys())`, and `ai_engine.py`
   formats prompts from that list and zips the softmax back onto the labels (lines 57, 188). The
   zero-shot text path **is** the vocabulary mechanism, and §4.5 (vocabulary expansion) is scoped
-  on it staying config-driven. A trained head replaces it with fixed class indices. Prompt
-  learning and LoRA both keep the text path and are unaffected.
-- **Dependency footprint if a PEFT route were ever taken:** `peft` 0.22.0 is Apache-2.0,
-  pure-Python wheel, declares only `torch>=1.13.0` and an unbounded `transformers`, but drags in
-  `accelerate>=0.21.0` as a hard dependency. Adding `datasets` would additionally force
+  on it staying config-driven. A trained head has no code path in `predict_scene` — it needs
+  logic outside the config-driven route plus fixed class indices. Prompt learning and LoRA both
+  keep the text path and are unaffected. (An empty vocabulary degrades safely today:
+  `ai_engine.py:113-116` returns None.)
+- **Dependency footprint if a PEFT route were ever taken:** `peft` 0.22.0 is Apache-2.0, a
+  pure-Python wheel, requires Python ≥3.11 (the venv is 3.12.10), and declares ten core
+  requirements — notably `torch>=1.13.0`, an unbounded `transformers`, `accelerate>=0.21.0` as a
+  hard dependency, and `huggingface_hub>=0.25.0`. Adding `datasets` would additionally force
   `huggingface_hub` 1.26.0 → ≥1.31.0 plus pyarrow/pandas. CoOp needs none of this — the
   reference repo trains context vectors directly.
 
@@ -126,9 +140,9 @@ Corrections to the issue's framing, recorded because they change the pick:
 1. **Close §4.1 first** (the owner dependency decision). It decides both the family lever and
    *which* backbone §4.4 would train.
 2. **Grow the library before growing the method.** D-004 follow-up 2's order still stands —
-   Fire first (n=4 is the weakest denominator and the one every verdict turns on), then Rain
-   (n=2) — and a trial additionally needs a **held-out split** disjoint from the D-001/D-002/
-   D-004 evaluation set.
+   Fire first (n=4 is the weakest denominator among the labels with ≥4 assets, and the one every
+   verdict turns on), then Rain (n=2, the smallest denominator outright) — and a trial
+   additionally needs a **held-out split** disjoint from the set D-001/D-002/D-004 scored.
 3. **Then run the cheapest thing that fits**: CoOp-class prompt learning in an isolated venv
    (MIT reference implementation, verified ViT-B/32 config, ~8K params, no new shipped
    dependency). ProLIP is the strongest-evidenced option and becomes the better pick *if* the
@@ -141,11 +155,15 @@ Corrections to the issue's framing, recorded because they change the pick:
 1. **The §4.1 dependency decision** — still outstanding from D-004 and now gating §4.4 by
    sequencing, not just by preference.
 2. **Data acquisition is a product/privacy question, not an engineering one.** Either licensed
-   game renders are sourced, or a labeling path is built from the user's own gameplay — and the
-   latter is *new collection of screen data*, which is owner-gated under the local-first policy
-   (ADR-0003/0004, `docs/vision/NON_GOALS.md`). Nothing in this record assumes either.
-3. **No dependency change is proposed.** If a trial is ever greenlit, it runs in an isolated
-   venv; `requirements.txt` changes only if a trained artifact would ship.
+   game renders are sourced, or a labeling path is built from the user's own gameplay. The
+   shipped product stores no frames (ADR-0004's privacy section: no screenshots saved, no
+   recordings created), so the second would be a **new** product and privacy decision for the
+   owner rather than something an existing policy already settles — an earlier draft of this
+   record cited an owner-gating rule that does not exist in ADR-0003/0004 or
+   `docs/vision/NON_GOALS.md`. Nothing here proposes either route.
+3. **No dependency change is proposed.** If a trial is ever greenlit, the recommendation is an
+   isolated venv (D-004 precedent) with `requirements.txt` untouched; whether the owner reads
+   the sign-off gate as also covering the experiment itself is theirs to confirm (see above).
 
 **Reopen if.** §4.1 resolves to a shipped model (then §4.4 can be scoped against that backbone);
 or the library gains Fire/Rain renders **with a held-out split** (a trial needs enough Fire that
@@ -161,6 +179,32 @@ source. The literature claims were verified by two independent research passes a
 sources (arXiv, PyPI metadata, GitHub API, publisher pages), which is also where the corrections
 above came from. Evidence stays local-only per the standing rule; nothing from
 `scenesense-calibration/` is committed.
+
+**Review round.** An independent QA review of this record (fresh whole-branch pass, PR #67)
+found five Important faults, all corrected here, and six Minor wording faults. The corrections
+that change substance rather than phrasing:
+
+- The PEFT claim was **wrong**: `PreTrainedModel` inherits `PeftAdapterMixin`, so `CLIPModel`
+  does expose `add_adapter` once `peft` is installed. The corrected bullet keeps the conclusion
+  (a new package is needed either way) but states the mechanism accurately.
+- The "no held-out set" argument rested on a count ("all 36 in-domain assets … the evaluation set
+  for D-001, D-002 and D-004") that the prior records slice differently. It now rests on what is
+  actually true — the scored set is the only local data and is the same set every verdict used.
+- The owner sign-off gate was **re-read** as covering shipping rather than running a trial. The
+  issue does not draw that distinction, so it is recorded as a recommendation for the owner to
+  confirm, not as fact.
+- The privacy citation was **withdrawn**: no owner-gating rule on screen data exists in
+  ADR-0003/0004 or `docs/vision/NON_GOALS.md`. The owner question stands; the invented
+  authority does not.
+- CLIP-LoRA's "~50 min" is a measurement on an **A100 80 GB**, not on a 24 GB card; the 24 GB
+  figure is the paper's design target. Full-fine-tune memory on a 16 GB card is **unmeasured
+  here** and is now attributed to the scope doc rather than asserted.
+
+The reviewer independently re-derived the library table, the checkpoint parameter split, the
+percentages, the cited arXiv IDs and venues, the CoOp repo config and license, and the peft
+dependency metadata, and confirmed the NO-GO logic. The verdict did not move; five statements
+were wrong or unsupported, which is the same argument D-004's review round made for review on
+verdict work.
 
 **Related:** issue #62 (this study — stays open, the decision is the owner's), D-004 (§4.1 spike
 verdict + the library denominators this builds on), D-002 (the trade; its postscript names

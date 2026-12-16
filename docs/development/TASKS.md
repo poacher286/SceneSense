@@ -435,8 +435,8 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   NO-GO for now (deferred, not rejected). §4.1 is unanswered rather than closed, and the
   library has Fire 4 / Rain 2 with no held-out split, so no trial would be falsifiable.
   If it reopens: CoOp-class prompt learning first (MIT reference, ~8K params, isolated venv,
-  no `requirements.txt` change); classifier-head fine-tuning is architecturally incompatible
-  with the config-driven vocabulary. Issue #62 stays open — the go/no-go is the owner's.**
+  no `requirements.txt` change); a classifier head would need code outside the config-driven
+  label vocabulary. Issue #62 stays open — the go/no-go is the owner's.**
 - **P2 — Vocabulary / label expansion** beyond the 5 core scenes (more environments, weather,
   time-of-day). Config-driven, but quality-gated on the model verdict (D-001 softmax mechanism).
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
