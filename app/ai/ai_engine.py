@@ -1,4 +1,5 @@
 import logging
+from contextlib import nullcontext
 from datetime import UTC, datetime
 
 import numpy as np
@@ -61,6 +62,10 @@ class AIEngine:
         self._model = None
         self._processor = None
         self._device = None
+        # torch module captured at lazy load (D-006): _classify needs
+        # torch.no_grad() but must not import torch at module level — the CI
+        # subset excludes it. None on the fake-bundle path (nullcontext).
+        self._torch = None
         self._load_attempted = False
         self._load_failed = False
         self._predict_failed = (
@@ -143,6 +148,7 @@ class AIEngine:
         import torch
         from transformers import CLIPModel, CLIPProcessor
 
+        self._torch = torch  # D-006: no_grad seam for _classify (fake path: None)
         device = "cuda" if torch.cuda.is_available() else "cpu"
         self.logger.info(
             "Loading CLIP model %s — the first run downloads weights once "
@@ -181,7 +187,11 @@ class AIEngine:
             images=image_rgb, text=self._prompts, return_tensors="pt", padding=True
         )
         inputs = {k: v.to(self._device) for k, v in inputs.items()}
-        logits = self._model(**inputs).logits_per_image[0]
+        # D-006/§4.3: suppress gradients on the forward pass — otherwise every
+        # frame builds an autograd graph (GPU memory risk at capture rate).
+        ctx = self._torch.no_grad() if self._torch is not None else nullcontext()
+        with ctx:
+            logits = self._model(**inputs).logits_per_image[0]
         if hasattr(logits, "cpu"):  # seam: real torch tensor; fake bundles return numpy
             logits = logits.detach().cpu().numpy()
         probs = _softmax(np.asarray(logits, dtype=float))

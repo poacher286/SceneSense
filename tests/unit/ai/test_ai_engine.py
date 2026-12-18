@@ -305,3 +305,99 @@ def test_empty_labels_short_circuit():
     ai = AIEngine(None)
     assert ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8)) is None
     assert "torch" not in sys.modules
+
+
+# --- D-006/§4.3: GPU supported path (device selection, gradient suppression) --
+
+
+def test_load_clip_model_picks_cuda_device(monkeypatch):
+    # §4.3: device is auto-detected at load — cuda when available, else cpu.
+    # Fake torch/transformers via sys.modules; the CI subset never imports the
+    # real ones. The torch ref is also the no_grad seam (_classify).
+    picked = {}
+
+    class _LoadedModel:
+        def to(self, device):
+            picked["device"] = device
+            return self
+
+        def eval(self):
+            return self
+
+    class _FakeCLIPModel:
+        @staticmethod
+        def from_pretrained(model_id):
+            return _LoadedModel()
+
+    class _FakeCLIPProcessor:
+        @staticmethod
+        def from_pretrained(model_id):
+            return object()
+
+    def _install_torch_stub(available):
+        fake_torch = SimpleNamespace(
+            cuda=SimpleNamespace(is_available=lambda: available)
+        )
+        monkeypatch.setitem(sys.modules, "torch", fake_torch)
+        monkeypatch.setitem(
+            sys.modules,
+            "transformers",
+            SimpleNamespace(
+                CLIPModel=_FakeCLIPModel, CLIPProcessor=_FakeCLIPProcessor
+            ),
+        )
+        return fake_torch
+
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["a"]})
+    fake_torch = _install_torch_stub(True)
+    _, _, device = ai._load_clip_model()
+    assert device == "cuda"
+    assert picked["device"] == "cuda"
+    assert ai._torch is fake_torch  # no_grad seam captured at load
+
+    ai2 = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["a"]})
+    _install_torch_stub(False)
+    _, _, device2 = ai2._load_clip_model()
+    assert device2 == "cpu"
+
+
+def test_classify_runs_forward_under_no_grad(monkeypatch):
+    # D-006/§4.3: the forward pass runs inside torch.no_grad() — without it
+    # every frame builds an autograd graph (GPU memory risk at capture rate).
+    events = []
+
+    class _Ctx:
+        def __enter__(self):
+            events.append("no_grad-enter")
+
+        def __exit__(self, *a):
+            events.append("no_grad-exit")
+
+    class _SpyModel:
+        def __call__(self, **kwargs):
+            events.append("forward")
+            # 2-D like HF's logits_per_image (the engine takes [0] of it);
+            # _FakeModel reshapes the same way.
+            return SimpleNamespace(logits_per_image=np.asarray([[0.0, 20.0]]))
+
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("ab")})
+    monkeypatch.setattr(
+        ai,
+        "_load_clip_model",
+        lambda: (_SpyModel(), _FakeProcessor(), "cpu"),
+    )
+    ai._torch = SimpleNamespace(no_grad=lambda: _Ctx())
+    scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert scores["b"] > 0.99
+    assert events == ["no_grad-enter", "forward", "no_grad-exit"]
+
+
+def test_classify_without_torch_ref_still_runs(monkeypatch):
+    # Fake-bundle path: _load_clip_model is patched out, so ai._torch stays
+    # None — _classify must fall back to nullcontext and never need torch
+    # (the CI subset excludes it).
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": list("ab")})
+    _fake_bundle(monkeypatch, ai, [[0.0, 20.0]])
+    assert ai._torch is None
+    scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert scores["b"] > 0.99
