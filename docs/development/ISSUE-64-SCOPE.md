@@ -44,6 +44,9 @@ Findings:
   (D-004) — **capture at 60.6 ms p50 is the largest single stage**. On CPU installs
   inference (100.5 ms) still dominates. The P3 ranking is not relitigated here; the point
   is that "capture is not the bottleneck" is now configuration-dependent.
+- **Tails are run-dependent.** A same-day re-run measured grab p50 58.6 / p90 77.5 ms and
+  resize p50 4.9 / max 33.7 ms — the p50 headline and both target conclusions reproduce;
+  the tails swing.
 
 ---
 
@@ -55,23 +58,25 @@ project's need (per-grab latency at 4K, polled at 10 fps). Slice A measures the 
 
 | Candidate | Stack | Platform | License / maturity | Published figures |
 |---|---|---|---|---|
-| **mss 10.2.0** (shipped) | GDI BitBlt | Win/mac/Linux | pinned in `requirements.txt` | baseline: p50 60.6 ms @4K (§1); ~44 fps ceiling @180 Hz |
-| **dxcam** | DXGI DDA (+ optional WGC backend, `dxcam[winrt]`) | Windows | MIT; active (created 2022, updated 2026) | 239 fps vs python-mss 76 @240 Hz output (author bench); 129 fps @180 Hz (independent rustcam bench) |
-| **D3DShot** | pure-Python DXGI DDA | Windows 8.1+ | SerpentAI; license/maintenance to verify | ~58 fps numpy @1440p/1080p; 118 fps @240 Hz (author bench); claims eFSE capture — conflicts with MS/PocketDesk docs (§2.1), verify |
+| **mss 10.2.0** (shipped) | GDI BitBlt | Win/mac/Linux | pinned in `requirements.txt` | baseline: p50 60.6 ms @4K (§1); ~44 fps @180 Hz (rustcam author's first-party bench) |
+| **dxcam** | DXGI DDA (+ optional WGC backend, `dxcam[winrt]`) | Windows | MIT; active (created 2022, updated 2026) | 239 fps vs python-mss 76 @240 Hz output (author bench); 129 fps @180 Hz (rustcam author's first-party bench) |
+| **D3DShot** | pure-Python DXGI DDA | Windows 8.1+ | MIT but **GitHub-archived** (read-only; last push 2022-07) | ~58 fps numpy @1440p/1080p; 118 fps @240 Hz (dxcam author's bench); claims eFSE capture — conflicts with PocketDesk/MS docs (§2.1), verify |
 | **rustcam** | Rust-backed DDA (GIL-free hot loop) | Windows | new (0.1.x, 2026), small community | 180+ fps @180 Hz (author bench) |
-| **WGC direct** (e.g. pywgc) | Windows.Graphics.Capture | Win10 1803+ | mixed maturity | Qiita 4K C++ harness: GDI 54.2 / DDA 8.7 / WGC 3.0–5.6 ms (copy+Map, init excluded); pywgc window grab median 0.47 ms |
+| **WGC direct** (e.g. pywgc) | Windows.Graphics.Capture | Win10 1803+ | mixed maturity | Qiita 4K C++ harness: GDI 54.2 / DDA 8.7 / WGC 3.0–5.6 ms (copy+Map, init excluded); pywgc window-scoped `grab()` median 0.47 ms (~5.6 ms end-to-end with conversion — window capture, not the desktop-capture job) |
 
 The Qiita 4K API-level numbers are the useful orientation: GDI ~54 ms ≈ our measured mss
 path; DDA ~8.7 ms; WGC ~3 ms — 6–18× faster at the API level, before Python conversion
 overhead. (Their GDI figure captured the full virtual desktop and is noted by the author
-as pessimistic; treat ratios, not absolutes.)
+as pessimistic; the cited figures are best-of-runs, not medians; treat ratios, not
+absolutes.)
 
 ## 2.1 Exclusive-fullscreen caveat — no regression, but no rescue either
 
 True exclusive fullscreen (eFSE) bypasses DWM: Desktop Duplication returns
-`DXGI_ERROR_ACCESS_LOST`, GDI BitBlt returns black, WGC finds no composed surface (MS
-Q&A; PocketDesk `EXCLUSIVE-FULLSCREEN.md`, which also documents that NVIDIA's NVFBC is
-deprecated past Win10 1803). **The shipped mss/GDI path is already blind to true eFSE** —
+`DXGI_ERROR_ACCESS_LOST`, GDI BitBlt returns black, and WGC may find no composed surface
+(PocketDesk `EXCLUSIVE-FULLSCREEN.md` states it flatly — "gets nothing" — and documents
+NVFBC deprecated past Win10 1803; the Microsoft Q&A answer hedges — "may be no composed
+desktop surface" — and is a moderator forum answer, not product documentation). **The shipped mss/GDI path is already blind to true eFSE** —
 switching to DDA/WGC does not regress this, and no desktop-level API can fix it. With
 Windows fullscreen optimizations on (the Win10/11 default), most games run as emulated
 fullscreen, which DDA captures normally; borderless always works. Product guidance
@@ -117,19 +122,28 @@ dependencies — the D-006 posture extends cleanly.
 
 ## 3.2 The quorum math — a real floor
 
-The stabilizer needs 3 consecutive frames (`buffer_size=3`, `config/loader.py`). The vote
-span ≈ 2×interval + inference: at 10 fps → 0.20 + 0.045 ≈ 0.25 s (matches FR9); at 5 fps
-→ 0.40 + 0.045 ≈ 0.45 s on GPU (inside 500 ms, zero margin) and 0.40 + 0.1 = 0.50 s on
-CPU inference (at the boundary); at 3 fps → 0.67 s (**budget violated**). So the
-down-scale floor is ≈ 6–7 fps, and any implementation must revisit FR7/FR8/FR10. Note
-`PERFORMANCE.md`'s own Future-Improvements example (idle → 5 FPS, high CPU → 3 FPS)
-predates the FR10 arithmetic pin and conflicts with the shipped 500 ms criterion.
+The stabilizer needs 3 consecutive frames (`buffer_size=3`, `config/loader.py`). Three
+vote-span models coexist in the repo and do not agree exactly: FR9 measures 0.25–0.27 s
+(first prediction → activation, with a **stubbed** AI feed), `PERFORMANCE.md` cites
+≈0.3 s, and FR10 pins `(buffer_size+1)/capture_fps ≤ 0.5 s` arithmetically. A wall-clock
+model from scene change is inference + 2×interval + overhead — inference stretches the
+span only when it exceeds the interval (44.6–100.5 ms vs 100–333 ms at 10/3 fps), so the
+inference term is conservative padding and the FR9 match at 10 fps is partly handoff
+overhead. Numbers: 5 fps → 0.40 s + inference ≈ 0.45 s (GPU) / 0.50 s (CPU) — inside
+500 ms at best, zero margin; 3 fps → 0.67 s + inference ≈ 0.77 s on CPU (**violated**).
+So the floor depends on the bound held: **≈5 fps** against the raw 500 ms criterion;
+**≈6 fps (GPU) / ≈7 fps (CPU)** under §3.4's <400 ms promotion margin; **≥8 fps** under
+FR10 as shipped ((3+1)/fps ≤ 0.5) until re-derived. Any dynamic-FPS implementation must
+revisit FR7/FR8/FR10 regardless. `PERFORMANCE.md`'s own Future-Improvements example
+(idle → 5 FPS, high CPU → 3 FPS) predates the FR10 pin and conflicts with the shipped
+criterion (4/5 = 0.8 s, 4/3 = 1.33 s).
 
 ## 3.3 Signals and benefit (unmeasured)
 
-- No CPU-usage figure is recorded anywhere. The shipped 4K path costs ≈ 0.6
-  core-seconds/s at 10 fps (61 ms grab × 10) — whether that matters depends on the game's
-  CPU demand; `PERFORMANCE.md` targets <15% during scene detection and <25% during heavy
+- No CPU-usage figure is recorded anywhere. The shipped 4K path spends ≈0.6 wall-seconds
+  per second on grab at 10 fps (61 ms × 10) — an upper-bound CPU estimate, since GDI
+  BitBlt includes compositor wait — and whether that matters depends on the game's CPU
+  demand; `PERFORMANCE.md` targets <15% during scene detection and <25% during heavy
   gameplay, and the product goal is "run comfortably in the background while a game is
   running." Measure before believing any saving case.
 - Signal options, cheapest first: (a) frame-diff on the already-resized 1280 px frames
@@ -180,8 +194,8 @@ predates the FR10 arithmetic pin and conflicts with the shipped 500 ms criterion
 
 - No implementation, dependency, config, or CI change in this scoping.
 - True-eFSE capture via kernel drivers or Present-hooking (§2.1).
-- macOS (ScreenCaptureKit) / Linux native capture — `REFERENCES.md` lists them as "future
-  optimization"; not Phase 2.
+- macOS (ScreenCaptureKit — `REFERENCES.md` lists it as "future optimization") and Linux
+  native capture (no `REFERENCES.md` entry) — not Phase 2.
 - Relitigating the P3 ranking (§1) or the Phase 2 scope itself.
 
 # 7. References
@@ -194,13 +208,14 @@ D-004 (GPU inference 44.6 ms), D-006 (opt-in pattern); `app/bootstrap.py` `_capt
 
 **Web (accessed 2026-12-18):**
 - https://github.com/ra1nty/DXcam — dxcam (MIT, DXGI/WGC backends, author benchmarks)
-- https://github.com/SerpentAI/D3DShot — D3DShot (pure-Python DXGI)
-- https://pypi.org/project/rustcam — rustcam (Rust-backed DDA; independent 180 Hz bench of
-  rustcam/bettercam/dxcam/mss)
+- https://github.com/SerpentAI/D3DShot — D3DShot (pure-Python DXGI; MIT, GitHub-archived)
+- https://pypi.org/project/rustcam — rustcam (Rust-backed DDA; the author's controlled
+  first-party 180 Hz bench of rustcam/bettercam/dxcam/mss)
 - https://qiita.com/i_saint/items/ad5b0545873d0cff4604 — 4K comparison of GDI / Desktop
   Duplication / WGC (C++ harness)
 - https://learn.microsoft.com/en-us/answers/questions/5791521/wgc-capturing-exclusive-fullscreen-games-apps
-  — Microsoft: WGC and exclusive fullscreen
+  — Microsoft Q&A forum answer (hedged; moderator, not product documentation): WGC and
+  exclusive fullscreen
 - https://github.com/Yash-Awasthi/PocketDesk/blob/master/docs/EXCLUSIVE-FULLSCREEN.md —
   per-API table for true eFSE (DDA ACCESS_LOST, GDI black, WGC nothing, NVFBC deprecated)
 - https://pypi.org/project/pywgc — WGC window-capture wrapper (grab-median figures)
