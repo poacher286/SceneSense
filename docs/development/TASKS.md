@@ -415,7 +415,8 @@ local-first privacy.
 > PR #58). The list below is the scoped set. The first slice (scope doc §6) ran
 > 2026-12-15: the model-family spike is measured NEGATIVE and the SigLIP2 half is
 > blocked on a dependency decision, and the re-ground pass landed — verdict in
-> `docs/DECISIONS.md` (D-004), tracking issues #59/#60.
+> `docs/DECISIONS.md` (D-004), tracking issues #59/#60. The §4.4 fine-tuning study also ran
+> (2026-12-16): NO-GO for now, verdict in D-005, issue #62.
 
 Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 
@@ -430,7 +431,12 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 - **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
   heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.
 - **P2 — Fine-tuning / prompt-tuning feasibility study** (go/no-go). D-002's #2 direction;
-  evaluate only after the model-family spike and re-ground.
+  evaluate only after the model-family spike and re-ground. **Studied 2026-12-16 — D-005:
+  NO-GO for now (deferred, not rejected). §4.1 is unanswered rather than closed, and the
+  library has Fire 4 / Rain 2 with no held-out split, so no trial would be falsifiable.
+  If it reopens: CoOp-class prompt learning first (MIT reference, ~8K params, isolated venv,
+  no `requirements.txt` change); a classifier head would need code outside the config-driven
+  label vocabulary. Issue #62 stays open — the go/no-go is the owner's.**
 - **P2 — Vocabulary / label expansion** beyond the 5 core scenes (more environments, weather,
   time-of-day). Config-driven, but quality-gated on the model verdict (D-001 softmax mechanism).
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
@@ -758,7 +764,7 @@ By organizing work into clearly defined phases with priorities, success criteria
 | Phase | Focus | Status |
 |--------|-------|--------|
 | Phase 1 | Desktop MVP | 🟡 — software complete except ESP32 firmware (#20) |
-| Phase 2 | Smarter AI | 🟡 — first slice ran 2026-12-15 (spike measured, re-ground landed); no model adopted (D-004) |
+| Phase 2 | Smarter AI | 🟡 — first slice ran 2026-12-15 (spike measured, re-ground landed); no model adopted (D-004); fine-tuning studied 2026-12-16, deferred (D-005) |
 | Phase 3 | Gameplay Events | ⚪ Planned |
 | Phase 4 | Production Hardware | ⚪ Planned |
 | Phase 5 | Console & TV Support | ⚪ Planned |

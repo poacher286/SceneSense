@@ -674,7 +674,9 @@ Possible future enhancements:
 - Florence
 - SigLIP
 - OpenCLIP
-- Custom fine-tuned models
+- Custom fine-tuned models — studied 2026-12-16 and deferred, not rejected: `docs/DECISIONS.md`
+  D-005 (the library is too small for a falsifiable trial, and a classifier head would need code
+  outside the config-driven label vocabulary derived in `bootstrap.py`)
 
 ---
 
