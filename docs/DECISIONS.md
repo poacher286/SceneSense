@@ -38,7 +38,7 @@ across 46 vectors — the GPU path is score-safe. The cu130 index URL was verifi
 branches are pinned by tests (`tests/unit/ai/test_ai_engine.py`: fake torch/transformers
 via `sys.modules`, recording no_grad seam).
 
-**Reopens if.** GPU becomes a default expectation — heavier models land, or CPU latency
+**Reopen if.** GPU becomes a default expectation — heavier models land, or CPU latency
 stops fitting the budget. Switching to B is then a small change to two files.
 
 ---
