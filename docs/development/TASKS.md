@@ -432,6 +432,8 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   Fire denominator is now 4, not 6.**
 - **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
   heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.
+  **Signed off 2026-12-18 — D-006 option C (opt-in `requirements-gpu.txt`); implemented:
+  no_grad forward wrap, device-selection + gradient-suppression tests, README GPU section.**
 - **P2 — Fine-tuning / prompt-tuning feasibility study** (go/no-go). D-002's #2 direction;
   evaluate only after the model-family spike and re-ground. **Studied 2026-12-16 — D-005:
   NO-GO for now (deferred, not rejected). §4.1 is unanswered rather than closed, and the
