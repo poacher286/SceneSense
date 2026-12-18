@@ -419,7 +419,7 @@ frontier.
 
 Evidence is local-only: calibration harness + GPU score vectors
 (`scores_gpu_b32.json`, `scores_gpu_l14_336.json`, `scores_gpu_l14_224.json`
-under `C:/Users/poach/scenesense-calibration/harness/`) — never committed, per
+under the local-only `scenesense-calibration/harness/`) — never committed, per
 the standing local-only rule. Kept side effect: the dev venv now runs CUDA
 torch (B/32 inference on this machine 98 -> 41 ms); `requirements.txt`
 unchanged (`torch==2.13.0` is PEP 440-satisfied by `2.13.0+cu130`).
