@@ -423,7 +423,9 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 - **P1 — Model-family recognition spike** (SigLIP2 / OpenCLIP vs the D-002 trade). D-002's
   #1 named direction; the only untested lever after the CLIP-family frontier was exhausted.
   Recommended first slice. **Ran 2026-12-15 — D-004: OpenCLIP laion2b NEGATIVE; SigLIP2
-  unmeasurable in the pinned stack (owner dependency decision outstanding).**
+  unmeasurable in the pinned stack — owner decision 2026-12-15 closed #59 (family lever
+  unmeasurable under the current pinned stack; reopen path: a fresh issue on a dependency
+  change).**
 - **P1 — Re-ground + modestly expand the local calibration library** (local-only). The measurement
   foundation; D-001 flags n=6 Fire renders as overfitting-prone. **Re-ground ran 2026-12-15
   (D-004); the expansion half is blocked — no new renders exist locally, and the honest

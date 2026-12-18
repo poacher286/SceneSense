@@ -1,9 +1,9 @@
 # SceneSense Phase 2 Scope
 
 > **Version:** 1.0
-> **Status:** Proposed — pending owner approval. This PR documents the scope only; it does not
-> start Phase 2. On approval/merge, the proposed issues (§8) are created as a **separate
-> follow-up** — they are **not** created in this run.
+> **Status:** Approved 2026-12-15 — the PR #58 merge was the approval; the §8 issues were
+> created the same day (#59–#64). The first slice (#59 + #60) ran 2026-12-15; verdict in
+> `docs/DECISIONS.md` (D-004).
 > **Date:** 2026-12-15
 > **Module:** `development`
 > **Type:** Docs-only scoping. No product code, dependencies, config, tests, or CI change.
