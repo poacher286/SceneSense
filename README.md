@@ -442,6 +442,14 @@ Install dependencies.
 pip install -r requirements.txt
 ```
 
+GPU inference is an optional opt-in (D-006). On a machine with an NVIDIA CUDA GPU, install the CUDA torch build instead:
+
+```
+pip install -r requirements-gpu.txt
+```
+
+The app auto-detects the device at load time; measured GPU inference is ~2.2× faster than CPU with identical scores (drift ≤ 0.0009 — D-004). The default install stays CPU-only: a CUDA wheel is a multi-GB download, and CI never imports torch.
+
 Run the application.
 
 ```

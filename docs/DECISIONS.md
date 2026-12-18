@@ -5,6 +5,44 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-006 — GPU path: opt-in CUDA install (`requirements-gpu.txt`), gradients suppressed (#61)
+
+**Date:** 2026-12-18. **Status:** decided by the owner (option C of the #61 decision memo,
+signed off 2026-12-18); implemented in the same PR — no training run, fp16 stays excluded,
+CI stays CPU.
+
+**Decision.** GPU inference becomes a *supported, opt-in* path:
+
+1. `requirements.txt` keeps its bare `torch==2.13.0` pin — the default install and the CI
+   path are untouched. A new `requirements-gpu.txt` (`-r requirements.txt` + the pytorch
+   cu130 extra index + `torch==2.13.0+cu130`) is the documented GPU install; PyPI does not
+   host `+cu*` local-version wheels, so the extra index is the only route.
+2. `_classify` now wraps the forward pass in `torch.no_grad()` — previously every frame
+   built an autograd graph, the §4.3 GPU-memory risk. The torch reference is captured at
+   lazy load; the fake-bundle test path falls back to `nullcontext`, so CI still never
+   imports torch.
+3. OOM/driver-failure behavior is unchanged and was already defined by the D4 latches: a
+   load failure turns recognition off for the run (one actionable error + crash report);
+   a predict failure degrades that frame to None (first occurrence logged + reported).
+
+**Why C, not A or B.** A (document-only) leaves a fresh Windows install silently on
+non-CUDA torch — the dev machine's `+cu130` build came from an explicit index install
+during the GPU-lever work (D-002 postscript), not from the bare pin. B (pin CUDA in
+`requirements.txt`) forces a multi-GB download on CPU-only machines and CI for what is an
+enabler, not a default. C makes the supported path explicit and reproducible with zero
+change to the default.
+
+**Evidence.** D-004 measured GPU median 44.6 ms vs CPU 100.5 ms with score drift ≤ 0.0009
+across 46 vectors — the GPU path is score-safe. The cu130 index URL was verified reachable
+(HTTP 200) on 2026-12-18. Device auto-detection (`cuda` if available, else `cpu`) and both
+branches are pinned by tests (`tests/unit/ai/test_ai_engine.py`: fake torch/transformers
+via `sys.modules`, recording no_grad seam).
+
+**Reopen if.** GPU becomes a default expectation — heavier models land, or CPU latency
+stops fitting the budget. Switching to B is then a small change to two files.
+
+---
+
 ## D-005 — Fine-tuning / prompt-tuning feasibility: NO-GO for now; the gate's own preconditions are unmet (#62)
 
 **Date:** 2026-12-16. **Status:** decided by the PM; docs-only — no training run, no model

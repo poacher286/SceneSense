@@ -1,0 +1,11 @@
+# GPU opt-in install (issue #61, D-006 option C; owner sign-off 2026-12-18):
+#   pip install -r requirements-gpu.txt
+# Installs everything in requirements.txt but forces the CUDA 13.0 torch build
+# (2.13.0+cu130) over PyPI's default wheel — PyPI does not host +cu* local-
+# version builds, so the extra index below is the only route. The engine
+# auto-detects the device at load; GPU and CPU scores are identical within
+# measured drift (D-004: <= 0.0009). CPU-only machines and CI: use plain
+# requirements.txt (CI never imports torch).
+-r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.13.0+cu130
