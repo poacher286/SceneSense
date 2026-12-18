@@ -342,9 +342,7 @@ def test_load_clip_model_picks_cuda_device(monkeypatch):
         monkeypatch.setitem(
             sys.modules,
             "transformers",
-            SimpleNamespace(
-                CLIPModel=_FakeCLIPModel, CLIPProcessor=_FakeCLIPProcessor
-            ),
+            SimpleNamespace(CLIPModel=_FakeCLIPModel, CLIPProcessor=_FakeCLIPProcessor),
         )
         return fake_torch
 
