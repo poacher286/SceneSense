@@ -444,7 +444,10 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 - **P2 — Vocabulary / label expansion** beyond the 5 core scenes (more environments, weather,
   time-of-day). Config-driven, but quality-gated on the model verdict (D-001 softmax mechanism).
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
-  bottleneck; AI inference is.
+  bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
+  (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
+  single stage on GPU installs); evaluation plan, promotion gates, and owner decision
+  points in `docs/development/ISSUE-64-SCOPE.md`.**
 
 Moved out of Phase 2 (see scope doc §3): user profiles and custom-scent-mapping UI → Phase 3
 (productization); transient event detection (explosion, vehicle, etc.) → Phase 3 (Gameplay
