@@ -67,7 +67,10 @@ class Bootstrap:
 
         self._stop_event = threading.Event()
         self._frame_slot = LatestFrameSlot()
-        self._last_metrics_emit = time.monotonic()
+        # perf_counter, not monotonic: _capture_loop compares perf_counter();
+        # on Windows the two clocks have different epochs and the first metrics
+        # line fires at boot instead of after one interval (#69).
+        self._last_metrics_emit = time.perf_counter()
         self._capture_thread = threading.Thread(
             target=self._capture_loop, name="capture", daemon=True
         )
