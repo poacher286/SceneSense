@@ -468,6 +468,10 @@ Power consumers:
 
 Future versions may use an external power supply for higher airflow.
 
+Even in Phase 1, if the chosen solenoid draws more current than the USB-C budget safely
+provides, power the valve from its own appropriately rated supply, with common ground
+between the supplies — never from an ESP32 GPIO (see Safety Features).
+
 ---
 
 # Noise Reduction
@@ -523,10 +527,14 @@ The diffuser should include:
 
 - Maximum diffusion duration
 - Overcurrent protection
+- Inline fuse on the actuator supply
+- Flyback protection across solenoid coils
 - Fan timeout
 - Safe startup state
 - Temperature monitoring (future)
 - Fault detection
+
+Solenoid valves are switched through a MOSFET driver — never directly from an ESP32 GPIO.
 
 Safety takes priority over scent output.
 
@@ -764,12 +772,14 @@ Its purpose is not simply to emit fragrance, but to deliver subtle, timely, and 
 
 | Component | Suggested Part |
 |-----------|----------------|
-| Controller | ESP32 DevKit |
+| Controller | ESP32 DevKit (classic ESP32-WROOM-32 module, DevKitC-class board) |
 | Fan | 40–60 mm PWM Brushless Fan |
 | Valve | Mini Solenoid Valve |
 | Housing | 3D Printed PLA/PETG |
-| Power | USB-C 5V |
-| Driver | MOSFET Module |
+| Power | USB-C 5V (valve may need a separate supply — see Power Requirements) |
+| Driver | MOSFET Module (logic-level) |
+| Flyback Diode | 1N4007-class, across each solenoid coil |
+| Fuse | Inline on the actuator supply, rated to the solenoid |
 | Status Indicator | RGB LED |
 
 ---

@@ -53,6 +53,10 @@ The ESP32 was selected because it offers:
 
 These capabilities make it suitable for both Phase 1 (USB) and future wireless deployments.
 
+Phase 1 targets a **classic ESP32**: an ESP32-WROOM-32 module on a DevKitC-class dev board
+(USB-UART). The example pin assignments below assume classic ESP32 GPIOs. An AI-capable
+variant (ESP32-S3, PSRAM) is not required — all inference runs on the host.
+
 ---
 
 # Design Goals
@@ -530,6 +534,10 @@ The firmware should include:
 - Over-current protection (hardware)
 - Automatic fan shutdown
 - Safe startup state
+
+Electrical driver protection — MOSFET driver, flyback diode, inline fuse, and a separate
+actuator supply when needed — is specified in `DIFFUSER.md` (Safety Features, Power
+Requirements): a GPIO drives a driver input, never a solenoid coil directly.
 
 ---
 
