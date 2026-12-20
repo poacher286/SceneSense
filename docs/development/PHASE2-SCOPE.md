@@ -25,7 +25,7 @@ decision record (`docs/DECISIONS.md`), not in aspiration.
 5. Explicit non-goals
 6. Recommended first slice
 7. Dependencies and risks
-8. Proposed GitHub issues (follow-up; not created in this run)
+8. GitHub issues (#59–#64, created 2026-12-15)
 9. TASKS.md alignment and the Appendix A status
 10. Judgment calls for the owner to scrutinize
 
@@ -422,20 +422,20 @@ spike keeps the first slice bounded and fast, and hardens the verdict.
 
 ---
 
-# 8. Proposed GitHub issues (follow-up; not created in this run)
+# 8. GitHub issues (#59–#64, created 2026-12-15)
 
 These map 1:1 to the in-scope items. This run created no issues; **the owner approved the
-scope and the six were created afterwards as #59–#64** — #59 (§4.1, later closed as
-unmeasurable), #60 (§4.2), #61 (§4.3, completed via PR #71), #62 (§4.4), #63 (§4.5), #64 (§4.6).
+scope and the six were created the same day as #59–#64** (table below — #59 was later
+closed as unmeasurable, #61 completed via PR #71).
 
-| # | Title (proposed) | Priority | Maps to |
-|---|---|---|---|
-| 1 | `[Phase 2][P1] Model-family recognition spike: SigLIP2 + OpenCLIP vs the D-002 trade` | P1 | §4.1 (first slice) |
-| 2 | `[Phase 2][P1] Re-ground + modestly expand the local calibration library (local-only)` | P1 | §4.2 |
-| 3 | `[Phase 2][P1] GPU inference: supported, tested path + torch dependency decision` | P1 | §4.3 |
-| 4 | `[Phase 2][P2] Fine-tuning / prompt-tuning feasibility study (go/no-go)` | P2 | §4.4 |
-| 5 | `[Phase 2][P2] Vocabulary / label expansion beyond the 5 core scenes` | P2 | §4.5 |
-| 6 | `[Phase 2][P3] Native capture APIs + dynamic capture FPS evaluation` | P3 | §4.6 |
+| Issue | Title | Priority | Maps to |
+|-------|-------|----------|---------|
+| #59 | `[Phase 2][P1] Model-family recognition spike: SigLIP2 + OpenCLIP vs the D-002 trade` | P1 | §4.1 (first slice) |
+| #60 | `[Phase 2][P1] Re-ground + modestly expand the local calibration library (local-only)` | P1 | §4.2 |
+| #61 | `[Phase 2][P1] GPU inference: supported, tested path + torch dependency decision` | P1 | §4.3 |
+| #62 | `[Phase 2][P2] Fine-tuning / prompt-tuning feasibility study (go/no-go)` | P2 | §4.4 |
+| #63 | `[Phase 2][P2] Vocabulary / label expansion beyond the 5 core scenes` | P2 | §4.5 |
+| #64 | `[Phase 2][P3] Native capture APIs + dynamic capture FPS evaluation` | P3 | §4.6 |
 
 Suggested issue bodies carry: the grounding (D-001/D-002 numbers, SS-011 status), the
 go/no-go criterion, the local-only / no-dependency-change constraints, and the hardware-track

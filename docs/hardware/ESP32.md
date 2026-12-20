@@ -535,6 +535,10 @@ The firmware should include:
 - Automatic fan shutdown
 - Safe startup state
 
+Electrical driver protection — MOSFET driver, flyback diode, inline fuse, and a separate
+actuator supply when needed — is specified in `DIFFUSER.md` (Safety Features, Power
+Requirements): a GPIO drives a driver input, never a solenoid coil directly.
+
 ---
 
 # Maximum Runtime

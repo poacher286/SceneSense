@@ -468,9 +468,9 @@ Power consumers:
 
 Future versions may use an external power supply for higher airflow.
 
-If the chosen solenoid draws more current than the USB-C budget safely provides, power the
-valve from its own appropriately rated supply, with common ground between the supplies —
-never from an ESP32 GPIO (see Safety Features).
+Even in Phase 1, if the chosen solenoid draws more current than the USB-C budget safely
+provides, power the valve from its own appropriately rated supply, with common ground
+between the supplies — never from an ESP32 GPIO (see Safety Features).
 
 ---
 
@@ -776,7 +776,7 @@ Its purpose is not simply to emit fragrance, but to deliver subtle, timely, and 
 | Fan | 40–60 mm PWM Brushless Fan |
 | Valve | Mini Solenoid Valve |
 | Housing | 3D Printed PLA/PETG |
-| Power | USB-C 5V |
+| Power | USB-C 5V (valve may need a separate supply — see Power Requirements) |
 | Driver | MOSFET Module (logic-level) |
 | Flyback Diode | 1N4007-class, across each solenoid coil |
 | Fuse | Inline on the actuator supply, rated to the solenoid |
