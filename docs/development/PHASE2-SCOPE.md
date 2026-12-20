@@ -424,8 +424,9 @@ spike keeps the first slice bounded and fast, and hardens the verdict.
 
 # 8. Proposed GitHub issues (follow-up; not created in this run)
 
-These map 1:1 to the in-scope items. **They are proposed, not created** — creating them is a
-separate follow-up **after** the owner approves/merges this scope; this run creates no issues.
+These map 1:1 to the in-scope items. This run created no issues; **the owner approved the
+scope and the six were created afterwards as #59–#64** — #59 (§4.1, later closed as
+unmeasurable), #60 (§4.2), #61 (§4.3, completed via PR #71), #62 (§4.4), #63 (§4.5), #64 (§4.6).
 
 | # | Title (proposed) | Priority | Maps to |
 |---|---|---|---|
@@ -438,9 +439,9 @@ separate follow-up **after** the owner approves/merges this scope; this run crea
 
 Suggested issue bodies carry: the grounding (D-001/D-002 numbers, SS-011 status), the
 go/no-go criterion, the local-only / no-dependency-change constraints, and the hardware-track
-#20 coexistence note. The repo has **no `phase-2` label** (only the nine GitHub defaults) and
-**one open issue, #20** — so a `phase-2` label would have to be created first (or the items
-filed unlabeled); decide at issue-creation time.
+#20 coexistence note. At issue-creation time the labelling decision was made: the repo still
+has **no `phase-2` label** (only the nine GitHub defaults), so the items were **filed
+unlabeled**, carrying the phase in the title text (`[Phase 2][P#]`).
 
 ---
 
