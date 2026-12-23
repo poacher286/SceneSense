@@ -464,8 +464,11 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   (cartridge-cooldown constraint) is moot at five labels and revives with any
   gate-passing candidate; reopen when beach/cave renders exist, the multi-label
   decision redesign lands, or the owner overrides with the regression accepted.
-  (2026-12-23 update: the redesign condition landed via SS-012/PR #84 — D-011;
-  a gate re-run is available at owner discretion, not scheduled.)**
+  (2026-12-23 updates: the redesign condition landed via SS-012/PR #84 — D-011;
+  the owner then exercised the re-run discretion the same day on the current
+  shipped path — both candidates still fail, verdict unchanged (D-009 re-run
+  result). Condition 3 — the owner override + scent-assignment ruling — is the
+  only remaining adoption path.)**
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
   bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
   (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
