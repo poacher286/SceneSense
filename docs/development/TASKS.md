@@ -808,8 +808,7 @@ By organizing work into clearly defined phases with priorities, success criteria
 | Phase | Focus | Status |
 |--------|-------|--------|
 | Phase 1 | Desktop MVP | 🟡 — software complete except ESP32 firmware (#20) |
-| Phase 2 | Smarter AI | 🟢 — scope closed 2026-12-23 by owner disposition (D-008), not by delivery: GPU path shipped (D-006/#61), model family + library expansion + fine-tuning deferred (D-004/D-005/D-008), dynamic capture FPS parked (D-008), vocabulary gate executed and Beach/Cave
-adopted by owner ruling (D-009 → D-012) |
+| Phase 2 | Smarter AI | 🟢 — scope closed 2026-12-23 by owner disposition (D-008), not by delivery: GPU path shipped (D-006/#61), model family + library expansion + fine-tuning deferred (D-004/D-005/D-008), dynamic capture FPS parked (D-008), vocabulary gate executed and Beach/Cave adopted by owner ruling (D-009 → D-012) |
 | Phase 3 | Gameplay Events | ⚪ Planned |
 | Phase 4 | Production Hardware | ⚪ Planned |
 | Phase 5 | Console & TV Support | ⚪ Planned |
