@@ -284,18 +284,26 @@ over all prompts, ≤512 preprocess), CPU, 37-asset library, four variants
 (calibration-local); `gate79_report.py` (tool of record) cross-checks the
 warm/GT tables.
 
-1. **Validity: full.** The no-sink replays reproduce every score recorded in
-   this entry to within ±0.0006 (zero drift) and the warm-FP pair 14/16 →
-   11/16 exactly under the gate's counting rule (any label of the variant set:
-   `val_3` Fire 0.412 → 0.325, `sh_3`/`syn_3` stop, `ods_0`/`ods_3` switch to
-   Beach — the same SeaBreeze scent). The shipped-5+sink variant independently
-   reproduces D-010's shipped numbers (warm any-label 11/16, warm Fire 1/16,
-   `sh_1` Forest margin +0.003).
+1. **Validity: full.** The no-sink replay is bit-identical to the recorded
+   D-004 baseline (`scores_b32_cpu_reground.json` — 185/185 values, max
+   |delta| 0.000000) and reproduces the seven scores pinned in the replay's
+   validity dict to within ±0.0006; the warm-FP pair 14/16 → 11/16 follows
+   exactly under the gate's counting rule (any label of the variant set:
+   `val_3` Fire 0.411 → 0.325 — finding 3 above's 0.412 is a misrounding of
+   the baseline's 0.4113; D-010 records 0.411 — `sh_3`/`syn_3` stop,
+   `ods_0`/`ods_3` switch to Beach, the same SeaBreeze scent). The
+   shipped-5+sink variant independently reproduces D-010's shipped numbers
+   (warm any-label 11/16, warm Fire 1/16, `sh_1` Forest margin +0.003).
+   Post-review harness fix: the harness now writes the asset-first shape its
+   docstring pins — a clean rerun reproduces `scores_d009_replay_b32.json`
+   byte-for-byte (sha256-verified); run-1's log is kept as
+   `logs/gate_replay_d009_run1.txt`, numbers identical.
 2. **Beach still fails — the binding constraint is score-identical.** `bf_1`
-   (truth Fire) still flips top-1 to Beach 0.420 over Fire 0.403 — finding 1's
-   numbers exactly. D-010's warm rejection does not cover it: `bf_1` is a
-   true-Fire asset, not warm, and the shipped sink moves its Fire by ~0.001
-   (0.744 → 0.743; total sink mass 0.002). The GT regressions reproduce:
+   (truth Fire) still flips top-1 to Beach 0.420 over Fire 0.403 — finding 1
+   above's numbers exactly. D-010's warm rejection does not cover it: `bf_1`
+   is a true-Fire asset, not warm, and the shipped sink moves its Fire by
+   under 0.002 (0.744 → 0.743 at three decimals; total sink mass 0.002). The
+   GT regressions reproduce:
    Forest 3/5 → 2/5 (`sh_1` Forest 0.353 → 0.335, margin +0.003 → −0.015 —
    D-004's fragile borderline), Ocean 6/7 → 5/7 (`ocean.jpg` Ocean 0.976 →
    0.127, Beach 0.870 tops).
@@ -304,7 +312,9 @@ warm/GT tables.
    unchanged) → positive validation remains impossible; the dilution-only
    effect persists.
 4. **Side-effects recorded, not banked.** 7+sink drops warm any-label to 6/16
-   (vs 11/16 shipped) — dilution from two more prompts, the same character as
+   under the shipped-five label rule the tool of record reports (vs 11/16
+   shipped; under finding 1's variant-set rule it is 8/16 — a strict subset of
+   A's set, so the conclusion holds under either rule), the same character as
    finding 3 above; warm Fire FP unchanged (`uni_1` fires under every
    variant); no warm render newly fires (Beach on `ods_0`/`ods_3` is Ocean's
    own scent). QA79-12's caution stands: this entry's 11/16 and D-010's 11/16
