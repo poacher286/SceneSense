@@ -5,6 +5,8 @@ applies the rule pipeline (validate -> duplicate -> transition -> map -> cooldow
 -> publish, spec D3) to the primary; each entered secondary fires its own scent
 (SS-011 Goal 4, score-descending, shared per-scent cooldown); exited scenes take
 no action; an empty set clears the current scene without a SceneChanged (Ruling 2).
+Scent intensity is presence-modulated (SS-012): base * (floor + (1 - floor) *
+presence-scale), the scale ramping linearly from the event's enter_threshold.
 Publishes "SceneChangedEvent" and "ScentTriggered" (D2). Bus-only: never touches
 devices (out of scope). No internal try/except — EventBus isolates subscriber
 exceptions (D7).
@@ -19,8 +21,16 @@ DEFAULT_CONFIG = {
     "ignore_duplicates": True,
     "default_intensity": 0.40,
     "default_duration": 2.5,
+    # Presence-modulation defaults (SS-012; mirror the loader DEFAULT_CONFIG so
+    # partially-configured engines still have both keys).
+    "intensity_floor": 0.6,
+    "intensity_saturation": 0.75,
     "scene_mappings": {},
 }
+
+# Mirrors the shipped stabilizer.scene_enter_threshold; the event payload's
+# enter_threshold value wins when present (SS-012 single source of truth).
+_DEFAULT_RAMP_START = 0.35
 
 
 class DecisionEngine:
@@ -51,6 +61,9 @@ class DecisionEngine:
         if not isinstance(entered, list):
             self.logger.warning(f"Ignoring stable scene with invalid payload: {data!r}")
             return
+        ramp_start = data.get("enter_threshold")
+        if not isinstance(ramp_start, (int, float)) or isinstance(ramp_start, bool):
+            ramp_start = _DEFAULT_RAMP_START  # legacy/manual payload (SS-012)
         if primary is None:
             # SS-011 settled decision: an empty active set clears the current scene
             # (menu/loading return = fresh transition). Ruling 2: no SceneChanged.
@@ -94,19 +107,22 @@ class DecisionEngine:
                 self.logger.debug(f"Scent suppressed by cooldown: {scent}")
             else:
                 self._last_scent_emit[scent] = now  # emission anchor (D4)
+                scale = self._presence_scale(primary, scores, ramp_start)
+                intensity = self._effective_intensity(resolved["intensity"], scale)
                 self.event_bus.publish(
                     "ScentTriggered",
                     {
                         "scene": primary,
                         "scent": scent,
-                        "intensity": resolved["intensity"],
+                        "intensity": intensity,
+                        "presence": scale,
                         "duration": resolved["duration"],
                         "timestamp": datetime.now(UTC),
                     },
                 )
                 self.logger.info(
                     f"Scent triggered: {scent} for {primary} "
-                    f"(intensity={resolved['intensity']}, duration={resolved['duration']}s)"
+                    f"(intensity={intensity}, duration={resolved['duration']}s)"
                 )
         # --- entered secondaries: SS-011 Goal 4 (user-confirmed). Primary first is
         # owned by the path above (Ruling 2b); secondaries by score desc, alphabetical
@@ -126,19 +142,22 @@ class DecisionEngine:
                 self.logger.debug(f"Scent suppressed by cooldown: {scent}")
                 continue
             self._last_scent_emit[scent] = now
+            scale = self._presence_scale(scene, scores, ramp_start)
+            intensity = self._effective_intensity(resolved["intensity"], scale)
             self.event_bus.publish(
                 "ScentTriggered",
                 {
                     "scene": scene,
                     "scent": scent,
-                    "intensity": resolved["intensity"],
+                    "intensity": intensity,
+                    "presence": scale,
                     "duration": resolved["duration"],
                     "timestamp": datetime.now(UTC),
                 },
             )
             self.logger.info(
                 f"Scent triggered: {scent} for {scene} (entered) "
-                f"(intensity={resolved['intensity']}, duration={resolved['duration']}s)"
+                f"(intensity={intensity}, duration={resolved['duration']}s)"
             )
 
     def _is_known(self, scene: str) -> bool:
@@ -162,6 +181,21 @@ class DecisionEngine:
             if duration is None
             else duration,
         }
+
+    def _presence_scale(self, scene: str, scores: dict, ramp_start: float) -> float:
+        """Presence scale 0..1 for a fired scene (SS-012): linear ramp from the
+        enter threshold (ramp_start) to intensity_saturation, clamped."""
+        saturation = float(self.config["intensity_saturation"])
+        avg = float(scores.get(scene, 0.0))
+        denom = saturation - ramp_start
+        if denom <= 0:
+            return 1.0 if avg >= ramp_start else 0.0  # degenerate config guard
+        return max(0.0, min(1.0, (avg - ramp_start) / denom))
+
+    def _effective_intensity(self, base: float, scale: float) -> float:
+        """Mapping base scaled by presence: base * (floor + (1 - floor) * scale)."""
+        floor = float(self.config["intensity_floor"])
+        return base * (floor + (1.0 - floor) * scale)
 
     def _cooldown_active(self, scent: str, now: float) -> bool:
         last = self._last_scent_emit.get(scent)

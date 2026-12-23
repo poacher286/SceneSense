@@ -68,12 +68,14 @@ def test_stable_scene_flows_to_both_outputs_real_bus():
     assert [c["current_scene"] for c in changes] == ["Forest", "Ocean", "Forest"]
     assert changes[0]["previous_scene"] is None
     assert [s["scent"] for s in scents] == ["Pine", "SeaBreeze"]
-    # Exact payload shapes (FR3/FR4).
+    # Exact payload shapes (FR3/FR4; SS-012 adds the optional "presence" key —
+    # the spec sanctions it: "gains an optional presence key carrying the raw scale").
     assert set(changes[0].keys()) == {"previous_scene", "current_scene", "timestamp"}
     assert set(scents[0].keys()) == {
         "scene",
         "scent",
         "intensity",
+        "presence",
         "duration",
         "timestamp",
     }

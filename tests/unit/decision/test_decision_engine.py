@@ -476,3 +476,79 @@ def test_mapping_priority_must_be_int(make_engine):
     e.bus.publish("StableSceneDetectedEvent", _stable("Rain"))
     assert [s["scent"] for s in e.scents] == ["Petrichor"]
     assert not any("priority" in w for w in e.spy.warnings)
+
+
+def test_presence_scale_endpoints(make_engine):
+    # SS-012: intensity = base * (floor + (1 - floor) * scale), scale a linear
+    # ramp from the enter threshold to saturation. Rain base 0.45, floor 0.6,
+    # saturation 0.75, ramp start 0.35.
+    def fire(score):
+        e = make_engine()
+        payload = _stable("Rain", scores={"Rain": score})
+        payload["enter_threshold"] = 0.35
+        e.bus.publish("StableSceneDetectedEvent", payload)
+        return e.scents[0]
+
+    at_ramp = fire(0.35)  # scale 0.0
+    assert at_ramp["presence"] == pytest.approx(0.0)
+    assert at_ramp["intensity"] == pytest.approx(0.27)  # 0.45 * 0.6
+
+    at_sat = fire(0.75)  # scale 1.0
+    assert at_sat["presence"] == pytest.approx(1.0)
+    assert at_sat["intensity"] == pytest.approx(0.45)
+
+    mid = fire(0.55)  # scale 0.5
+    assert mid["presence"] == pytest.approx(0.5)
+    assert mid["intensity"] == pytest.approx(0.36)  # 0.45 * 0.8
+
+
+def test_presence_key_bounded_on_every_fire(make_engine):
+    e = make_engine()
+    payload = _stable(
+        "Forest", entered=["Forest", "Rain"], scores={"Forest": 0.40, "Rain": 0.90}
+    )
+    payload["enter_threshold"] = 0.35
+    e.bus.publish("StableSceneDetectedEvent", payload)
+    assert len(e.scents) == 2
+    for s in e.scents:
+        assert 0.0 <= s["presence"] <= 1.0
+    assert e.scents[0]["scene"] == "Forest"
+    # Forest 0.40: scale 0.125 -> Pine 0.35 * 0.65 = 0.2275
+    assert e.scents[0]["intensity"] == pytest.approx(0.2275)
+    # Rain 0.90: scale 1.0 -> Petrichor 0.45
+    assert e.scents[1]["intensity"] == pytest.approx(0.45)
+
+
+def test_degenerate_saturation_guard(make_engine):
+    # Review Focus 3: saturation <= ramp start yields a defined scale, no
+    # ZeroDivisionError.
+    config = {**DECISION_CONFIG, "intensity_saturation": 0.30}
+    e = make_engine(config=config)
+    payload = _stable("Rain", scores={"Rain": 0.50})
+    payload["enter_threshold"] = 0.35
+    e.bus.publish("StableSceneDetectedEvent", payload)
+    assert e.scents[0]["presence"] == 1.0
+    assert e.scents[0]["intensity"] == pytest.approx(0.45)
+
+    e2 = make_engine(config=config)
+    payload2 = _stable("Rain", scores={"Rain": 0.10})
+    payload2["enter_threshold"] = 0.35
+    e2.bus.publish("StableSceneDetectedEvent", payload2)
+    assert e2.scents[0]["presence"] == 0.0
+    assert e2.scents[0]["intensity"] == pytest.approx(0.27)
+
+
+def test_payload_without_enter_threshold_falls_back(make_engine):
+    # Review Focus 4: legacy/manual payload -> ramp start falls back to 0.35.
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", _stable("Rain", scores={"Rain": 0.55}))
+    # (0.55 - 0.35) / 0.4 = 0.5 -> Petrichor 0.45 * 0.8 = 0.36
+    assert e.scents[0]["presence"] == pytest.approx(0.5)
+    assert e.scents[0]["intensity"] == pytest.approx(0.36)
+
+    # A bool enter_threshold is not a number: same fallback.
+    e2 = make_engine()
+    p2 = _stable("Rain", scores={"Rain": 0.55})
+    p2["enter_threshold"] = True
+    e2.bus.publish("StableSceneDetectedEvent", p2)
+    assert e2.scents[0]["presence"] == pytest.approx(0.5)
