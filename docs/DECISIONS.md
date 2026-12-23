@@ -318,6 +318,41 @@ change the window-average ratio of two labels entering together (whole-branch
 review probe: order identical with and without sinks; same exposure class as
 D-009's reopen condition 2).
 
+**Postscript (2026-12-23, sink-wording exploration spike; owner ruling: keep
+shipped).** Five single-entry wordings plus a two-entry stack, measured in one
+CPU session through the shipped `AIEngine` path (37-asset library, 16-warm
+denominator, enter 0.35; local-only harness `harness/sink_wording_spike.py`,
+log `logs/sink_wording_spike.txt`, scores `scores_sinkword_b32.json` —
+calibration dir, never committed). Baseline validity: the shipped wording
+reproduced the recorded numbers bit-for-bit (max |delta| 0.000000 over 185
+values against the D-009 replay's shipped-5+sink column), so the candidates
+are comparable to this entry. Warm FP under both counting rules — identical
+sets, because with the shipped five-label set the D-009 variant-set rule and
+the tool of record's fixed-five rule coincide (sinks never publish): shipped
+11/16; "a flat illustration, painting or user interface" 9/16; "a video game
+menu or inventory screen" 2/16; "a video game store page or launcher screen"
+3/16; "character key art or promotional artwork" 2/16; shipped + "a video
+game menu or store screen" (two entries) 0/16. The four strong variants buy
+their reductions with global dilution — mean sink mass over GT assets
+0.18-0.50 vs the shipped 0.0086 — and kill the binding borderline: `sh_1`
+Forest margins -0.1567 / -0.1671 / -0.3387 / -0.2996 with GT activations
+regressing on every one (the menu/inventory wording: Fire 2/4 -> 1/4, Forest
+3/5 -> 2/5, Ocean 6/7 -> 5/7). No new spurious secondaries on any GT render
+under any variant. The one non-regressing improvement is the painting-token
+generic: 9/16 (removes `ods_3` Ocean 0.359 -> 0.307 and `val_4` Snow
+0.435 -> 0.343) with GT counts identical — but it drops the `sh_1` Forest
+margin from +0.0032 to +0.0013, just outside the <=0.001 same-harness
+reproducibility band and ~1/23 of D-004's ~0.03 cross-implementation drift,
+i.e. the true Forest activation could flip on a different harness, and raises
+mean GT sink mass 0.0086 -> 0.0282. Owner ruling (2026-12-23): keep shipped —
+halving the binding margin for two borderline warm FPs is an asymmetric losing
+trade, and the residual 11 warm FPs are 3D-render / atmosphere / promo-art
+classes that no UI-or-illustration-family wording reaches without also
+reaching GT renders. The wording space is closed with evidence; do not
+re-explore it. Reopen only on a new gate class or a vocabulary change (D-009
+area; D-012 once it merges) — every number above is conditioned on the
+shipped five-label vocabulary.
+
 **Related:** D-001 (residual softmax mass mechanism), D-002 (calibrated
 template precedent on the same library), D-004 (enter threshold, `sh_1`
 fragility, baseline scores), D-009 (vocabulary gate — the sink is not a
