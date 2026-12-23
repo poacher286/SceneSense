@@ -65,10 +65,16 @@ class AIEngine:
         ] + self.sink_labels
 
         # Lazy-load latch state (D4): the model loads on first prediction and is
-        # attempted at most once per run.
+        # attempted at most once per run (D-014 adds exactly one forced-CPU
+        # retry for a cuda load failure — see _ensure_model).
         self._model = None
         self._processor = None
         self._device = None
+        # Device the last load attempt targeted (D-014 fallback trigger):
+        # recorded by _load_clip_model before the failure-prone load; None on
+        # the fake-bundle path and if the torch import itself fails (no
+        # fallback — today's latch).
+        self._load_device = None
         # torch module captured at lazy load (D-006): _classify needs
         # torch.no_grad() but must not import torch at module level — the CI
         # subset excludes it. None on the fake-bundle path (nullcontext).
@@ -135,13 +141,10 @@ class AIEngine:
                 return None
             if not self._ensure_model():
                 return None  # load failure already logged once (D4 latch)
+            # D-014: _preprocess is device-independent (pure numpy/cv2) — its
+            # failures are frame-class on every device and never trigger the
+            # CPU fallback; they degrade per-frame as they always have (D4).
             image = self._preprocess(frame_data)
-            # DEBUG: at capture rate this line is ~9 INFO lines/s (SS-010);
-            # inference p50/max on the 5 s metrics line carries it at INFO.
-            with self.logger.timeit("ai_inference", level=logging.DEBUG):
-                scores = self._classify(image)
-            return scores
-
         except Exception as e:  # noqa: BLE001 — deliberate: any inference failure must degrade to None, never crash the pipeline
             # D4 anti-spam covers the predict path too: a deterministic failure
             # (e.g., an odd frame shape) would otherwise log + write a crash
@@ -153,14 +156,67 @@ class AIEngine:
                 self.crash_reporter.report_exception(e)
             return None
 
-    def _load_clip_model(self):
+        try:
+            # DEBUG: at capture rate this line is ~9 INFO lines/s (SS-010);
+            # inference p50/max on the 5 s metrics line carries it at INFO.
+            with self.logger.timeit("ai_inference", level=logging.DEBUG):
+                scores = self._classify(image)
+            return scores
+        except Exception as e:  # noqa: BLE001 — deliberate: inference failure degrades to None, never crashes the pipeline
+            # D-014: an inference failure while the model is on cuda is
+            # GPU-class (OOM, driver glitch) — exactly one CPU reload; the
+            # failing frame degrades to None either way. The ERROR/crash
+            # report fires once the reload outcome is known, so a both-fail
+            # run logs exactly one error. predict_scene has a single caller on
+            # one AI thread (bootstrap._ai_loop) — the flag-free cuda guard
+            # rests on that (QA-GPUF-06).
+            if self._device == "cuda":
+                try:
+                    self._model, self._processor, self._device = self._load_clip_model(
+                        device="cpu"
+                    )
+                    self.logger.error(
+                        "AI inference failed on device 'cuda' (%s: %s) — "
+                        "reloaded the model on CPU once; recognition "
+                        "continues (D-014)",
+                        type(e).__name__,
+                        e,
+                    )
+                    self.crash_reporter.report_exception(e)
+                except Exception as cpu_e:  # noqa: BLE001 — D-014: reload failed -> the existing load latch takes over
+                    self._load_failed = True
+                    self.logger.error(
+                        "AI inference failed on 'cuda' (%s: %s) and the 'cpu' "
+                        "reload failed (%s: %s) — scene recognition is off "
+                        "for this run.",
+                        type(e).__name__,
+                        e,
+                        type(cpu_e).__name__,
+                        cpu_e,
+                    )
+                    self.crash_reporter.report_exception(e)
+                return None
+            # Non-cuda device: today's per-frame None degradation (D4).
+            if not self._predict_failed:
+                self._predict_failed = True
+                self.logger.error("AI prediction failed: %s", e)
+                self.crash_reporter.report_exception(e)
+            return None
+
+    def _load_clip_model(self, device=None):
         """One-time lazy CLIP load (D4). torch/transformers are imported HERE —
-        never at module level (CI subset excludes them; boot budget <1 s)."""
+        never at module level (CI subset excludes them; boot budget <1 s).
+        `device` forces the device (D-014's one-shot CPU retry); None = auto."""
         import torch
         from transformers import CLIPModel, CLIPProcessor
 
         self._torch = torch  # D-006: no_grad seam for _classify (fake path: None)
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        # D-014: record the attempted device AFTER the imports and BEFORE the
+        # failure-prone load — _ensure_model's retry decision reads it. An
+        # import failure leaves it None -> no retry (a cpu retry would re-fail
+        # the same import).
+        self._load_device = device
         self.logger.info(
             "Loading CLIP model %s — the first run downloads weights once "
             "(~300 MB), then everything is offline",
@@ -172,18 +228,53 @@ class AIEngine:
 
     def _ensure_model(self) -> bool:
         """Load at most once per run; a failure latches — no per-frame retry
-        (at 10 fps that would be error spam plus repeated network blocks)."""
+        (at 10 fps that would be error spam plus repeated network blocks).
+        D-014: a cuda load failure gets exactly one forced-CPU retry before
+        the latch — the handler runs at most once per run behind
+        _load_attempted, so the retry is structurally one-shot."""
         if self._load_attempted:
             return not self._load_failed
         self._load_attempted = True
         try:
             self._model, self._processor, self._device = self._load_clip_model()
             return True
-        except Exception as e:  # noqa: BLE001 — deliberate: D4 load latch, one attempt per run, failure degrades recognition
+        except Exception as e:  # noqa: BLE001 — deliberate: D4 load latch + D-014 one-shot CPU fallback; failure degrades recognition
+            if self._load_device == "cuda":
+                # GPU-class load failure (broken driver, OOM): the ERROR +
+                # crash report fire once the retry outcome is known, so a
+                # both-fail run logs exactly one load error (D4 count).
+                try:
+                    self._model, self._processor, self._device = self._load_clip_model(
+                        device="cpu"
+                    )
+                    self.logger.error(
+                        "AI model load failed on device 'cuda' (%s: %s) — fell "
+                        "back to CPU once; recognition continues (D-014)",
+                        type(e).__name__,
+                        e,
+                    )
+                    self.crash_reporter.report_exception(e)
+                    return True
+                except Exception as cpu_e:  # noqa: BLE001 — D-014: cpu retry failed -> fall through to the latch
+                    self._load_failed = True
+                    self.logger.error(
+                        "AI model load failed on 'cuda' (%s: %s) and on the "
+                        "'cpu' retry (%s: %s) — scene recognition is off for "
+                        "this run. Check network / HuggingFace cache, then "
+                        "restart.",
+                        type(e).__name__,
+                        e,
+                        type(cpu_e).__name__,
+                        cpu_e,
+                    )
+                    self.crash_reporter.report_exception(e)
+                    return False
             self._load_failed = True
             self.logger.error(
-                "AI model load failed (%s: %s) — scene recognition is off for "
-                "this run. Check network / HuggingFace cache, then restart.",
+                "AI model load failed on device '%s' (%s: %s) — scene "
+                "recognition is off for this run. Check network / HuggingFace "
+                "cache, then restart.",
+                self._load_device or "unknown",
                 type(e).__name__,
                 e,
             )
