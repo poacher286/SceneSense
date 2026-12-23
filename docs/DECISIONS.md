@@ -53,10 +53,16 @@ wall-clock, ~14% margin under the ≤20 ms promotion gate); correctness matrix
 passing — pixel-equality vs mss at the noise floor, channel order verified, no
 DDA flip, physical-pixel coordinate agreement at 150% DPI. CPU trade-off
 recorded, not blocking: ~0.052 vs ~0.024 CPU-s/frame (≈0.5 vs ≈0.24 core at
-10 fps; ISSUE-64-SCOPE §5.3 owner question stays open). Acceptance re-measurement
-on the 4K dev machine (opt-in run must show grab p50 ≤ 20 ms with the backend
-INFO line present and zero fallback lines): ACCEPTANCE-PENDING: PM 4K
-re-measurement.
+10 fps; ISSUE-64-SCOPE §5.3 owner question stays open). Acceptance
+re-measurement on the 4K dev machine, 2026-12-23, repo venv +
+`requirements-native.txt` (throwaway harness, deadline-paced 10 fps, 20
+warmup + 180 samples, same session): mss control grab p50 **66.9 ms**;
+dxcam BGRA pass-through grab p50 **13.3 ms** (reproducibility run: 10.0 ms) —
+clears the ≤20 ms gate with >30% margin, and below the spike's RGB/BGR rows
+(the pass-through skips dxcam's internal conversion, as the wheel source
+predicted; the spike ran in a scratch venv with newer numpy/cv2). Both dxcam
+runs logged the backend INFO line and zero fallback WARNING/ERROR lines — the
+dxcam path was exercised, not silently latched.
 
 **Reopen if.** The acceptance run shows the BGRA path regressing past 20 ms
 (the recorded alternative is `output_color="BGR"` + conversion at the seam);

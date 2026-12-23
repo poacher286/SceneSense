@@ -36,3 +36,18 @@ questions.
 ambiguous); no Criticals. QA confirms testability (criteria 1–5 all have a
 stated verification route), Dev confirms feasibility. `SPEC: APPROVED` and
 `PLAN: APPROVED` set 2026-12-23. Implementation may begin.
+
+---
+
+Round 2 (implementation-phase flags, ruled by the PM):
+
+| Finding ID | Raised by | Description | Severity | PM response | Resolution | Doc reference | Status |
+|---|---|---|---|---|---|---|---|
+| DEV-10 | Dev (impl handback) | A dxcam `create()` that *returns* `None` (without raising) would leave `_dxcam = None` while the INFO line claimed "dxcam active" — a silent misreport. Dev flagged rather than improvised. | Minor | Accepted: a None return is a creation failure within FR7's stated intent ("import or camera-creation failure → WARNING + mss"). | One-line guard in `_init_dxcam` (commit e367526): None return → same WARNING + mss. QA test matrix includes the create()-returns-None shape. | capture.py `_init_dxcam` | Resolved |
+
+**Acceptance run (PM, 2026-12-23, 4K dev machine, repo venv +
+requirements-native.txt, throwaway harness `grab_latency.py`, 10 fps pacing,
+20 warmup + 180 samples):** mss control grab p50 66.9 ms; dxcam BGRA grab p50
+13.3 ms and 10.0 ms (two runs) — gate ≤20 ms cleared with margin; backend
+INFO line present, zero fallback WARNING/ERROR lines in both dxcam runs.
+Numbers recorded in D-007. No design defect found; QA test round in progress.
