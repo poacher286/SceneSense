@@ -43,6 +43,17 @@ class _StubLogger:
         return contextlib.nullcontext()
 
 
+class _RecordingLogger(_StubLogger):
+    # Records formatted error messages — the D4/D-014 anti-spam pins count
+    # them and assert the device names they carry.
+    def __init__(self):
+        super().__init__()
+        self.errors = []
+
+    def error(self, message, *args, **extra):
+        self.errors.append(message % args if args else message)
+
+
 class _FakeProcessor:
     """Records the kwargs the engine passed; returns {} so the engine's
     device-move loop is a no-op (the real processor returns torch tensors)."""
@@ -401,6 +412,263 @@ def test_classify_without_torch_ref_still_runs(monkeypatch):
     assert ai._torch is None
     scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
     assert scores["b"] > 0.99
+
+
+# --- D-014: GPU→CPU one-shot fallback (owner ruling 2026-12-23) -------------
+# Stub coupling (plan Test strategy): the retry seam calls the loader with
+# device="cpu", so stubs take def _stub(device=None) and faithfully replicate
+# the real loader's _load_device recording before raising/returning.
+
+
+def test_gpu_load_failure_falls_back_to_cpu_once(monkeypatch):
+    # AC1: a cuda load failure gets exactly one forced-CPU retry; success ->
+    # recognition continues, ONE error (names cuda + exception class) + ONE
+    # crash report carrying the GPU-class exception.
+    stub = _RecordingLogger()
+    bus = EventBus(stub)
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    ai = AIEngine(
+        bus, config={"ai_model": "clip", "scene_labels": ["Forest"]}, logger=stub
+    )
+    reports = []
+    monkeypatch.setattr(
+        ai.crash_reporter, "report_exception", lambda e: reports.append(e)
+    )
+    calls = []
+
+    def _loader(device=None):
+        calls.append(device)
+        if device is None:  # auto attempt resolves cuda (the broken-driver case)
+            ai._load_device = "cuda"
+            raise RuntimeError("simulated driver failure")
+        return _FakeModel(np.asarray([[20.0]])), _FakeProcessor(), "cpu"
+
+    monkeypatch.setattr(ai, "_load_clip_model", _loader)
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert received and received[0]["scene"] == "Forest"  # recognition continued
+    assert calls == [None, "cpu"]  # auto attempt, then exactly one forced retry
+    assert ai._device == "cpu"
+    assert len(stub.errors) == 1 and "cuda" in stub.errors[0]
+    assert len(reports) == 1 and isinstance(reports[0], RuntimeError)
+
+
+def test_gpu_and_cpu_load_failure_latches(monkeypatch):
+    # AC2+AC4: both load attempts fail -> the existing latch stands
+    # (recognition off), ONE error (names cuda AND cpu with both exception
+    # classes) + ONE crash report carrying the GPU-class exception.
+    stub = _RecordingLogger()
+    bus = EventBus(stub)
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    ai = AIEngine(
+        bus, config={"ai_model": "clip", "scene_labels": ["Forest"]}, logger=stub
+    )
+    reports = []
+    monkeypatch.setattr(
+        ai.crash_reporter, "report_exception", lambda e: reports.append(e)
+    )
+    calls = []
+
+    def _loader(device=None):
+        calls.append(device)
+        ai._load_device = device or "cuda"  # faithful recording (plan)
+        if device == "cpu":
+            raise OSError("simulated retry failure")
+        raise RuntimeError("simulated first-attempt failure")
+
+    monkeypatch.setattr(ai, "_load_clip_model", _loader)
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    assert ai.predict_scene(img) is None
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert received == []  # recognition off for the run
+    assert calls == [None, "cpu"]  # the retry happened exactly once, no more
+    assert len(stub.errors) == 1
+    for token in ("cuda", "cpu", "RuntimeError", "OSError"):
+        assert token in stub.errors[0]
+    assert len(reports) == 1 and isinstance(reports[0], RuntimeError)
+
+
+def test_gpu_predict_failure_reloads_cpu_once_then_recovers(monkeypatch):
+    # AC3+AC5: first-frame inference failure on cuda -> exactly one CPU
+    # reload; the failing frame publishes NOTHING; later frames work on CPU
+    # (no second reload, device never revisited).
+    stub = _RecordingLogger()
+    bus = EventBus(stub)
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    ai = AIEngine(
+        bus,
+        config={"ai_model": "clip", "scene_labels": ["Forest", "Ocean"]},
+        logger=stub,
+    )
+    reports = []
+    monkeypatch.setattr(
+        ai.crash_reporter, "report_exception", lambda e: reports.append(e)
+    )
+    loads = []
+
+    class _BoomModel:
+        def __call__(self, **kwargs):
+            raise RuntimeError("simulated gpu inference failure")
+
+    def _loader(device=None):
+        loads.append(device)
+        ai._load_device = device or "cuda"
+        if device is None:
+            return _BoomModel(), _FakeProcessor(), "cuda"
+        return _FakeModel(np.asarray([[0.0, 20.0]])), _FakeProcessor(), "cpu"
+
+    monkeypatch.setattr(ai, "_load_clip_model", _loader)
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    assert ai.predict_scene(img) is None  # frame 1: cuda inference failed
+    assert received == []  # AC5: the failing frame published nothing
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert len(received) == 1 and received[0]["scene"] == "Ocean"  # CPU recovered
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert len(received) == 2  # later frames keep working
+    assert loads == [None, "cpu"]  # exactly one reload
+    assert ai._device == "cpu"
+    assert len(stub.errors) == 1 and "cuda" in stub.errors[0]
+    assert len(reports) == 1 and isinstance(reports[0], RuntimeError)
+
+
+def test_cpu_load_failure_error_names_device(monkeypatch):
+    # AC4+FR5: the device-aware latch message — a cpu-selected load failure
+    # names the device (today's message is device-blind).
+    stub = _RecordingLogger()
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": ["Forest"]}, logger=stub
+    )
+    monkeypatch.setattr(ai.crash_reporter, "report_exception", lambda e: None)
+
+    def _loader(device=None):
+        ai._load_device = "cpu"  # the real loader records before failing
+        raise OSError("simulated offline failure")
+
+    monkeypatch.setattr(ai, "_load_clip_model", _loader)
+    assert ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8)) is None
+    assert ai._load_failed  # the latch stands
+    assert len(stub.errors) == 1
+    assert "cpu" in stub.errors[0]
+
+
+def test_gpu_predict_failure_with_failed_cpu_reload_latches(monkeypatch):
+    # AC6: inference-path fall-through — the GPU predict fails AND the forced
+    # CPU reload fails -> the existing load latch: recognition off, ONE error
+    # (names cuda then cpu, both exception classes) + ONE report (the
+    # GPU-class exception).
+    stub = _RecordingLogger()
+    bus = EventBus(stub)
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    ai = AIEngine(
+        bus, config={"ai_model": "clip", "scene_labels": ["Forest"]}, logger=stub
+    )
+    reports = []
+    monkeypatch.setattr(
+        ai.crash_reporter, "report_exception", lambda e: reports.append(e)
+    )
+    loads = []
+
+    class _BoomModel:
+        def __call__(self, **kwargs):
+            raise RuntimeError("simulated gpu inference failure")
+
+    def _loader(device=None):
+        loads.append(device)
+        ai._load_device = device or "cuda"
+        if device == "cpu":
+            raise OSError("simulated cpu reload failure")
+        return _BoomModel(), _FakeProcessor(), "cuda"
+
+    monkeypatch.setattr(ai, "_load_clip_model", _loader)
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    assert ai.predict_scene(img) is None
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert received == []  # recognition off: latched
+    assert loads == [None, "cpu"]  # one reload attempt, no further load calls
+    assert len(stub.errors) == 1
+    for token in ("cuda", "cpu", "RuntimeError", "OSError"):
+        assert token in stub.errors[0]
+    assert len(reports) == 1 and isinstance(reports[0], RuntimeError)
+
+
+def test_frame_class_failure_on_cuda_never_triggers_fallback(monkeypatch):
+    # AC7 (QA-GPUF-02/DEV-GPUF-02): path-based classification — a _preprocess
+    # failure is frame-class on EVERY device: a 2-D frame on a cuda engine
+    # degrades per-frame (one error + one report) and never triggers the CPU
+    # fallback. Regression guard: passes pre-change by design; fails if
+    # _preprocess ever moves into the inference try block.
+    stub = _RecordingLogger()
+    bus = EventBus(stub)
+    received = []
+    bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
+    ai = AIEngine(
+        bus, config={"ai_model": "clip", "scene_labels": ["Forest"]}, logger=stub
+    )
+    reports = []
+    monkeypatch.setattr(
+        ai.crash_reporter, "report_exception", lambda e: reports.append(e)
+    )
+    loads = []
+
+    def _loader(device=None):
+        loads.append(device)
+        ai._load_device = device or "cuda"
+        return _FakeModel(np.asarray([[20.0]])), _FakeProcessor(), "cuda"
+
+    monkeypatch.setattr(ai, "_load_clip_model", _loader)
+    gray = np.zeros((4, 4), dtype=np.uint8)  # 2-D -> _preprocess raises
+    assert ai.predict_scene(gray) is None
+    assert loads == [None]  # NO reload — the fallback was never triggered
+    assert len(stub.errors) == 1 and len(reports) == 1  # today's one-shot
+    img = np.zeros((4, 4, 4), dtype=np.uint8)
+    ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
+    assert len(received) == 1  # a good frame still publishes — not consumed
+    assert ai._device == "cuda"  # the device was never switched
+
+
+def test_real_loader_records_device_before_failure_prone_load(monkeypatch):
+    # F-01 pin (whole-branch review): the D-014 trigger — _load_device must be
+    # recorded BEFORE the failure-prone load. Moving the recording below
+    # from_pretrained/.to() would silently disable the fallback (a real cuda
+    # load failure would leave _load_device None -> no retry) with every
+    # fake-bundle test still green; this drives the REAL loader with fake
+    # torch/transformers (the :314 device-selection pattern) and makes that
+    # refactor red.
+    class _BrokenCLIPModel:
+        @staticmethod
+        def from_pretrained(model_id):
+            class _M:
+                def to(self, device):
+                    raise RuntimeError("simulated .to(device) failure")
+
+                def eval(self):
+                    return self
+
+            return _M()
+
+    class _CLIPProcessor:
+        @staticmethod
+        def from_pretrained(model_id):
+            return object()
+
+    monkeypatch.setitem(
+        sys.modules,
+        "torch",
+        SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: True)),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "transformers",
+        SimpleNamespace(CLIPModel=_BrokenCLIPModel, CLIPProcessor=_CLIPProcessor),
+    )
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["a"]})
+    with pytest.raises(RuntimeError):
+        ai._load_clip_model()
+    assert ai._load_device == "cuda"  # recorded before the failing .to(device)
 
 
 # --- #79 warm-rejection sink labels (D-010) --------------------------------
