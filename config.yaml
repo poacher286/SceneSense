@@ -28,12 +28,15 @@ stabilizer:
   buffer_size: 3                 # Rolling window length (per-label quorum)
   scene_enter_threshold: 0.35    # Score >= this in ALL window frames -> label enters
   scene_exit_threshold: 0.20     # Score < this in ALL window frames -> label exits
+  dominance_margin: 0.10         # Dominance-drift band δ (SS-012; calibration-tentative)
 
 decision:
   cooldown_seconds: 15           # Per-scent re-trigger cooldown
   ignore_duplicates: true        # Skip re-triggers for same scene
   default_intensity: 0.40        # Fallback if a mapping entry omits intensity
   default_duration: 2.5          # Fallback if a mapping entry omits duration
+  intensity_floor: 0.6           # Presence-scale floor (SS-012; calibration-tentative)
+  intensity_saturation: 0.75     # Presence scale reaches 1.0 here (SS-012; calibration-tentative)
   scene_mappings:
     Forest: {scent: "Pine", intensity: 0.35, duration: 2.0}
     Rain: {scent: "Petrichor", intensity: 0.45, duration: 3.0}

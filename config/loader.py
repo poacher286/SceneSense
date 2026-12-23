@@ -47,12 +47,15 @@ DEFAULT_CONFIG = {
         "buffer_size": 3,  # Rolling window length (per-label quorum)
         "scene_enter_threshold": 0.35,  # ALL window frames >= this -> label enters (calibration-tentative)
         "scene_exit_threshold": 0.20,  # ALL window frames < this -> label exits; < enter = hysteresis band
+        "dominance_margin": 0.10,  # Dominance-drift band δ (SS-012; calibration-tentative)
     },
     "decision": {  # Scent trigger rules (SS-007; DECISION_ENGINE.md + SCENT_MAPING.md)
         "cooldown_seconds": 15,  # Per-scent re-trigger cooldown
         "ignore_duplicates": True,  # Skip re-triggers for same scene
         "default_intensity": 0.40,  # Fallback if a mapping entry omits intensity
         "default_duration": 2.5,  # Fallback if a mapping entry omits duration
+        "intensity_floor": 0.6,  # Presence-scale floor (SS-012; calibration-tentative)
+        "intensity_saturation": 0.75,  # Presence scale reaches 1.0 here (SS-012; calibration-tentative)
         "scene_mappings": {  # SCENT_MAPING.md table
             "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2.0},
             "Rain": {"scent": "Petrichor", "intensity": 0.45, "duration": 3.0},
@@ -299,6 +302,11 @@ def _validate(config: dict) -> None:
             f"stabilizer.scene_enter_threshold: must be greater than "
             f"scene_exit_threshold (got {enter!r} <= {exit_!r})"
         )
+    margin = stabilizer["dominance_margin"]
+    if not _is_number(margin) or not 0 <= margin <= 1:
+        raise ConfigError(
+            f"stabilizer.dominance_margin: must be a number 0..1 (got {margin!r})"
+        )
 
     decision = config["decision"]
     if not isinstance(decision, dict):
@@ -325,6 +333,17 @@ def _validate(config: dict) -> None:
         raise ConfigError(
             f"decision.default_duration: must be a number > 0 (got {default_duration!r})"
         )
+    intensity_floor = decision["intensity_floor"]
+    if not _is_number(intensity_floor) or not 0 <= intensity_floor <= 1:
+        raise ConfigError(
+            f"decision.intensity_floor: must be a number 0..1 (got {intensity_floor!r})"
+        )
+    intensity_saturation = decision["intensity_saturation"]
+    if not _is_number(intensity_saturation) or not 0 <= intensity_saturation <= 1:
+        raise ConfigError(
+            f"decision.intensity_saturation: must be a number 0..1 "
+            f"(got {intensity_saturation!r})"
+        )
     mappings = decision["scene_mappings"]
     if not isinstance(mappings, dict):
         raise ConfigError(
@@ -350,6 +369,11 @@ def _validate(config: dict) -> None:
         if duration is not None and (not _is_number(duration) or not duration > 0):
             raise ConfigError(
                 f"{path}.duration: must be a number > 0 or null (got {duration!r})"
+            )
+        priority = entry.get("priority")
+        if priority is not None and not _is_int(priority):
+            raise ConfigError(
+                f"{path}.priority: must be an integer or null (got {priority!r})"
             )
 
 

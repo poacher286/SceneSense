@@ -169,7 +169,8 @@ class DecisionEngine:
 
     def _validate_mappings(self, raw) -> dict:
         """Keep only valid entries: dict, non-empty str scent, intensity a float in
-        0.0..1.0 when present, duration > 0 when present. Invalid -> warning, skipped."""
+        0.0..1.0 when present, duration > 0 when present, priority an int when
+        present. Invalid -> warning, skipped."""
         if not isinstance(raw, dict) or not raw:
             self.logger.warning(
                 "No scene mappings configured; all scenes will be ignored."
@@ -200,4 +201,9 @@ class DecisionEngine:
             not isinstance(duration, (int, float)) or not duration > 0
         ):
             return f"duration must be > 0, got {duration!r}"
+        priority = entry.get("priority")
+        if priority is not None and (
+            not isinstance(priority, int) or isinstance(priority, bool)
+        ):
+            return f"priority must be an integer, got {priority!r}"
         return None

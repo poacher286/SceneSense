@@ -115,6 +115,27 @@ BAD_CASES = [
         {"decision": {"scene_mappings": {"Forest": {"scent": "Pine", "duration": 0}}}},
         "duration",
     ),
+    (
+        {
+            "decision": {
+                "scene_mappings": {"Forest": {"scent": "Pine", "priority": "high"}}
+            }
+        },
+        "priority",
+    ),
+    (
+        {
+            "decision": {
+                "scene_mappings": {"Forest": {"scent": "Pine", "priority": True}}
+            }
+        },
+        "priority",
+    ),  # bool must not pass as int
+    ({"stabilizer": {"dominance_margin": 1.5}}, "dominance_margin"),
+    ({"stabilizer": {"dominance_margin": "wide"}}, "dominance_margin"),
+    ({"decision": {"intensity_floor": -0.1}}, "intensity_floor"),
+    ({"decision": {"intensity_floor": True}}, "intensity_floor"),  # bool must not pass
+    ({"decision": {"intensity_saturation": 2.0}}, "intensity_saturation"),
     ({"simulation": "yes"}, "simulation"),
     ({"protocol": "loud"}, "protocol"),  # section must be a mapping
     ({"protocol": {"timeout_ms": 0}}, "timeout_ms"),
@@ -130,6 +151,12 @@ def test_invalid_values_raise_config_error(tmp_path, overlay, expected_key):
     loader = ConfigLoader(config_path=_write(tmp_path, data=overlay))
     with pytest.raises(ConfigError, match=expected_key):
         loader.load()
+
+
+def test_ss012_defaults_present():
+    assert DEFAULT_CONFIG["stabilizer"]["dominance_margin"] == 0.10
+    assert DEFAULT_CONFIG["decision"]["intensity_floor"] == 0.6
+    assert DEFAULT_CONFIG["decision"]["intensity_saturation"] == 0.75
 
 
 def test_first_violation_wins_in_fixed_order(tmp_path):
