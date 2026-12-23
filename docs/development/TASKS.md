@@ -439,7 +439,9 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   no_grad forward wrap, device-selection + gradient-suppression tests, README GPU section.
   Fresh-install smoke verified 2026-12-23: the file installs clean in a fresh venv;
   torch 2.13.0+cu130 with CUDA matmul verified on an RTX 5070 Ti
-  (scratch-venv run; output not retained in-repo).**
+  (scratch-venv run; output not retained in-repo). End-to-end latency benchmarked
+  2026-12-23: p50 35.1 ms/frame GPU vs 85.8 ms CPU — scripts/gpu_benchmark.py,
+  docs/hardware/GPU_LATENCY.md.**
 - **P2 — Fine-tuning / prompt-tuning feasibility study** (go/no-go). D-002's #2 direction;
   evaluate only after the model-family spike and re-ground. **Studied 2026-12-16 — D-005:
   NO-GO for now (deferred, not rejected). §4.1 is unanswered rather than closed, and the
