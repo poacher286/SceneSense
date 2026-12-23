@@ -6,6 +6,30 @@
 
 ---
 
+# Current State (SS-012, 2026-12-23)
+
+What actually ships today — payload-contract additions on the shipped events:
+
+- **`StableSceneDetectedEvent`** (stabilizer → decision engine): published when
+  the active scene set changes and — since SS-012 — as a bounded dominance-drift
+  event (`dominance_shift=True`, empty `entered`/`exited`) when a non-anchor
+  label's window average crosses `avg[anchor] + dominance_margin`. Payload keys:
+  `primary`, `entered`, `exited`, `scores` (window averages), `scene`/
+  `confidence` (mirror `primary`), `timestamp`, plus SS-012's `dominance_shift`
+  (bool) and `enter_threshold` (float — the decision engine's ramp-start single
+  source of truth).
+- **`ScentTriggered`** (decision engine → device controller; no "Event" suffix —
+  pinned by bootstrap and SS-007 D2): payload `{"scene", "scent", "intensity",
+  "duration", "timestamp"}` plus the optional SS-012 key `presence` (float
+  0..1 — the presence scale at fire time). Deferred re-fires travel the same
+  event on the same channel; SS-012 added no new event type.
+
+**Everything below describes the Phase-1 vision** (event names like
+`ScentRequestedEvent`, queue and priority design); the shipped contracts are the
+ones above.
+
+---
+
 # Table of Contents
 
 1. Purpose

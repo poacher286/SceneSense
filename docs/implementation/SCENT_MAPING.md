@@ -6,6 +6,23 @@
 
 ---
 
+# Current State (SS-012, 2026-12-23)
+
+Mapping entries live at `decision.scene_mappings[scene]` (YAML / settings UI;
+not env-overridable). Shipped keys and their validation:
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `scent` | non-empty string (required) | Scent fired for the scene |
+| `intensity` | number 0..1 or null | Base intensity; omitted/null → `decision.default_intensity` (0.40). Since SS-012 the engine modulates the base by scene presence before firing (`DECISION_ENGINE.md`) |
+| `duration` | number > 0 or null | Diffusion seconds; omitted/null → `decision.default_duration` (2.5) |
+| `priority` | integer or null | SS-012 arbitration rank among competing secondaries — higher fires first (ties: score desc, then name asc); absent or non-integer → 0. A non-integer value raises `ConfigError` naming the mapping path |
+
+**Everything below describes the Phase-1 vision**; the shipped contracts are the
+ones above.
+
+---
+
 # Table of Contents
 
 1. Purpose
