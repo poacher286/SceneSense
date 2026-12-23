@@ -456,7 +456,7 @@ Native (DXGI) screen capture is an optional opt-in (D-007). On **Windows x64** (
 pip install -r requirements-native.txt
 ```
 
-Measured 4K grab drops from ~60.6 ms (mss default) to ~17.2 ms; dxcam captures the primary monitor only, and any backend failure falls back to mss for the run. The default install, non-Windows platforms, and CI stay on mss.
+Measured 4K grab drops from ~60.6 ms (mss default) to ~13–17 ms (spike 17.2 ms; the shipped BGRA pass-through measured 13.3/10.0 ms in the D-007 acceptance run); dxcam captures the primary monitor only, and any backend failure falls back to mss for the run. The default install, non-Windows platforms, and CI stay on mss.
 
 Run the application.
 

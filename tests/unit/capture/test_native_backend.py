@@ -1,11 +1,13 @@
 """dxcam (DXGI) capture backend seam — issue #74 spec FR4/FR6/FR7/FR11.
 
 Hermeticity: the fake dxcam module is injected per test via
-``monkeypatch.setitem(sys.modules, "dxcam", ...)`` — the dev machine HAS
-dxcam installed (QA R-1), so absence is never relied on. The fake is
-fresh per test and records ``create()`` kwargs, returning a new stub
-camera each call (QA E-1: the real ``create()`` dedupes by
-(device, output, backend) ignoring region/color).
+``monkeypatch.setitem(sys.modules, "dxcam", ...)`` — the tests never
+depend on whether real dxcam happens to be installed (QA R-1: the
+ImportError branch is forced by injecting ``None``; the happy path by
+injecting a fake). The fake is fresh per test and records ``create()``
+kwargs, returning a new stub camera each call (QA E-1: the real
+``create()`` dedupes by (device, output, backend) ignoring
+region/color).
 
 Frame provenance: the dxcam fake serves pixels filled with 7; the mss
 fake (test_capture.py convention) serves zeros. ``image[0, 0, 0]``

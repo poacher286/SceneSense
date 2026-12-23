@@ -51,3 +51,20 @@ requirements-native.txt, throwaway harness `grab_latency.py`, 10 fps pacing,
 13.3 ms and 10.0 ms (two runs) — gate ≤20 ms cleared with margin; backend
 INFO line present, zero fallback WARNING/ERROR lines in both dxcam runs.
 Numbers recorded in D-007. No design defect found; QA test round in progress.
+
+---
+
+Round 3 (whole-branch review, fresh reviewer on the full diff e0c5de0..6bad50a;
+verdict: **ready for PR** — zero Critical, zero Important, four Minor). PM
+gate runs at HEAD: full suite 376 passed (the known intermittent
+`tests/unit/stabilizer/test_scene_stabilizer.py::TestPerformance::test_process_latency`
+fired once in-suite and once in isolation, passed on the one recorded re-run —
+reported by name, not touched); ruff check + format clean; FR7–FR10 file and
+requirements.txt byte-identical.
+
+| Finding ID | Raised by | Description | Severity | PM response | Resolution | Doc reference | Status |
+|---|---|---|---|---|---|---|---|
+| REV-M1 | Reviewer | Test module docstring asserted the dev machine's dxcam install state (and the reviewer's `pip show` evidence ran outside the repo venv, where dxcam is in fact installed — premise partly wrong, wording advice right). | Minor | Fixed: docstring now describes the injection route (R-1: `sys.modules["dxcam"]=None` forces the ImportError branch; fake for the happy path) without asserting machine state. | this commit | tests/unit/capture/test_native_backend.py | Resolved |
+| REV-M2 | Reviewer | README cited only the spike figure (~17.2 ms); the acceptance run measured better (13.3/10.0). | Minor | Fixed: README sentence now cites ~13–17 ms with spike vs acceptance attribution. | this commit | README.md | Resolved |
+| REV-M3 | Reviewer | requirements-native.txt missing trailing newline. | Minor | Fixed. | this commit | requirements-native.txt | Resolved |
+| REV-M4 | Reviewer | `_init_dxcam(monitor_index)` re-passes a value available as ctor context. | Minor | Declined: passing it explicitly keeps `_init_dxcam` self-contained and mirrors how `get_monitor(monitor_index)` takes the value; no effect. | n/a | app/capture/capture.py | Closed (no change) |
