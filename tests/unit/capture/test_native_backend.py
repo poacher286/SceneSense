@@ -85,8 +85,8 @@ class _FakeMss:
 
 @pytest.fixture(autouse=True)
 def _patch_mss(monkeypatch):
-    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
-    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
 
 
 def _dxcam_frame():

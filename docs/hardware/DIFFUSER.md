@@ -11,19 +11,35 @@
 1. Purpose
 2. Vision
 3. Design Goals
-4. Diffuser Overview
-5. How It Works
-6. System Components
-7. Airflow Design
-8. Scent Delivery
-9. Cartridge System
-10. Fan System
-11. Control Electronics
-12. Mechanical Design
-13. Safety
-14. Maintenance
-15. Testing
-16. Future Improvements
+4. High-Level Architecture
+5. Phase 1 Objectives
+6. Diffusion Workflow
+7. System Components
+8. Airflow Design
+9. Why Forced Air?
+10. Scent Delivery
+11. Cartridge Rack
+12. Air Mixing Chamber
+13. Fan System
+14. Fan Placement
+15. Outlet Design
+16. Valve System
+17. Cartridge Activation
+18. Mechanical Housing
+19. Power Requirements
+20. Noise Reduction
+21. Scent Persistence
+22. Cross-Contamination
+23. Safety Features
+24. Maintenance
+25. Cleaning Procedure
+26. Testing
+27. Future Improvements
+28. Best Practices
+29. Example End-to-End Flow
+30. Summary
+31. Appendix A – Example Prototype Components
+32. Appendix B – Phase Evolution
 
 ---
 

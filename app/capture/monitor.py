@@ -1,4 +1,4 @@
-from mss import mss
+from mss import MSS
 
 from config.loader import ConfigError  # config imports nothing from app — no cycle
 
@@ -6,7 +6,7 @@ from config.loader import ConfigError  # config imports nothing from app — no 
 class MonitorManager:
     def __init__(self):
 
-        self.sct = mss()
+        self.sct = MSS()
 
     def get_primary_monitor(self):
 

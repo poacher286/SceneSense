@@ -92,8 +92,8 @@ def _patch_hermetic(monkeypatch):
         }
     )
     monkeypatch.setattr("config.loader.ConfigLoader.load", lambda self: merged)
-    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
-    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
 
 
 def _instant_frame():
