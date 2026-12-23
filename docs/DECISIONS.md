@@ -5,6 +5,68 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-013 — ESP32 firmware: Arduino sketch at `firmware/scenesense_esp32/`, dedupe-by-id activate, hardware validation owner-gated (#20)
+
+**Date:** 2026-12-23. **Status:** decided by the PM; delivered on
+`feat/esp32-firmware`; compile-unverified and hardware-unvalidated (no ESP32
+toolchain or board in the authoring environment — stated plainly, never to be
+reported as tested).
+
+**Decision.** Issue #20 (the last open Phase 1 issue) is dispositioned as:
+firmware implementation now, hardware validation gated on the owner.
+
+1. **Location:** `firmware/scenesense_esp32/`. The issue says it "establishes
+   where firmware lives"; `docs/hardware/ESP32.md` sketches `firmware/` with
+   `.cpp`/`.h` modules, which this follows (consolidated: one controller
+   module covers the doc's fan/cartridge/heartbeat split). Deviates from the
+   aspirational `firmware/esp32/src/include` sketch in
+   `docs/architecture/PROJECT_STRUCTURE.md`: the Arduino sketch convention
+   requires folder name == `.ino` name, and that doc's layout implies a
+   non-Arduino toolchain.
+2. **Framework: Arduino** (Arduino IDE / arduino-cli + esp32 core, ArduinoJson
+   6.x). The record never names a framework; Arduino is the lowest-friction
+   path for the owner to flash a DevKit-class board. ESP-IDF and PlatformIO
+   were rejected on setup cost with no record support (ESP32.md itself
+   sketches no framework or `.ino`).
+   The wire contract is framework-independent.
+3. **Activate semantics: dedupe by id, then replace.** A repeated activate id
+   (host same-id retry after a lost ack) is acked WITHOUT re-firing, so one
+   scene change never diffuses twice; a different-id activate while running
+   replaces (one valve at a time). The `busy` error code exists in the
+   vocabulary but is never emitted for activate.
+4. **Pin map:** ESP32.md documents four valves for five cartridges;
+   `cold_mint` gets GPIO5 (judgment call), and GPIO2 (status LED) is the
+   doc's own choice despite being a strapping pin. Both flagged for board
+   verification in `firmware/README.md`.
+5. **Simplifications disclosed:** `hello` always answers `ready` (booting is
+   not observable over serial); LED reduced to solid/blink (ESP32.md wants
+   four patterns); `stop`/`status`/`reset` implemented per PROTOCOL.md even
+   though the host does not send them in Phase 1.
+6. **No host-side changes.** No parity gap found: `SimulatedTransport`
+   already mirrors the response contract. Instead, a host-side parity test
+   (`tests/unit/device/test_firmware_protocol_parity.py`) pins the firmware
+   `config.h` constants (cartridge vocabulary, valve-pin table, error codes,
+   protocol version) to `app/device/protocol.py` + `serial_controller.py`.
+
+**Evidence.** Host suite green with the new parity test (435 passed; the
+known intermittent `test_process_latency` fired in the full run and passed its
+one permitted isolation re-run — unrelated to this change, which touches no
+stabilizer code). No ESP32 toolchain exists on the authoring machine
+(`arduino-cli`, `idf.py`, `pio` all absent from PATH), so the firmware is
+compile-unverified; the PR says so explicitly.
+
+**Reopen if.** The owner's hardware validation (checklist in
+`firmware/README.md`) surfaces a protocol mismatch; the owner prefers a
+different framework (the contract survives a port); D-003's reopen condition
+fires (firmware needs sim-side busy/replace modeling in `app/`); or the
+cartridge vocabulary changes (then update PROTOCOL.md, the host map, and
+`config.h` together — the parity test enforces the link).
+
+**Related:** issue #20, #19/PR #37 (host controller), D-003 (SimulatedTransport
+as the behavioral reference).
+
+---
+
 ## D-012 — Owner ruling adopts Beach and Cave into the shipped vocabulary: Beach→SeaBreeze (mirrors Ocean), Cave→Petrichor (quiet); D-009 condition 3 exercised; accepted costs disclosed (#63)
 
 **Date:** 2026-12-23. **Status:** decided by the owner — D-009 reopen condition 3

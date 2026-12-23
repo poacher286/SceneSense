@@ -344,15 +344,19 @@ P1
 
 Status:
 
-🔴 — open, tracked as issue #20; the only remaining Phase 1 work item (firmware + hardware)
+🟡 — firmware implementation delivered on `feat/esp32-firmware` (issue #20
+remains open: hardware validation is owner-gated — no board in the dev
+environment; firmware is compile-unverified locally). Checklist:
+`firmware/README.md`; decisions: D-013.
 
 Tasks:
 
-- Serial parser
-- Fan control
-- Cartridge activation
-- Timer management
-- Status reporting
+- [x] Serial parser (firmware `protocol.cpp`; host parity test guards constants)
+- [x] Fan control (LEDC PWM, duty = intensity)
+- [x] Cartridge activation (valve per cartridge, replace semantics)
+- [x] Timer management (non-blocking deadline, 10 s cap)
+- [x] Status reporting (hello/status/heartbeat responses)
+- [ ] Hardware validation (owner-gated; checklist in `firmware/README.md`)
 
 ---
 
