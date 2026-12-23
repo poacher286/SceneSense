@@ -72,6 +72,14 @@ class ScreenCapture:
             )
             self._dxcam = None
             return
+        if self._dxcam is None:
+            # A create() that returns None is a creation failure too (DEV-10
+            # ruling): never log "dxcam active" while mss actually serves.
+            self.logger.warning(
+                "Capture backend dxcam unavailable (create() returned None)"
+                " — using mss for this run"
+            )
+            return
         self.logger.info(
             "Capture backend: dxcam (DXGI, primary monitor)", method="capture"
         )
