@@ -525,6 +525,11 @@ Reasons:
 - Multi-task
 - Future-proof
 
+**Update (2026-12-23):** superseded by `docs/research/MODEL_FAMILY_EVAL.md` — the
+Florence-2 live path is non-viable (no zero-shot classification task; CPU latency
+5-15x over budget); its surviving role is offline auto-labeling. SigLIP2 (the named
+primary candidate) remains measurement-blocked upstream (transformers #49139).
+
 ---
 
 # Why Not OCR?
