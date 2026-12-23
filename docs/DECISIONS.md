@@ -673,6 +673,22 @@ is the Part A dxcam backend (D-007, shipped opt-in).
 **Verdict: evaluated-not-promoted.** Ruling 3 stands; #64 Part B closes on this record.
 Reopen trigger (3) (demonstrated wall-clock pressure) is not met by Part B's tools.
 
+**Caveat resolution (2026-12-23, follow-up investigation).** The ~299 ms grab wall was
+resolved as a transient display-path slow state on this machine; it does not reproduce.
+Same rig, later that day: grab span 46-50 ms p50 — inside the recorded 56-67 ms band
+(scope §1; D-007) — with resize (3.7 vs 3.8 ms) and dxcam (6.9 ms) unchanged; the
+17:23-17:26 window (stable across its three runs) was the only episode. Its signature
+(wall 299 ms vs ~31 ms CPU p50; pixel-proportional cost; no driver errors or TDRs; a
+session-transition event three minutes before the window) points at the GDI
+readback/composition path on this hybrid-graphics machine (Intel UHD 770 + RTX 5070 Ti
+driving the 4K panel), not at compute contention: a controlled GPU-saturation test
+(~27 TFLOPS sustained, 93% utilization measured around it) left the grab wall unchanged
+(49.9 vs 49.9 ms p50). The exact trigger is not retroactively identifiable — no
+GPU-side telemetry existed for the window. Guidance: an anomalously slow grab wall
+means check machine/display state before suspecting a product regression; dxcam
+(D-007, shipped opt-in) remains the latency lever. The caveat's characterization — "a
+measurement-state observation of this machine, not a product fact" — is confirmed.
+
 ---
 
 ## D-007 — Native capture: opt-in dxcam DXGI backend at the capture seam; mss stays the default (#74)
