@@ -207,3 +207,73 @@ All findings accepted (2 Important test-plan gaps from QA + 2 Important notes
 from Dev — the Dev pair converging with the QA pair; 9 Minors). No finding
 required a design change: the implementation design stood as drafted. Spec and
 plan revised in one batch, then approved.
+
+## Whole-branch review (scenesense-test, fresh, opus, 2026-12-23)
+
+Verdict: **MERGE-READY** — no Critical; one Important (F-01) + three Minors.
+Ruling compliance traced bullet-by-bullet (one-shot-ness, flip-flop via
+exhaustive assignment trace, both-fail latch, frame-class exclusion, report
+payload, mixed-run error counting); 7-mutation discrimination matrix run in a
+scratch copy outside the repo (6/7 caught); all D-014 factual claims verified
+against the repo; threading claim verified (single AI-thread caller,
+non-blocking capture slot); D-014 placement, D-006 postscript, hunk regions,
+and spec/plan/doc consistency all confirmed.
+
+### F-01 — Important — the D-014 trigger recording is unpinned
+- **Description:** Moving `self._load_device = device` below the failure-prone
+  load (mutation M6) kept the suite green 4x/438 — every fallback test
+  replicates the recording inside its stub, so a refactor silently disabling
+  the feature would ship with CI green.
+- **PM response:** Accepted — a real discrimination gap; closed in one
+  TDD-verified fix pass per the review protocol.
+- **Resolution:** New test
+  `test_real_loader_records_device_before_failure_prone_load` drives the REAL
+  `_load_clip_model` with fake torch/transformers (`.to(device)` raises) and
+  asserts `_load_device == "cuda"`. TDD-verified: green on the shipped order;
+  **RED under mutation M6** (executed in-repo, mutation reverted immediately);
+  the recording comment now names the pin. Suite 439 passed; lint/format
+  clean.
+- **Doc reference:** tests/unit/ai/test_ai_engine.py; ai_engine.py comment.
+- **Status:** Resolved — fix commit on this branch.
+
+### F-02 — Minor — CPU retry also fires for device-independent load failures on a cuda host
+- **Description:** An offline/no-cache failure on a cuda machine is classified
+  GPU-class and buys one wasted CPU retry; the import-failure guard's rationale
+  reads inconsistent beside it.
+- **PM response:** Accepted as documented-cost, not a defect (spec Edge cases
+  + Approaches already record the accepted cost: distinguishing needs fragile
+  heuristics). Reviewer offered "comment or leave as-is".
+- **Resolution:** Comment extended at the recording site acknowledging the
+  wasted-retry acceptance.
+- **Doc reference:** ai_engine.py `_load_clip_model` comment.
+- **Status:** Resolved — fix commit on this branch.
+
+### F-03 — Minor — D-014 ships a PR-number placeholder
+- **Description:** "PR number: appended at creation" must be filled with this
+  branch's actual PR number before merge.
+- **PM response:** Accepted — already the planned post-creation step.
+- **Resolution:** PR opened, number appended to the D-014 status line in a
+  follow-up commit on the same branch.
+- **Doc reference:** docs/DECISIONS.md D-014.
+- **Status:** Resolved at PR creation (follow-up commit).
+
+### F-04 — Minor (comment only) — stale scope wording on the first except
+- **Description:** The first block's noqa comment still said "any inference
+  failure" although `_classify` moved to the second try.
+- **PM response:** Accepted.
+- **Resolution:** Comment reworded to "guard/load/preprocess failures".
+- **Doc reference:** ai_engine.py predict_scene first except.
+- **Status:** Resolved — fix commit on this branch.
+
+### Reviewer limitations carried to the final report
+- One full-suite run inside the reviewer's mutation batch reported
+  `1 failed, 437 passed` under M6; not reproducible in four identical runs;
+  the reviewer's named candidate is the recorded intermittent
+  `tests/unit/stabilizer/test_scene_stabilizer.py::TestPerformance::test_process_latency`.
+  Reported by name per protocol; nothing weakened. The PM's own clean runs
+  (438/439) did not fire it.
+- No real torch/cuda failure was injected — the "~10 s reload" and
+  "recognition survives a broken driver" claims rest on the recorded
+  GPU_LATENCY.md numbers and the code trace, not a live reproduction.
+- Hunk-disjointness with open PRs #88-#94 unverified from this tree (per
+  instruction); deferred to merge time (DEV-GPUF-08).

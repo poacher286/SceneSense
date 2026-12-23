@@ -145,7 +145,7 @@ class AIEngine:
             # failures are frame-class on every device and never trigger the
             # CPU fallback; they degrade per-frame as they always have (D4).
             image = self._preprocess(frame_data)
-        except Exception as e:  # noqa: BLE001 — deliberate: any inference failure must degrade to None, never crash the pipeline
+        except Exception as e:  # noqa: BLE001 — deliberate: guard/load/preprocess failures must degrade to None, never crash the pipeline
             # D4 anti-spam covers the predict path too: a deterministic failure
             # (e.g., an odd frame shape) would otherwise log + write a crash
             # report at capture rate. First occurrence only; later frames
@@ -213,9 +213,11 @@ class AIEngine:
         self._torch = torch  # D-006: no_grad seam for _classify (fake path: None)
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         # D-014: record the attempted device AFTER the imports and BEFORE the
-        # failure-prone load — _ensure_model's retry decision reads it. An
-        # import failure leaves it None -> no retry (a cpu retry would re-fail
-        # the same import).
+        # failure-prone load — _ensure_model's retry decision reads it (order
+        # pinned by test_real_loader_records_device_before_failure). Import
+        # failure leaves it None -> no retry (a cpu retry would re-fail the
+        # same import); an offline failure on a cuda host DOES buy one wasted
+        # retry — accepted (spec Approaches: no fragile heuristics).
         self._load_device = device
         self.logger.info(
             "Loading CLIP model %s — the first run downloads weights once "

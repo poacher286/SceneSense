@@ -630,6 +630,47 @@ def test_frame_class_failure_on_cuda_never_triggers_fallback(monkeypatch):
     assert ai._device == "cuda"  # the device was never switched
 
 
+def test_real_loader_records_device_before_failure_prone_load(monkeypatch):
+    # F-01 pin (whole-branch review): the D-014 trigger — _load_device must be
+    # recorded BEFORE the failure-prone load. Moving the recording below
+    # from_pretrained/.to() would silently disable the fallback (a real cuda
+    # load failure would leave _load_device None -> no retry) with every
+    # fake-bundle test still green; this drives the REAL loader with fake
+    # torch/transformers (the :314 device-selection pattern) and makes that
+    # refactor red.
+    class _BrokenCLIPModel:
+        @staticmethod
+        def from_pretrained(model_id):
+            class _M:
+                def to(self, device):
+                    raise RuntimeError("simulated .to(device) failure")
+
+                def eval(self):
+                    return self
+
+            return _M()
+
+    class _CLIPProcessor:
+        @staticmethod
+        def from_pretrained(model_id):
+            return object()
+
+    monkeypatch.setitem(
+        sys.modules,
+        "torch",
+        SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: True)),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "transformers",
+        SimpleNamespace(CLIPModel=_BrokenCLIPModel, CLIPProcessor=_CLIPProcessor),
+    )
+    ai = AIEngine(None, config={"ai_model": "clip", "scene_labels": ["a"]})
+    with pytest.raises(RuntimeError):
+        ai._load_clip_model()
+    assert ai._load_device == "cuda"  # recorded before the failing .to(device)
+
+
 # --- #79 warm-rejection sink labels (D-010) --------------------------------
 
 _SINKS = ["a flat illustration or user interface"]
