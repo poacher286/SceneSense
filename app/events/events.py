@@ -41,8 +41,9 @@ class ScentTriggered:
     """Published on the bus as "ScentTriggered" (no "Event" suffix — pinned by
     bootstrap.py:136 and SS-007 D2).
 
-    Bus payload dict: {"scene", "scent", "intensity", "duration", "timestamp"}.
-    intensity/duration defaults match the SS-007 D6 config defaults.
+    Bus payload dict: {"scene", "scent", "intensity", "duration", "timestamp"},
+    plus an optional "presence" key (float 0..1 — presence scale at fire time,
+    SS-012). intensity/duration defaults match the SS-007 D6 config defaults.
     """
 
     scene: str

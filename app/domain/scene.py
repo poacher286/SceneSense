@@ -29,6 +29,7 @@ class StableSceneDetectedEvent:
     exited: tuple[str, ...]
     scores: dict[str, float]
     timestamp: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
+    dominance_shift: bool = False  # True only for dominance-drift events (SS-012)
 
     @property
     def scene(self) -> str | None:

@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from app.domain.scene import StableSceneDetectedEvent
 from app.stabilizer.scene_stabilizer import SceneStabilizer
 from config.loader import DEFAULT_CONFIG
 
@@ -52,6 +53,26 @@ def _events(st, frames):
     return [
         (i, e.primary) for i, f in enumerate(frames) if (e := st.process(f)) is not None
     ]
+
+
+class TestPayloadFields:
+    def test_payload_carries_dominance_shift_and_enter_threshold(self):
+        st = _st()
+        ev = None
+        for _ in range(3):
+            ev = st.process(_vec(Forest=0.9)) or ev
+        assert ev is not None and ev.dominance_shift is False
+        published = [
+            d
+            for name, d in st.event_bus.published
+            if name == "StableSceneDetectedEvent"
+        ]
+        assert published[-1]["dominance_shift"] is False
+        assert published[-1]["enter_threshold"] == 0.35
+
+    def test_dataclass_defaults_dominance_shift_false(self):
+        ev = StableSceneDetectedEvent(primary=None, entered=(), exited=(), scores={})
+        assert ev.dominance_shift is False
 
 
 class TestWarmup:

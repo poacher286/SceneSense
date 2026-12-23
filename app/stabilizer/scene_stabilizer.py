@@ -126,6 +126,8 @@ class SceneStabilizer:
             "scene": primary,  # backward compat for the decision engine until T4
             "confidence": avg.get(primary) if primary else None,
             "timestamp": event.timestamp,
+            "dominance_shift": event.dominance_shift,
+            "enter_threshold": self.enter_threshold,
         }
         self.event_bus.publish("StableSceneDetectedEvent", payload)
         self.on_stable_change(event)
