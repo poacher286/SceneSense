@@ -285,13 +285,14 @@ class Bootstrap:
 
     def initialize_capture(self):
 
-        # capture_max_side and monitor_index reach ScreenCapture only through
-        # here (SS-010, issue #28).
+        # capture_max_side, monitor_index and capture_backend reach
+        # ScreenCapture only through here (SS-010, issue #28; #74).
         self.capture = ScreenCapture(
             logger=self.logger,
             capture_max_side=self.config.get("capture_max_side", 1280),
             metrics=self._metrics,
             monitor_index=self.config.get("monitor_index"),
+            backend=self.config.get("capture_backend", "mss"),
         )
 
         self.logger.info("Screen Capture initialized")

@@ -12,7 +12,12 @@ from app.capture.monitor import MonitorManager
 
 class ScreenCapture:
     def __init__(
-        self, logger=None, capture_max_side=1280, metrics=None, monitor_index=None
+        self,
+        logger=None,
+        capture_max_side=1280,
+        metrics=None,
+        monitor_index=None,
+        backend="mss",
     ):
         self.capture_max_side = capture_max_side
         self.metrics = metrics
@@ -26,6 +31,83 @@ class ScreenCapture:
             from app.logger.logger import Logger
 
             self.logger = Logger("app.capture.capture")
+
+        self._dxcam = None
+        self._dxcam_none_count = 0
+        if backend == "dxcam":
+            self._init_dxcam(monitor_index)
+
+    def _init_dxcam(self, monitor_index) -> None:
+        """Opt-in dxcam (DXGI) backend; any failure warns and keeps mss for
+        the run (FR7). The dxcam import is function-level only (FR11: it
+        enumerates DXGI adapters and mutates logging config at import)."""
+        if monitor_index is not None:
+            self.logger.warning(
+                "dxcam captures the primary monitor only; monitor_index requires mss"
+                " — using mss (monitor_index=%r)",
+                monitor_index,
+            )
+            return
+        try:
+            import dxcam
+
+            # sct is constructed above, before dxcam.create: both request the
+            # same process DPI awareness, so mss-first keeps the monitor dict
+            # and the dxcam region in one coordinate space.
+            m = self.monitor
+            self._dxcam = dxcam.create(
+                region=(
+                    m["left"],
+                    m["top"],
+                    m["left"] + m["width"],
+                    m["top"] + m["height"],
+                ),
+                output_color="BGRA",
+            )
+        except Exception as e:  # noqa: BLE001 — spec FR7: any import/create failure falls back to mss, never aborts boot
+            self.logger.warning(
+                "Capture backend dxcam unavailable (%s: %s) — using mss for this run",
+                type(e).__name__,
+                e,
+            )
+            self._dxcam = None
+            return
+        self.logger.info(
+            "Capture backend: dxcam (DXGI, primary monitor)", method="capture"
+        )
+
+    def _grab_image(self) -> np.ndarray:
+        """Grab one frame as a 4-channel BGRA NumPy array (both backends)."""
+        if self._dxcam is not None:
+            try:
+                image = self._dxcam.grab(new_frame_only=False)
+            except Exception as e:  # noqa: BLE001 — spec FR7: catch scope pinned to the grab() call only; any raise latches to mss
+                # Latch: one ERROR, then mss serves the rest of the run (FR7).
+                self.logger.error(
+                    "dxcam grab failed (%s) — falling back to mss for this run", e
+                )
+                self._dxcam = None
+            else:
+                if image is not None:
+                    self._dxcam_none_count = 0
+                    return image
+                # None is legitimate right after boot (one-shot grab returns
+                # the cached frame or None before the first success) — grace
+                # ticks serve mss; more than 3 consecutive latch (FR7).
+                self._dxcam_none_count += 1
+                if self._dxcam_none_count > 3:
+                    self.logger.error(
+                        "dxcam returned None %d times consecutively — falling back"
+                        " to mss for this run",
+                        self._dxcam_none_count,
+                    )
+                    self._dxcam = None
+                else:
+                    self.logger.debug(
+                        "dxcam returned None (%d/3) — using mss for this tick",
+                        self._dxcam_none_count,
+                    )
+        return np.array(self.sct.grab(self.monitor))
 
     def print_monitor_info(self):
         print("\nPrimary Monitor")
@@ -51,11 +133,8 @@ class ScreenCapture:
 
         self.logger.debug("Starting capture operation", method="capture_once")
 
-        # Capture screen
-        screenshot = self.sct.grab(self.monitor)
-
-        # Convert to NumPy array
-        image = np.array(screenshot)
+        # Capture screen (dxcam if latched-active, mss otherwise)
+        image = self._grab_image()
         if self.metrics is not None:
             self.metrics.record_capture((time.perf_counter() - start) * 1000)
 
