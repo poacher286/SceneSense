@@ -32,6 +32,41 @@ torch import; `_deep_merge`/`_strip_unknown_keys`/drift test all clean for a
 flow-list line; no-new-event-types is consistent with the events constraint
 (strip point precedes every payload); code-revert size claim accurate.
 
-### QA (scenesense-test), 2026-12-23
+### QA (scenesense-test), 2026-12-23 — no Critical findings
 
-_(pending — reviewer running)_
+QA independently re-ran the harness validity control (max |delta| 0.000000),
+recomputed the gate numbers (14/16 → 11/16, Fire FP 2/16 → 1/16, GT
+identical, AC4 empty), verified the baseline suite (376 passed, coverage 92%
+vs 87 floor), measured NFR2 latency, and ran dilution/whitespace controls.
+Probe scripts: `%TEMP%\qa79_review\` (outside repo and calibration dir).
+
+| ID | Severity | Description (abridged) | PM response / Resolution | Status |
+|----|----------|------------------------|--------------------------|--------|
+| QA79-01 | Important | Objective/scenario 1 overstate the delivered effect — menu/UI-class imagery still fires; only `forest.jpg`/`syn_3`/`val_3` removals delivered | Accept. Objective + scenario 1 rewritten to the measured claim with the bound (stronger sink costs Forest GT); bound carried to D-010. Issue #79's own gate (strict decrease, no regression) is met — no issue rescope needed. | Resolved (spec) |
+| QA79-02 | Important | Escape hatch is a silent-regression path: any extra prompt dilutes; one unrelated prompt regresses Forest GT; no cap on sink count; no operator signal | Accept. CONFIGURATION.md carries the measured sensitivity + re-run-the-gate rule; D-010 reopen condition on any `sink_labels` edit; boot INFO line gains the sink count. No runtime guards (document, don't build). | Resolved (spec/plan) |
+| QA79-03 | Important | Published `scores` no longer sums to 1 with sinks; contract change undocumented; existing sum-to-1 test pins the opposite invariant for the no-sink path | Accept. FR2 states the contract change; `events.py` docstring + AI_ENGINE.md updated; tests pin `sum < 1` with sinks and `== 1` without; wording-drift pin on `DEFAULT_CONFIG["sink_labels"]`. | Resolved (spec/plan) |
+| QA79-04 | Important | `gate79_report.py` cannot read variant-shaped spike files — the 11/16 figure was not reproducible with the documented command | Accept. Script extended (`--variant`, `--baseline`, AC4 spurious check); gate command of record now in the spec AC section, the plan, and the PR body. Verified: one command reproduces 14/16 → 11/16 + GT + AC4. | Resolved (tooling + docs) |
+| QA79-05 | Important | "Inside the ~0.03 harness noise floor" mis-frames `sh_1`: 0.03 is D-004's *cross-implementation* drift; same-harness reproducibility is ≤0.001, so −0.003 is a real deterministic move leaving +0.0032 margin | Accept — same reasoning error shape D-005's review round caught. Noise-floor appeal dropped; margin stated numerically in the spec; "any change moving `sh_1` below 0.35 regresses Forest GT" is an explicit D-010 reopen condition. | Resolved (spec) |
+| QA79-06 | Important | Settings-UI save whole-file-replaces `config.local.yaml`, destroying a hand-edited `sink_labels` (same as Dev F-1, with executed proof) | Accept (converges with F-1). Spec scenario 4 + plan rollback now name `config.yaml` as the durable place and state the UI-replace caveat. `save_overlay` redesign recommended against as out of scope. | Resolved (spec/plan) |
+| QA79-07 | Minor | `scripts/ai_smoke.py` re-implements the ai_config wiring and would silently diverge (no sink) | Accept. Added to the plan's table: one-line pass-through. | Resolved (plan) |
+| QA79-08 | Minor | `str()` coercion launders bad input (string → per-character prompts) | Accept — converges with Dev F-3; coercion dropped from the plan. | Resolved (plan) |
+| QA79-09 | Minor | `"   "` passes the obvious `isinstance(v,str) and v` check; CLIP normalizes whitespace so it is a degenerate no-op prompt | Accept, over Dev F-5's "house pattern passes" reading: a whitespace-only sink is a config mistake, not a wording. Loader rejects `entry.strip() == ""` naming the index; comment notes the deliberate refinement; test pins it. | Resolved (spec/plan) |
+| QA79-10 | Minor | Fake-bundle dilution test is vacuous unless the fixture's logits length tracks the prompt count | Accept. QA-side pin in the plan: logits length == prompt count, assert `len(proc.last["text"]) == len(logits)`. No production defensive code (coverage headroom). | Resolved (plan) |
+| QA79-11 | Minor | Problem statement mixed GPU figures (0.789/0.422) with the CPU baseline file | Accept. Spec quotes the CPU reground consistently. | Resolved (spec) |
+| QA79-12 | Minor | D-009's 11/16 must not be cited as corroboration (different removed set; generic dilution does not reproduce it) | Accept. D-010 cites spike numbers only; the one genuine cross-check (QA's `ctrl_neutral2` reproducing D-009's `sh_1` 0.338) is noted instead. | Resolved (D-010 directive) |
+| QA79-13 | Minor | NFR2 "negligible" was unmeasured | Accept. Measured pair (text-encode 4.65 ms both ways; full call 79.4 → 85.9 ms median, n=20) now in NFR2 and directed into D-010. | Resolved (spec) |
+| QA79-14 | Minor | "Strongest wording that holds `sh_1`" imprecise — c3/c4 also hold it, removing fewer FPs | Accept. Approach 4 reworded: "best warm-FP reduction among wordings that hold `sh_1`". | Resolved (spec) |
+
+QA counter-questions 1–8 dispositioned by the resolutions above (1: spec
+rewritten to the measured claim; 2: the issue's owner-approved gate is the
+authorization for a gate-passing mechanism — the wording choice and its
+bound are recorded in D-010 and the PR body for the owner's merge decision,
+not a new owner ruling; 3: boot count line; 4: document, don't build; 5:
+FR4/edge-cases now state the trajectory change + integration test; 6:
+verbatim kept, validation rejects whitespace-only; 7: trigger list in the
+spec Risks + D-010; 8: `config.yaml` is the durable rollback place).
+
+**Round close.** All 14 QA findings + 6 Dev findings accepted or modified
+with reasoning; none silently ignored. No unresolved blocking concerns; no
+second round needed (all resolutions are doc/plan-level or delegated as
+implementation/test pins). PM approves: `SPEC: APPROVED`, `PLAN: APPROVED`.
