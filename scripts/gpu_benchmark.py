@@ -24,13 +24,15 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root for app/config
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent)
+)  # repo root for app/config
 
-import numpy as np  # noqa: E402
-import torch  # noqa: E402
+import numpy as np
+import torch
 
-from app.ai.ai_engine import AIEngine  # noqa: E402
-from config.loader import ConfigLoader  # noqa: E402
+from app.ai.ai_engine import AIEngine
+from config.loader import ConfigLoader
 
 
 def build_engine():
@@ -55,7 +57,10 @@ def main():
     ap = argparse.ArgumentParser(description="scene-recognition latency benchmark")
     ap.add_argument("--frames", type=int, default=20, help="timed frames (default 20)")
     ap.add_argument(
-        "--image", action="append", default=[], help="benchmark these images instead (repeatable)"
+        "--image",
+        action="append",
+        default=[],
+        help="benchmark these images instead (repeatable)",
     )
     ap.add_argument(
         "--force-cpu",
@@ -98,7 +103,9 @@ def main():
         timings.append((time.perf_counter() - t1) * 1000.0)
 
     arr = np.array(timings)
-    print(f"device: {device} ({torch.cuda.get_device_name(0) if device == 'cuda' else 'no CUDA'})")
+    print(
+        f"device: {device} ({torch.cuda.get_device_name(0) if device == 'cuda' else 'no CUDA'})"
+    )
     print(f"torch: {torch.__version__}  cuda-build: {torch.version.cuda}")
     print(f"frames timed: {len(arr)}  (first frame absorbed model load)")
     print(f"model load: {load_ms:.0f} ms")
