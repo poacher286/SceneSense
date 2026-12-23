@@ -383,6 +383,13 @@ def test_shared_cooldown_spans_primary_and_secondaries(make_engine):
     # suppressed: 10 < 15 since the secondary fire at t=1000.
     assert [c["current_scene"] for c in e.changes] == ["Forest", "Rain"]
     assert [s["scent"] for s in e.scents] == ["Pine", "Petrichor"]
+    # SS-012 (sanctioned migration): the suppressed re-fire pends instead of
+    # dropping, and re-fires through the direct channel once the cooldown lifts.
+    assert e.engine._pending == [{"scene": "Rain", "scent": "Petrichor"}]
+    e.clock.advance(5)  # t=1015: 15 >= 15 since the secondary fire
+    e.bus.publish("StableSceneDetectedEvent", _stable("Rain", entered=[]))
+    assert [s["scent"] for s in e.scents] == ["Pine", "Petrichor", "Petrichor"]
+    assert len(e.changes) == 2  # direct channel: no new SceneChanged
 
 
 def test_empty_set_clears_current_scene_then_reentry_is_fresh(make_engine):
@@ -415,6 +422,14 @@ def test_menu_reentry_within_cooldown_fires_scene_change_not_scent(make_engine):
     # re-fire scent. Final-review ruling — pinned here.
     assert [c["current_scene"] for c in e.changes] == ["Forest", "Forest"]
     assert [s["scent"] for s in e.scents] == ["Pine"]
+    # SS-012 (sanctioned migration): the suppressed re-fire pends Forest/Pine;
+    # once the cooldown lifts, a later event re-fires through the direct channel
+    # (the moment-of-dip behavior above is unchanged).
+    assert e.engine._pending == [{"scene": "Forest", "scent": "Pine"}]
+    e.clock.advance(11)  # t=1016: 16 >= 15 since the first fire
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest", entered=[]))
+    assert [s["scent"] for s in e.scents] == ["Pine", "Pine"]
+    assert len(e.changes) == 2  # direct channel: no new SceneChanged
 
 
 def test_entered_containing_primary_fires_scent_once(make_engine):
@@ -610,3 +625,305 @@ def test_priority_beats_score_order(make_engine):
         ),
     )
     assert [s["scent"] for s in e3.scents] == ["ColdMint", "Pine", "SeaBreeze"]
+
+
+# --- Cycle D: SS-012 deferral (bounded pending list, direct re-fire channel) ---
+
+
+def test_suppressed_secondary_pends_and_refires_later(make_engine):
+    # A cooldown-suppressed fire pends and re-fires through the direct scent
+    # channel once the cooldown lifts: ScentTriggered published, NO SceneChanged.
+    cfg = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Ocean": {"scent": "Petrichor", "intensity": 0.30, "duration": 2.0},
+        },
+    }
+    e = make_engine(config=cfg)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain"], scores={"Rain": 0.9}),
+    )  # t=1000: Petrichor fires for Rain
+    e.clock.advance(5)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1005: Ocean suppressed (5 < 15) -> pends
+    assert [s["scent"] for s in e.scents] == ["Petrichor"]
+    assert [c["current_scene"] for c in e.changes] == ["Rain"]  # no SceneChanged
+    assert e.engine._pending == [{"scene": "Ocean", "scent": "Petrichor"}]
+    e.clock.advance(15)  # t=1020: cooldown lifted (20 >= 15)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )
+    assert [s["scene"] for s in e.scents] == ["Rain", "Ocean"]
+    assert len(e.changes) == 1  # direct channel: no SceneChanged
+    # Fresh modulation on the re-fire (Ocean 0.6 -> scale 0.625 -> 0.30*0.85).
+    assert e.scents[1]["presence"] == pytest.approx(0.625)
+    assert e.scents[1]["intensity"] == pytest.approx(0.255)
+
+
+def test_pended_scene_exit_reentry_no_zombie(make_engine):
+    # Review Focus 2: a pended scene that exits leaves no zombie; re-entry
+    # within the cooldown window pends a fresh entry and fires exactly once.
+    cfg = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Ocean": {"scent": "Petrichor", "intensity": 0.30, "duration": 2.0},
+        },
+    }
+    e = make_engine(config=cfg)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain"], scores={"Rain": 0.9}),
+    )  # t=1000: Petrichor fires for Rain
+    e.clock.advance(5)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1005: Ocean pends
+    assert len(e.engine._pending) == 1
+    e.clock.advance(2)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], exited=["Ocean"], scores={"Rain": 0.9}),
+    )  # t=1007: Ocean exits -> entry expires
+    assert e.engine._pending == []
+    e.clock.advance(2)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1009: re-entry within the window -> suppressed -> fresh entry
+    assert len(e.scents) == 1  # still no Ocean scent
+    assert len(e.engine._pending) == 1
+    e.clock.advance(10)  # t=1019: cooldown lifted (19 >= 15)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )
+    assert [s["scene"] for s in e.scents] == ["Rain", "Ocean"]  # fires exactly once
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )
+    assert len(e.scents) == 2  # no zombie re-fire
+
+
+def test_pending_clears_on_empty_set(make_engine):
+    # The menu clear wipes the pending list and the active-set replica.
+    cfg = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Ocean": {"scent": "Petrichor", "intensity": 0.30, "duration": 2.0},
+        },
+    }
+    e = make_engine(config=cfg)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain"], scores={"Rain": 0.9}),
+    )  # t=1000
+    e.clock.advance(5)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1005: Ocean pends
+    assert len(e.engine._pending) == 1
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(None, entered=[], exited=["Rain", "Ocean"], scores={}),
+    )  # menu clear
+    assert e.engine._pending == []
+    assert e.engine._active_scenes == set()
+    # Re-entry after the cooldown lifts is a fresh start, not a deferred re-fire.
+    e.clock.advance(15)  # t=1020
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain"], scores={"Rain": 0.9}),
+    )
+    assert [s["scene"] for s in e.scents] == ["Rain", "Rain"]
+
+
+def test_one_entry_per_scene_replacement(make_engine):
+    # The same scene suppressed twice pends ONE entry, updated in place.
+    cfg = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Ocean": {"scent": "Petrichor", "intensity": 0.30, "duration": 2.0},
+        },
+    }
+    e = make_engine(config=cfg)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain"], scores={"Rain": 0.9}),
+    )  # t=1000
+    e.clock.advance(5)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1005: Ocean suppressed -> pends
+    e.clock.advance(1)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Ocean"], scores={"Rain": 0.9, "Ocean": 0.55}),
+    )  # t=1006: suppressed again -> updated in place
+    assert len(e.engine._pending) == 1
+    assert e.engine._pending[0] == {"scene": "Ocean", "scent": "Petrichor"}
+
+
+def test_cap_drops_oldest(make_engine, monkeypatch):
+    # Overflow drops the oldest entry (PENDING_MAX monkeypatched to 3).
+    monkeypatch.setattr("app.decision.decision_engine.PENDING_MAX", 3)
+    petrichor = {"scent": "Petrichor", "intensity": 0.30, "duration": 2.0}
+    cfg = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Forest": petrichor,
+            "Ocean": petrichor,
+            "Snow": petrichor,
+            "Fire": petrichor,
+        },
+    }
+    e = make_engine(config=cfg)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain"], scores={"Rain": 0.9}),
+    )  # t=1000: Petrichor anchor
+    e.clock.advance(1)
+    # t=1001: four secondaries suppressed at once (all priority 0 -> score desc:
+    # Fire 0.7, Snow 0.6, Ocean 0.5, Forest 0.4). Cap 3 drops the first pended.
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Rain",
+            entered=["Rain", "Forest", "Ocean", "Snow", "Fire"],
+            scores={"Rain": 0.9, "Forest": 0.4, "Ocean": 0.5, "Snow": 0.6, "Fire": 0.7},
+        ),
+    )
+    assert [p["scene"] for p in e.engine._pending] == ["Snow", "Ocean", "Forest"]
+
+
+def test_successful_fire_consumes_entry(make_engine):
+    # A pended scene that fires legitimately consumes its entry: no late
+    # duplicate fire after the cooldown lifts.
+    cfg = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Ocean": {"scent": "Petrichor", "intensity": 0.30, "duration": 2.0},
+        },
+    }
+    e = make_engine(config=cfg)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain"], scores={"Rain": 0.9}),
+    )  # t=1000: Petrichor fires for Rain
+    e.clock.advance(5)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1005: Ocean suppressed -> pends
+    assert len(e.engine._pending) == 1
+    e.clock.advance(11)  # t=1016: cooldown lifted (16 >= 15)
+    # Ocean promoted to primary: fires through the primary path, consumes entry.
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Ocean", entered=[], scores={"Ocean": 0.6, "Rain": 0.9}),
+    )
+    assert [s["scene"] for s in e.scents] == ["Rain", "Ocean"]
+    assert [c["current_scene"] for c in e.changes] == ["Rain", "Ocean"]
+    assert e.engine._pending == []
+    e.clock.advance(16)  # t=1032: cooldown lifted again — but the entry is gone
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Ocean", entered=[], scores={"Ocean": 0.6, "Rain": 0.9}),
+    )
+    assert [s["scene"] for s in e.scents] == ["Rain", "Ocean"]  # no late duplicate
+
+
+def test_reevaluation_order_priority_then_insertion(make_engine):
+    # Re-evaluation fires priority-desc; equal priorities fire in insertion
+    # (FIFO) order — not name order.
+    cfg_priority = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Snow": {"scent": "ColdMint", "priority": 1},
+        },
+    }
+    # Priority beats insertion: Ocean pends first, Snow (priority 1) fires first.
+    e = make_engine(config=cfg_priority)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Rain",
+            entered=["Rain", "Ocean", "Snow"],
+            scores={"Rain": 0.9, "Ocean": 0.6, "Snow": 0.8},
+        ),
+    )  # t=1000: all three fire (anchors 1000)
+    e.clock.advance(1)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], exited=["Ocean", "Snow"], scores={"Rain": 0.9}),
+    )  # t=1001: both exit
+    e.clock.advance(1)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1002: Ocean re-enters, suppressed -> pends first
+    e.clock.advance(1)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Snow"], scores={"Rain": 0.9, "Snow": 0.8}),
+    )  # t=1003: Snow re-enters, suppressed -> pends second
+    assert [p["scene"] for p in e.engine._pending] == ["Ocean", "Snow"]
+    e.clock.advance(13)  # t=1016: both cooldowns lifted (16 >= 15)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], scores={"Rain": 0.9, "Ocean": 0.6, "Snow": 0.8}),
+    )
+    assert [s["scene"] for s in e.scents] == ["Rain", "Snow", "Ocean", "Snow", "Ocean"]
+
+    # Equal priorities -> insertion (FIFO) order, not name (Forest < Ocean) order.
+    e2 = make_engine()
+    e2.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Rain",
+            entered=["Rain", "Ocean", "Forest"],
+            scores={"Rain": 0.9, "Ocean": 0.6, "Forest": 0.5},
+        ),
+    )  # t=1000: all fire (Ocean 0.6 > Forest 0.5 -> SeaBreeze first)
+    e2.clock.advance(1)
+    e2.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], exited=["Ocean", "Forest"], scores={"Rain": 0.9}),
+    )  # t=1001: both exit
+    e2.clock.advance(1)
+    e2.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Ocean"], scores={"Rain": 0.9, "Ocean": 0.6}),
+    )  # t=1002: Ocean pends first
+    e2.clock.advance(1)
+    e2.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Forest"], scores={"Rain": 0.9, "Forest": 0.5}),
+    )  # t=1003: Forest pends second
+    assert [p["scene"] for p in e2.engine._pending] == ["Ocean", "Forest"]
+    e2.clock.advance(13)  # t=1016: both lifted
+    e2.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=[], scores={"Rain": 0.9, "Ocean": 0.6, "Forest": 0.5}),
+    )
+    assert [s["scene"] for s in e2.scents] == [
+        "Rain",
+        "Ocean",
+        "Forest",
+        "Ocean",
+        "Forest",
+    ]

@@ -7,6 +7,8 @@ applies the rule pipeline (validate -> duplicate -> transition -> map -> cooldow
 no action; an empty set clears the current scene without a SceneChanged (Ruling 2).
 Scent intensity is presence-modulated (SS-012): base * (floor + (1 - floor) *
 presence-scale), the scale ramping linearly from the event's enter_threshold.
+Cooldown-suppressed fires are pended and re-fired through a direct scent channel
+once the cooldown lifts (SS-012).
 Publishes "SceneChangedEvent" and "ScentTriggered" (D2). Bus-only: never touches
 devices (out of scope). No internal try/except — EventBus isolates subscriber
 exceptions (D7).
@@ -32,6 +34,9 @@ DEFAULT_CONFIG = {
 # enter_threshold value wins when present (SS-012 single source of truth).
 _DEFAULT_RAMP_START = 0.35
 
+# Bounded pending list (SS-012 spec: cap ~8, oldest dropped on overflow).
+PENDING_MAX = 8
+
 
 class DecisionEngine:
     """Rule layer between the stabilizer and scent outputs (SS-007 D1)."""
@@ -49,6 +54,8 @@ class DecisionEngine:
         self.now_fn = now_fn
         self._current_scene: str | None = None
         self._last_scent_emit: dict[str, float] = {}
+        self._pending: list[dict] = []  # deferred re-fires (SS-012)
+        self._active_scenes: set[str] = set()  # replica of the active scene set
         self._mappings = self._validate_mappings(self.config["scene_mappings"])
 
     def on_stable_scene(self, data: dict) -> None:
@@ -61,15 +68,22 @@ class DecisionEngine:
         if not isinstance(entered, list):
             self.logger.warning(f"Ignoring stable scene with invalid payload: {data!r}")
             return
-        ramp_start = data.get("enter_threshold")
-        if not isinstance(ramp_start, (int, float)) or isinstance(ramp_start, bool):
-            ramp_start = _DEFAULT_RAMP_START  # legacy/manual payload (SS-012)
+        ramp_start = self._ramp_start(data)
+        # Active-set replica + pending expiry (SS-012): entries for scenes that
+        # are no longer active are dropped on every event.
+        exited = data.get("exited")
+        self._active_scenes = (
+            self._active_scenes - set(exited if isinstance(exited, list) else [])
+        ) | set(entered)
+        self._pending = [p for p in self._pending if p["scene"] in self._active_scenes]
         if primary is None:
             # SS-011 settled decision: an empty active set clears the current scene
             # (menu/loading return = fresh transition). Ruling 2: no SceneChanged.
             # Cooldown anchors deliberately survive the clear: Goal 4 bounds fires
             # "subject to the existing per-scent cooldown" — a HUD-heavy dip must
             # not re-fire scent (pinned by the within-cooldown re-entry test).
+            self._pending.clear()
+            self._active_scenes.clear()
             if self._current_scene is not None:
                 self.logger.info(
                     f"Scene cleared: empty active set (was {self._current_scene})"
@@ -105,7 +119,9 @@ class DecisionEngine:
             now = self.now_fn()
             if self._cooldown_active(scent, now):
                 self.logger.debug(f"Scent suppressed by cooldown: {scent}")
+                self._add_pending(primary, scent)  # SS-012: defer, don't drop
             else:
+                self._consume_pending(primary)  # any success consumes the entry
                 self._last_scent_emit[scent] = now  # emission anchor (D4)
                 scale = self._presence_scale(primary, scores, ramp_start)
                 intensity = self._effective_intensity(resolved["intensity"], scale)
@@ -141,7 +157,9 @@ class DecisionEngine:
             now = self.now_fn()
             if self._cooldown_active(scent, now):
                 self.logger.debug(f"Scent suppressed by cooldown: {scent}")
+                self._add_pending(scene, scent)  # SS-012: defer, don't drop
                 continue
+            self._consume_pending(scene)  # any success consumes the entry
             self._last_scent_emit[scent] = now
             scale = self._presence_scale(scene, scores, ramp_start)
             intensity = self._effective_intensity(resolved["intensity"], scale)
@@ -160,6 +178,8 @@ class DecisionEngine:
                 f"Scent triggered: {scent} for {scene} (entered) "
                 f"(intensity={intensity}, duration={resolved['duration']}s)"
             )
+        # SS-012: deferred re-fires get their tick on every non-clear event.
+        self._reevaluate_pending(data)
 
     def _is_known(self, scene: str) -> bool:
         return scene in self._mappings
@@ -207,6 +227,67 @@ class DecisionEngine:
     def _cooldown_active(self, scent: str, now: float) -> bool:
         last = self._last_scent_emit.get(scent)
         return last is not None and now - last < self.config["cooldown_seconds"]
+
+    @staticmethod
+    def _ramp_start(data: dict) -> float:
+        """Enter threshold carried by the payload; 0.35 fallback for legacy/manual
+        payloads (SS-012 single source of truth, module fallback)."""
+        ramp = data.get("enter_threshold")
+        if not isinstance(ramp, (int, float)) or isinstance(ramp, bool):
+            return _DEFAULT_RAMP_START
+        return float(ramp)
+
+    def _add_pending(self, scene: str, scent: str) -> None:
+        """Defer a cooldown-suppressed fire (SS-012): one entry per scene
+        (re-suppression updates in place); overflow drops the oldest."""
+        for p in self._pending:
+            if p["scene"] == scene:
+                p["scent"] = scent
+                return
+        if len(self._pending) >= PENDING_MAX:
+            self._pending.pop(0)
+        self._pending.append({"scene": scene, "scent": scent})
+
+    def _consume_pending(self, scene: str) -> None:
+        """Drop a scene's pending entry after any successful fire (SS-012)."""
+        self._pending = [p for p in self._pending if p["scene"] != scene]
+
+    def _reevaluate_pending(self, data: dict) -> None:
+        """Direct re-fire channel (SS-012): pending entries whose scene is still
+        active fire as soon as their scent's cooldown lifts — no SceneChanged,
+        no dedup gate. Priority desc, insertion order within ties."""
+        if not self._pending:
+            return
+        scores = data.get("scores") or {}
+        ramp_start = self._ramp_start(data)
+        now = self.now_fn()
+        eligible = [p for p in self._pending if p["scene"] in self._active_scenes]
+        eligible.sort(key=lambda p: -self._priority(p["scene"]))  # stable sort
+        for p in eligible:
+            scene = p["scene"]
+            resolved = self._resolve_scent(scene)  # re-resolve: freshness wins
+            scent = resolved["scent"]
+            if self._cooldown_active(scent, now):
+                continue  # stays pending; a later event re-evaluates
+            self._last_scent_emit[scent] = now
+            scale = self._presence_scale(scene, scores, ramp_start)
+            intensity = self._effective_intensity(resolved["intensity"], scale)
+            self.event_bus.publish(
+                "ScentTriggered",
+                {
+                    "scene": scene,
+                    "scent": scent,
+                    "intensity": intensity,
+                    "presence": scale,
+                    "duration": resolved["duration"],
+                    "timestamp": datetime.now(UTC),
+                },
+            )
+            self.logger.info(
+                f"Scent re-fired (deferred): {scent} for {scene} "
+                f"(intensity={intensity}, duration={resolved['duration']}s)"
+            )
+            self._consume_pending(scene)
 
     def _validate_mappings(self, raw) -> dict:
         """Keep only valid entries: dict, non-empty str scent, intensity a float in
