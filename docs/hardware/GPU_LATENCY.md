@@ -33,7 +33,10 @@ devices, which would leave the engine selecting the cuda branch.
 - The first GPU load observed (before the sm_120 kernel cache warmed) took ~30 s;
   steady-state loads are ~15 s GPU / ~10 s CPU, weights served from the local
   HuggingFace cache.
-- Per-frame variance is small once clocks are warm (p95 within ~5 ms of p50).
+- Per-frame variance is small once clocks are warm (p95 within ~5 ms of p50) —
+  recorded on an idle machine; re-runs under load are noisier (a reviewer's
+  re-run on a busy machine saw a 304 ms CPU frame), so treat the table as the
+  clean-machine record.
 
 ## Re-running
 

@@ -84,6 +84,12 @@ def main():
     else:
         images = synthetic_frames(args.frames)
 
+    if len(images) < 2:
+        sys.exit(
+            "need at least 2 images to time (the first absorbs model load): "
+            "pass --frames >= 2 or more --image files"
+        )
+
     engine = build_engine()
 
     t0 = time.perf_counter()
@@ -102,10 +108,6 @@ def main():
             sys.exit("predict_scene returned None mid-run")
         timings.append((time.perf_counter() - t1) * 1000.0)
 
-    if not timings:
-        sys.exit(
-            "no timed frames — the first frame absorbed model load; pass --frames >= 2"
-        )
     arr = np.array(timings)
     print(
         f"device: {device} ({torch.cuda.get_device_name(0) if device == 'cuda' else 'no CUDA'})"
