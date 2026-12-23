@@ -1,6 +1,8 @@
+STATUS: APPROVED
+
 # SS-012 Mixture Decision Semantics Design
 
-**Date:** 2026-12-23 · **Status:** draft for approval · **Builds on:** SS-011 (2026-12-12, shipped: active-scene-set tracking, Goal 4 secondary fires) — evolves SS-011's settled emission rule and the SS-007 decision rules as described below; D-010 (warm rejection) and D-009 (vocabulary gate) constraints preserved. SS-010 (capture hardening) is unaffected — the frame feed stays ~10 Hz.
+**Date:** 2026-12-23 · **Status:** APPROVED (owner, 2026-12-23) · **Builds on:** SS-011 (2026-12-12, shipped: active-scene-set tracking, Goal 4 secondary fires) — evolves SS-011's settled emission rule and the SS-007 decision rules as described below; D-010 (warm rejection) and D-009 (vocabulary gate) constraints preserved. SS-010 (capture hardening) is unaffected — the frame feed stays ~10 Hz.
 
 ## Intent and why
 

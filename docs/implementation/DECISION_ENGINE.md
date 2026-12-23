@@ -13,8 +13,9 @@ What actually ships today (`app/decision/decision_engine.py`):
 - **Pipeline.** Subscribes to `StableSceneDetectedEvent` on the bus (set-change
   and dominance-drift events alike). Primary path: known scene → duplicate skip
   → `SceneChangedEvent` on change → resolve mapping → per-scent cooldown
-  (15 s) → `ScentTriggered`. Secondaries: every other active scene competes for
-  the same cooldown-gated fire, ordered by mapping `priority` (desc), then score
+  (15 s) → `ScentTriggered`. Secondaries: every other scene in the event's
+  `entered` list competes for the same cooldown-gated fire, ordered by mapping
+  `priority` (desc), then score
   (desc), then name (asc). An empty active set clears the current scene;
   cooldown anchors survive.
 - **Presence-scaled intensity (SS-012).** Each fire's intensity is the mapping
