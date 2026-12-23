@@ -30,9 +30,9 @@ devices, which would leave the engine selecting the cuda branch.
 - GPU inference is ≈2.4x faster per frame than the CPU path on this machine
   (35.1 vs 85.8 ms p50). The CPU path stays inside the 200 ms AI budget
   (`docs/research/LATENCY.md`), so GPU is a headroom lever, not a correctness fix.
-- The first GPU run of a session loads in ~30 s (one-time kernel compilation for
-  sm_120); steady-state loads are ~15 s GPU / ~10 s CPU, weights served from the
-  local HuggingFace cache.
+- The first GPU load observed (before the sm_120 kernel cache warmed) took ~30 s;
+  steady-state loads are ~15 s GPU / ~10 s CPU, weights served from the local
+  HuggingFace cache.
 - Per-frame variance is small once clocks are warm (p95 within ~5 ms of p50).
 
 ## Re-running
