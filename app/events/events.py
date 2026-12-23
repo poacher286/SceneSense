@@ -14,7 +14,10 @@ class SceneDetected:
 
     Bus payload dict: {"scene", "confidence", "scores", "timestamp"}.
     scores (SS-011): per-label vector {label: prob}; scene/confidence stay as
-    the top-label backward-compat fields.
+    the top-label backward-compat fields. With sink labels present (D-010/#79)
+    the vector no longer sums to 1 — sinks compete in the softmax but are
+    dropped without renormalization (it sums to 1 minus the sink mass); with
+    an empty sink_labels the sum-to-1 invariant holds as before.
     """
 
     scene: str

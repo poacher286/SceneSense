@@ -125,9 +125,13 @@ def test_ai_receives_config_vocabulary(boot):
     # D6: bootstrap derives the label vocabulary from decision.scene_mappings.
     from config.loader import ConfigLoader
 
+    loaded = ConfigLoader().load()
     app = boot()
-    expected = sorted(ConfigLoader().load()["decision"]["scene_mappings"].keys())
+    expected = sorted(loaded["decision"]["scene_mappings"].keys())
     assert app.ai.scene_labels == expected
+    # FR6 (#79/D-010): sink_labels pass through to the AIEngine config dict —
+    # the shipped default is non-empty, so a dropped key would fail here.
+    assert app.ai.sink_labels == loaded["sink_labels"]
 
 
 def test_happy_path_logs_no_errors(boot, caplog):

@@ -301,7 +301,11 @@ question is answered.
   for new labels is therefore an **owner product decision**, not just "calibration"; ROADMAP's
   Phase 2 environment list (Desert, Beach, Cave, …) has no natural scent among the five. A
   "recognize-but-never-fire" sink label additionally needs an `ai.scene_labels` seam (D-001 R2) —
-  unscoped engineering, its own item if pursued.
+  unscoped engineering, its own item if pursued. **Landed 2026-12-23 via #79 (D-010):** the
+  warm-rejection sink shipped as a top-level `sink_labels` config key (verbatim prompts,
+  competing in the softmax, never published) instead of an `ai.scene_labels` seam — gate passed
+  (warm any-label FP 14/16 → 11/16, GT identical). §4.5's expansion gating and the owner
+  scent-assignment decision are unchanged.
 - **Grounding.** SS-011 deferred vocabulary expansion; `docs/vision/ROADMAP.md` Phase 2 lists
   weather/lighting/more environments; `README.md` Phase 2 "more environments."
 

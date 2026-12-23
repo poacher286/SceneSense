@@ -2,6 +2,7 @@
 
 import contextlib
 import logging
+import math
 import sys
 import time
 from types import SimpleNamespace
@@ -399,3 +400,98 @@ def test_classify_without_torch_ref_still_runs(monkeypatch):
     assert ai._torch is None
     scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
     assert scores["b"] > 0.99
+
+
+# --- #79 warm-rejection sink labels (D-010) --------------------------------
+
+_SINKS = ["a flat illustration or user interface"]
+
+
+def test_sink_prompts_appended_verbatim_after_scene_prompts(monkeypatch):
+    # FR1/FR2: sinks join the prompt set AFTER the templated scene prompts,
+    # verbatim (never through PROMPT_TEMPLATE). Pinned via the
+    # _FakeProcessor.last["text"] seam — what the model actually receives.
+    labels = ["Forest", "Ocean"]
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": labels, "sink_labels": _SINKS}
+    )
+    proc, _ = _fake_bundle(monkeypatch, ai, [[0.0] * 3])
+    ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert proc.last["text"] == [
+        PROMPT_TEMPLATE.format("Forest"),
+        PROMPT_TEMPLATE.format("Ocean"),
+        _SINKS[0],
+    ]
+
+
+def test_sink_dilutes_published_scores_without_renormalization(monkeypatch):
+    # FR2/QA79-03: sinks compete in the softmax but are dropped from the
+    # published vector — dilution, not renormalization (a renormalizing
+    # implementation would return Ocean 1.0 and sum == 1).
+    # QA79-10 pin: the logits fixture MUST have length len(prompts) (6) —
+    # a copied 5-length fixture on a 6-prompt engine would publish the
+    # no-sink vector and pass vacuously.
+    labels = ["Fire", "Forest", "Ocean", "Rain", "Snow"]
+    logits = [0.0, 0.0, 9.0, 0.0, 0.0, 0.0]  # Ocean dominant; sink present, zero
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": labels, "sink_labels": _SINKS}
+    )
+    proc, _ = _fake_bundle(monkeypatch, ai, [logits])
+    scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert len(proc.last["text"]) == len(logits) == len(labels) + 1  # QA79-10
+    assert set(scores) == set(labels)  # FR4: no sink key published
+    # Softmax over ALL 6 prompts, then positional strip: the published value
+    # is the diluted one, not the renormalized 1.0.
+    expected = math.exp(9.0) / (math.exp(9.0) + 5.0)
+    assert scores["Ocean"] == pytest.approx(expected)
+    assert sum(scores.values()) < 1.0  # QA79-03: diluted, not renormalized
+
+
+def test_empty_sink_list_keeps_sum_to_one(monkeypatch):
+    # QA79-03/NFR3 pin: sink_labels [] reproduces pre-#79 exactly — the
+    # published vector is a distribution again. (test_publishes_scores_vector
+    # at :157 constructs without sinks and stays green as-is.)
+    labels = ["Fire", "Forest", "Ocean", "Rain", "Snow"]
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": labels, "sink_labels": []}
+    )
+    _fake_bundle(monkeypatch, ai, [[0.0, 0.0, 9.0, 0.0, 0.0]])
+    scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert abs(sum(scores.values()) - 1.0) < 1e-6
+
+
+@pytest.mark.parametrize("sink_config", [{"sink_labels": None}, {}])
+def test_missing_sink_labels_key_is_empty_list(sink_config):
+    # Pre-#79 shape: direct constructors without the key must keep working
+    # (the `or []` defense lives here, not in bootstrap — Dev review F-4).
+    ai = AIEngine(
+        None,
+        config={"ai_model": "clip", "scene_labels": ["Forest"], **sink_config},
+    )
+    assert ai.sink_labels == []
+    assert ai._prompts == [PROMPT_TEMPLATE.format("Forest")]
+
+
+def test_sink_labels_alone_return_none_without_torch():
+    # FR3: sinks are not a vocabulary — the scene_labels guard short-circuits
+    # before any torch import (mirrors test_empty_labels_short_circuit).
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": [], "sink_labels": _SINKS}
+    )
+    assert ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8)) is None
+    assert "torch" not in sys.modules
+
+
+def test_sink_identical_to_scene_prompt_still_publishes_scene(monkeypatch):
+    # Spec edge case: a sink string equal to a scene prompt — both entries
+    # enter the softmax; the scene entry still publishes (the strip is
+    # positional on sink indices, not by name matching).
+    sink = [PROMPT_TEMPLATE.format("Forest")]  # same string as the scene prompt
+    ai = AIEngine(
+        None,
+        config={"ai_model": "clip", "scene_labels": ["Forest"], "sink_labels": sink},
+    )
+    _fake_bundle(monkeypatch, ai, [[0.0, 20.0]])  # scene slot 0, sink slot 1 wins
+    scores = ai.predict_scene(np.zeros((4, 4, 4), dtype=np.uint8))
+    assert list(scores) == ["Forest"]
+    assert scores["Forest"] == pytest.approx(1.0 / (math.exp(20.0) + 1.0))

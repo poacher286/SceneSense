@@ -26,6 +26,22 @@ What actually ships today:
 - **Defaults worth knowing:** `capture_fps: 10` (SS-008 D5 — the <500 ms vote-phase
   budget), `monitor_index: null` (0-based physical monitor; null = primary),
   `stabilizer.minimum_votes: 3` (enforced by `SceneStabilizer`, SS-008 D6).
+- **Sink labels (#79, D-010):** `sink_labels` (top-level, list of strings,
+  default `["a flat illustration or user interface"]`) — warm-rejection CLIP
+  prompts that compete in the AI softmax but never appear in a published
+  event. Validation: must be a list of non-empty strings — a non-string or
+  `""` entry (whitespace-only included: CLIP normalizes whitespace, making
+  `"   "` a degenerate no-op prompt, QA79-09) raises `ConfigError` naming the
+  index; duplicates are rejected naming the value. Not env-settable (same
+  explicit path-skip treatment as `decision.scene_mappings`). `[]` restores
+  pre-#79 behavior exactly. Dilution is global and uncapped — every added
+  entry dilutes every scene score on every frame, with no runtime warning.
+  Measured sensitivity (QA79-02): one unrelated prompt ("a photo of a rock")
+  regressed the Forest GT borderline (`sh_1` below enter). **Re-run the #79
+  gate after any `sink_labels` edit.** The durable place to edit is
+  repo-level `config.yaml`: a settings-UI save whole-file-replaces
+  `config.local.yaml` and drops hand-edited keys the UI does not manage
+  (same exposure as `scene_mappings`).
 - **Capture backend (#74, D-007):** `capture_backend: "mss"` is the default;
   `"dxcam"` (Windows-only, opt-in via `requirements-native.txt`) is validated
   against the allowed set and a platform guard — `dxcam` outside Windows is a
