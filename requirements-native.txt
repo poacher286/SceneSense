@@ -1,0 +1,12 @@
+# Native capture backend opt-in (issue #74, D-007; owner sign-off 2026-12-23):
+#   pip install -r requirements-native.txt
+# Installs everything in requirements.txt plus dxcam (Windows DXGI screen
+# capture). Windows x64, Python 3.10–3.14 only — PyPI hosts cp310–cp314
+# win_amd64 wheels (+sdist). The backend takes effect only with
+# `capture_backend: dxcam` (config.yaml / config.local.yaml /
+# SCENESENSE_CAPTURE_BACKEND); dxcam captures the primary monitor only
+# (monitor_index requires mss). If the backend fails, the app logs and
+# falls back to mss for the run. CI never installs this file (CI runs on
+# Linux with the default mss path).
+-r requirements.txt
+dxcam==0.3.0

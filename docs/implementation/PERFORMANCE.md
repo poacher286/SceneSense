@@ -31,6 +31,12 @@
     `capture_fps=10`, accepted in `[5, 16]`. FR8
     `test_capture_loop_skips_missed_deadlines_without_bursting`: fast-phase count 5
     after a slow phase vs a 12-iteration deadline-replay burst, bound `<= 8`.
+- **Capture backend opt-in (#74, D-007):** dxcam dxgi-sync grab p50 **17.21 ms**
+  vs mss **60.61 ms** at 4K (10 fps pacing, spike 2026-12-23) — opt-in via
+  `requirements-native.txt` + `capture_backend: dxcam` (Windows only; mss
+  default and CI unchanged). CPU trade-off recorded, not blocking: ~0.052 vs
+  ~0.024 CPU-s/frame (≈0.5 vs ≈0.24 core at 10 fps); the coexistence question
+  stays open (ISSUE-64-SCOPE §5.3, owner).
 - **Still manual:** real-display capture timing (SS-010 T5 mss p50/p90 above) and
   real-CLIP inference timing (SS-009) need the actual display and model weights, so
   they stay hardware/manual checks; the automated budgets use a fake grab and a

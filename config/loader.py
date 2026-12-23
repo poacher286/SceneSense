@@ -5,6 +5,7 @@ import copy
 import logging
 import math
 import os
+import platform
 import re
 from pathlib import Path
 
@@ -18,6 +19,7 @@ _LOCAL_FILENAME = "config.local.yaml"
 DEFAULT_CONFIG = {
     "capture_fps": 10,
     "capture_max_side": 1280,
+    "capture_backend": "mss",  # Capture backend: mss (default) | dxcam (Windows-only opt-in, issue #74)
     "monitor_index": None,  # 0-based physical monitor index; None = primary (Auto)
     "serial_port": "/dev/tty.usbserial",
     "simulation": False,  # True = simulated device transport (no hardware)
@@ -179,6 +181,16 @@ def _validate(config: dict) -> None:
     if not _is_int(side) or not 256 <= side <= 3840:
         raise ConfigError(
             f"capture_max_side: must be an integer 256-3840 (got {side!r})"
+        )
+
+    backend = config["capture_backend"]
+    if backend not in ("mss", "dxcam"):
+        raise ConfigError(
+            f"capture_backend: must be one of {sorted(('mss', 'dxcam'))} (got {backend!r})"
+        )
+    if backend == "dxcam" and platform.system() != "Windows":
+        raise ConfigError(
+            f"capture_backend: dxcam requires Windows (got 'dxcam' on {platform.system()})"
         )
 
     index = config["monitor_index"]

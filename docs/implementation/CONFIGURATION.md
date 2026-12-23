@@ -26,6 +26,11 @@ What actually ships today:
 - **Defaults worth knowing:** `capture_fps: 10` (SS-008 D5 — the <500 ms vote-phase
   budget), `monitor_index: null` (0-based physical monitor; null = primary),
   `stabilizer.minimum_votes: 3` (enforced by `SceneStabilizer`, SS-008 D6).
+- **Capture backend (#74, D-007):** `capture_backend: "mss"` is the default;
+  `"dxcam"` (Windows-only, opt-in via `requirements-native.txt`) is validated
+  against the allowed set and a platform guard — `dxcam` outside Windows is a
+  boot-time `ConfigError`. dxcam captures the primary monitor only, so
+  `monitor_index` requires mss.
 
 **Everything below describes the Phase-1 vision** — multi-file layout, config
 manager, hot reloading, cloud sync. None of it is implemented; examples may show
@@ -494,6 +499,7 @@ mechanical rule:
 
 ```
 SCENESENSE_CAPTURE_FPS=20
+SCENESENSE_CAPTURE_BACKEND=dxcam
 SCENESENSE_SIMULATION=true
 SCENESENSE_SERIAL_PORT=COM9
 SCENESENSE_PROTOCOL_TIMEOUT_MS=1500

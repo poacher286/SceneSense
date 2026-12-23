@@ -5,6 +5,75 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-007 — Native capture: opt-in dxcam DXGI backend at the capture seam; mss stays the default (#74)
+
+**Date:** 2026-12-23. **Status:** decided by the owner (Windows-scoped opt-in shape,
+§5.2 of `docs/development/ISSUE-64-SCOPE.md`; spike verdict on #64, 2026-12-23);
+implemented per the approved spec/plan
+(`docs/superpowers/specs/2026-12-23-native-capture-backend-design.md`).
+
+**Decision.** A Windows-only DXGI capture backend (dxcam 0.3.0, one-shot
+`grab(new_frame_only=False)`, `output_color="BGRA"` pass-through) becomes a
+*supported, opt-in* path behind the existing capture seam, following the D-006
+pattern:
+
+1. `requirements.txt` is untouched — the default install, CI (Linux), and the
+   mss code path are byte-identical to before. New `requirements-native.txt`
+   (`-r requirements.txt` + `dxcam==0.3.0`) is the documented install; the
+   wheel is win_amd64 cp310–cp314 only.
+2. New top-level config key `capture_backend` (default `"mss"`, allowed
+   `{mss, dxcam}`), YAML/env only like `ai_model`. `dxcam` on non-Windows is
+   a boot-time `ConfigError` naming the key and reason, not a runtime mystery.
+3. **Primary-monitor-only:** dxcam cannot address a non-primary output (its
+   region validation is bounded by the primary resolution; the mss dict carries
+   no DXGI devicename to map), so `monitor_index` requires mss — an int index
+   with `capture_backend: dxcam` warns and keeps mss for the run.
+4. **Fallback latches per run, every step logged:** import/camera-creation
+   failure → one WARNING + mss; mid-run `grab()` raise → one ERROR + latch;
+   more than 3 consecutive `None` ticks → one ERROR + latch (≤3 are a boot
+   grace, served by mss with DEBUG). The dxcam import is function-level only —
+   a default run never puts `dxcam` in `sys.modules`.
+5. Rejected shapes (spike comment on #64, 2026-12-23): dxcam threaded mode
+   (dxgi-async p90 64–68 ms — misses the gate) and winrt/WGC (p50 19.03 ms but
+   p90 24.32 ms — p90 misses, plus extra surface area).
+
+**Why.** The shipped mss/GDI grab is the largest single pipeline stage on GPU
+installs (p50 ~60.6 ms at 4K vs the <50 ms stage target). The owner chose the
+explicit opt-in shape over auto-probe (hides capability behind magic; makes the
+non-Windows guard a runtime surprise) and over default-on (forces a Windows
+wheel on every install and CI). The BGRA pass-through ruling keeps the Frame
+contract at 4-channel BGRA for both backends with zero downstream change: BGR
+channels 0–2 match `np.array(mss screenshot)`, alpha is not guaranteed by DXGI
+but is unused downstream (the AI preprocess drops it; the debug save converts
+BGRA2BGR).
+
+**Evidence.** Spike record on #64 (comment, 2026-12-23): dxcam 0.3.0 dxgi-sync
+p50 **17.21 ms** vs mss **60.61 ms** at 4K under 10 fps pacing (~3.5×
+wall-clock, ~14% margin under the ≤20 ms promotion gate); correctness matrix
+passing — pixel-equality vs mss at the noise floor, channel order verified, no
+DDA flip, physical-pixel coordinate agreement at 150% DPI. CPU trade-off
+recorded, not blocking: ~0.052 vs ~0.024 CPU-s/frame (≈0.5 vs ≈0.24 core at
+10 fps; ISSUE-64-SCOPE §5.3 owner question stays open). Acceptance
+re-measurement on the 4K dev machine, 2026-12-23, repo venv +
+`requirements-native.txt` (throwaway harness, deadline-paced 10 fps, 20
+warmup + 180 samples, same session): mss control grab p50 **66.9 ms**;
+dxcam BGRA pass-through grab p50 **13.3 ms** (reproducibility run: 10.0 ms) —
+clears the ≤20 ms gate with >30% margin, and below the spike's RGB/BGR rows
+(the pass-through skips dxcam's internal conversion, as the wheel source
+predicted; the spike ran in a scratch venv with newer numpy/cv2). Both dxcam
+runs logged the backend INFO line and zero fallback WARNING/ERROR lines — the
+dxcam path was exercised, not silently latched.
+
+**Reopen if.** The acceptance run shows the BGRA path regressing past 20 ms
+(the recorded alternative is `output_color="BGR"` + conversion at the seam);
+dxcam upstream changes the one-shot semantics; a multi-monitor mapping need
+appears (today `monitor_index` + dxcam is a warned no-op); or #64 Part B
+(dynamic capture FPS) redefines the pacing contract this seam was frozen
+against. eFSE guidance is unchanged by this decision: DXGI is blind to true
+exclusive-fullscreen exactly as GDI is.
+
+---
+
 ## D-006 — GPU path: opt-in CUDA install (`requirements-gpu.txt`), gradients suppressed (#61)
 
 **Date:** 2026-12-18. **Status:** decided by the owner (option C of the #61 decision memo,
