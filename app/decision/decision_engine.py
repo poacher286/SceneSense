@@ -125,11 +125,12 @@ class DecisionEngine:
                     f"(intensity={intensity}, duration={resolved['duration']}s)"
                 )
         # --- entered secondaries: SS-011 Goal 4 (user-confirmed). Primary first is
-        # owned by the path above (Ruling 2b); secondaries by score desc, alphabetical
-        # tie-break. Cooldown suppression skips ONLY this scene's scent.
+        # owned by the path above (Ruling 2b); secondaries by priority desc, then
+        # score desc, then name asc (SS-012). Cooldown suppression skips ONLY
+        # this scene's scent.
         secondaries = sorted(
             (s for s in entered if s != primary),
-            key=lambda s: (-scores.get(s, 0.0), s),
+            key=lambda s: (-self._priority(s), -scores.get(s, 0.0), s),
         )
         for scene in secondaries:
             if not self._is_known(scene):
@@ -181,6 +182,12 @@ class DecisionEngine:
             if duration is None
             else duration,
         }
+
+    def _priority(self, scene: str) -> int:
+        """Mapping priority (higher fires first); absent or invalid -> 0 (SS-012)."""
+        entry = self._mappings.get(scene) or {}
+        p = entry.get("priority")
+        return p if isinstance(p, int) and not isinstance(p, bool) else 0
 
     def _presence_scale(self, scene: str, scores: dict, ramp_start: float) -> float:
         """Presence scale 0..1 for a fired scene (SS-012): linear ramp from the

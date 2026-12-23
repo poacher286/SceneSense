@@ -552,3 +552,61 @@ def test_payload_without_enter_threshold_falls_back(make_engine):
     p2["enter_threshold"] = True
     e2.bus.publish("StableSceneDetectedEvent", p2)
     assert e2.scents[0]["presence"] == pytest.approx(0.5)
+
+
+def test_priority_beats_score_order(make_engine):
+    # SS-012: secondary fire order is (priority desc, score desc, name asc).
+    cfg = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Forest": {
+                "scent": "Pine",
+                "priority": 0,
+                "intensity": 0.35,
+                "duration": 2.0,
+            },
+            "Rain": {
+                "scent": "Petrichor",
+                "priority": 1,
+                "intensity": 0.45,
+                "duration": 3.0,
+            },
+        },
+    }
+    # Rain (priority 1) fires before Forest (priority 0) despite Forest's
+    # higher score; Snow fires first as the primary.
+    e = make_engine(config=cfg)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Snow",
+            entered=["Snow", "Forest", "Rain"],
+            scores={"Snow": 0.8, "Forest": 0.9, "Rain": 0.4},
+        ),
+    )
+    assert [s["scent"] for s in e.scents] == ["ColdMint", "Petrichor", "Pine"]
+
+    # No priority keys anywhere: shipped score-desc order is unchanged.
+    e2 = make_engine()
+    e2.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Snow",
+            entered=["Snow", "Forest", "Rain"],
+            scores={"Snow": 0.8, "Forest": 0.4, "Rain": 0.9},
+        ),
+    )
+    assert [s["scent"] for s in e2.scents] == ["ColdMint", "Petrichor", "Pine"]
+
+    # Equal priority AND equal score -> name asc (Forest before Ocean).
+    e3 = make_engine(config=cfg)
+    e3.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Snow",
+            entered=["Snow", "Ocean", "Forest"],
+            scores={"Snow": 0.8, "Ocean": 0.6, "Forest": 0.6},
+        ),
+    )
+    assert [s["scent"] for s in e3.scents] == ["ColdMint", "Pine", "SeaBreeze"]
