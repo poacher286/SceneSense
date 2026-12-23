@@ -6,6 +6,49 @@
 
 ---
 
+# Current State (SS-012, 2026-12-23)
+
+What actually ships today (`app/decision/decision_engine.py`):
+
+- **Pipeline.** Subscribes to `StableSceneDetectedEvent` on the bus (set-change
+  and dominance-drift events alike). Primary path: known scene → duplicate skip
+  → `SceneChangedEvent` on change → resolve mapping → per-scent cooldown
+  (15 s) → `ScentTriggered`. Secondaries: every other scene in the event's
+  `entered` list competes for the same cooldown-gated fire, ordered by mapping
+  `priority` (desc), then score
+  (desc), then name (asc). An empty active set clears the current scene;
+  cooldown anchors survive.
+- **Presence-scaled intensity (SS-012).** Each fire's intensity is the mapping
+  base modulated by how strongly the scene is present:
+  `scale = clamp((avg − ramp_start) / (intensity_saturation − ramp_start), 0, 1)`,
+  `intensity = base × (intensity_floor + (1 − intensity_floor) × scale)`.
+  `ramp_start` is the payload's `enter_threshold` (module fallback 0.35 for
+  legacy/manual payloads). Degenerate guard: when
+  `intensity_saturation <= ramp_start` the scale is defined as 1.0 if
+  `avg >= ramp_start`, else 0.0 — never a ZeroDivisionError. Defaults: floor
+  0.6, saturation 0.75 (calibration-tentative, confirmed unchanged by the
+  2026-12-23 run).
+- **Priority ordering (SS-012).** `priority` is an optional per-mapping integer
+  (absent or non-int → 0); higher fires first among competing secondaries.
+- **Deferral lifecycle (SS-012).** A cooldown-suppressed fire is pended —
+  bounded pending list (cap 8, oldest dropped), one entry per scene (a later
+  suppression updates the entry in place). Entries expire when their scene
+  leaves the active set (tracked by an engine-side replica of entered/exited);
+  the empty-set clear wipes the list. Every stable event re-evaluates the
+  pending list: eligible entries (scene still active) are re-sorted by priority
+  (insertion order breaks ties), each re-resolves its mapping and re-checks the
+  cooldown on the re-resolved scent; on success it fires through a **direct
+  scent channel** — `ScentTriggered` carrying the modulation fields (`scene`,
+  `scent`, `intensity`, `presence`, `duration`, `timestamp`) — with NO
+  `SceneChangedEvent` and no duplicate gate. Any successful fire consumes the
+  entry.
+
+**Everything below describes the Phase-1 vision** (rule-engine sketches, the
+`ScentRequestedEvent` name — the shipped event is `ScentTriggered`); the shipped
+contracts are the ones above.
+
+---
+
 # Table of Contents
 
 1. Purpose

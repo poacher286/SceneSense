@@ -196,6 +196,32 @@ def test_stable_scene_logged_on_bus(boot, caplog):
     assert any("Stable scene: Forest" in r.getMessage() for r in caplog.records)
 
 
+def test_drift_event_logged_distinctly(boot, caplog):
+    # SS-012 review fix: drift rides the same event type as set-change, so the
+    # operator-facing bus log must mark it — otherwise "drift is audible" is
+    # only observable in code, not in tailing logs.
+    app = boot()
+    with caplog.at_level(logging.INFO):
+        app.event_bus.publish(
+            "StableSceneDetectedEvent",
+            {
+                "primary": "Rain",
+                "scene": "Rain",
+                "confidence": 0.56,
+                "scores": {"Rain": 0.56, "Forest": 0.48},
+                "entered": [],
+                "exited": [],
+                "timestamp": datetime.now(tz=UTC),
+                "dominance_shift": True,
+                "enter_threshold": 0.35,
+            },
+        )
+    assert any(
+        "Rain" in r.getMessage() and "drift" in r.getMessage().lower()
+        for r in caplog.records
+    )
+
+
 def test_degraded_boot_ignores_scene_events(boot):
     # Green pin: a degraded boot must not raise when scene events arrive.
     def broken_factory(*args, **kwargs):

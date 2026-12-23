@@ -18,8 +18,10 @@ class SceneStabilizer:
     frames and exits when it drops below scene_exit_threshold in ALL frames
     (Ruling 1: unanimous — majority-of-3 oscillates on confident alternating
     noise and enters on 2-frame flashes, violating the shipped SS-010
-    contract / SC4). An event is published only when the active set changes;
-    rank flips inside the set publish nothing.
+    contract / SC4). An event is published when the active set changes; rank
+    flips inside the set publish nothing WITHIN the dominance_margin (δ) band
+    — a flip whose window-top label crosses the band beyond the anchor
+    publishes a bounded drift event instead (SS-012).
     """
 
     def __init__(
@@ -34,7 +36,7 @@ class SceneStabilizer:
         Args:
             event_bus: Existing EventBus instance for publishing events
             config: Stabilizer configuration (buffer_size, scene_enter_threshold,
-                scene_exit_threshold)
+                scene_exit_threshold, dominance_margin)
             on_stable_change: Callback invoked when a set-change event is published
             logger: Optional logger instance; defaults to module logger
         """
@@ -47,11 +49,13 @@ class SceneStabilizer:
         self.window_len = max(2, int(config.get("buffer_size", 3)))
         self.enter_threshold = float(config.get("scene_enter_threshold", 0.35))
         self.exit_threshold = float(config.get("scene_exit_threshold", 0.20))
+        self.dominance_margin = float(config.get("dominance_margin", 0.10))
 
         # Internal state: ONE vector window (deque of score dicts), not five
         # per-label deques — 3 frames x 5 labels is trivial work per tick.
         self._window: deque[dict[str, float]] = deque(maxlen=self.window_len)
         self._active: set[str] = set()
+        self._anchor: str | None = None  # drift anchor: last published primary
         # no _previous_scene / _initialized: emission is set-change-driven now
 
         # Wire callback
@@ -74,7 +78,8 @@ class SceneStabilizer:
                 malformed feeds are skipped — they never advance the window.
 
         Returns:
-            StableSceneDetectedEvent when the active set changes, None otherwise.
+            StableSceneDetectedEvent when the active set changes, or on a
+            dominance-drift crossing (SS-012); None otherwise.
         """
         if not isinstance(scores, dict) or not scores:
             self.logger.warning("Skipping invalid scores: %r", scores)  # feeds nothing
@@ -94,40 +99,78 @@ class SceneStabilizer:
             elif all(s >= self.enter_threshold for s in frames):
                 entered.add(label)
 
-        if not entered and not exited:
-            return None  # set-change-only: rank flips publish nothing
+        if entered or exited:
+            self._active = (self._active - exited) | entered
+            avg = {
+                l: sum(f.get(l, 0.0) for f in self._window) / len(self._window)
+                for l in union
+            }
+            primary = (
+                max(self._active, key=lambda l: (avg[l], l)) if self._active else None
+            )
+            event = StableSceneDetectedEvent(
+                primary=primary,
+                entered=tuple(sorted(entered)),
+                exited=tuple(sorted(exited)),
+                scores=avg,
+                timestamp=datetime.now(UTC),
+            )
+            self._anchor = primary  # SS-012: drift anchor re-sets on every change
 
-        self._active = (self._active - exited) | entered
-        avg = {
-            l: sum(f.get(l, 0.0) for f in self._window) / len(self._window)
-            for l in union
-        }
-        primary = max(self._active, key=lambda l: (avg[l], l)) if self._active else None
-        event = StableSceneDetectedEvent(
-            primary=primary,
-            entered=tuple(sorted(entered)),
-            exited=tuple(sorted(exited)),
-            scores=avg,
-            timestamp=datetime.now(UTC),
-        )
+            self.logger.info(
+                "Stable scene set: primary=%s entered=%s exited=%s",
+                primary,
+                sorted(entered),
+                sorted(exited),
+            )
 
-        self.logger.info(
-            "Stable scene set: primary=%s entered=%s exited=%s",
-            primary,
-            sorted(entered),
-            sorted(exited),
-        )
+            payload = self._payload(event)
+            self.event_bus.publish("StableSceneDetectedEvent", payload)
+            self.on_stable_change(event)
+            return event
 
-        payload = {
+        # Set unchanged: dominance-drift check (SS-012). Mutually exclusive with
+        # the set-change path above — a window update never publishes both.
+        if self._active and self._anchor is not None and self._anchor in self._active:
+            avg = {
+                l: sum(f.get(l, 0.0) for f in self._window) / len(self._window)
+                for l in union
+            }
+            top = max(self._active, key=lambda l: (avg.get(l, 0.0), l))
+            threshold = avg.get(self._anchor, 0.0) + self.dominance_margin
+            if top != self._anchor and avg.get(top, 0.0) >= threshold:
+                event = StableSceneDetectedEvent(
+                    primary=top,
+                    entered=(),
+                    exited=(),
+                    scores=avg,
+                    timestamp=datetime.now(UTC),
+                    dominance_shift=True,
+                )
+                self._anchor = top
+                self.logger.info(
+                    "Dominance drift: new primary=%s (band %.2f)",
+                    top,
+                    self.dominance_margin,
+                )
+                payload = self._payload(event)
+                self.event_bus.publish("StableSceneDetectedEvent", payload)
+                self.on_stable_change(event)
+                return event
+        return None
+
+    def _payload(self, event: StableSceneDetectedEvent) -> dict:
+        """Bus payload dict: SS-011 shape + SS-012 fields. enter_threshold is
+        the ramp-start single source of truth for the decision engine (SS-012)."""
+        primary = event.primary
+        return {
             "primary": primary,
             "entered": list(event.entered),
             "exited": list(event.exited),
-            "scores": avg,
+            "scores": event.scores,
             "scene": primary,  # backward compat for the decision engine until T4
-            "confidence": avg.get(primary) if primary else None,
+            "confidence": event.scores.get(primary) if primary else None,
             "timestamp": event.timestamp,
+            "dominance_shift": event.dominance_shift,
+            "enter_threshold": self.enter_threshold,
         }
-        self.event_bus.publish("StableSceneDetectedEvent", payload)
-        self.on_stable_change(event)
-
-        return event

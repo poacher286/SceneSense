@@ -47,6 +47,20 @@ What actually ships today:
   against the allowed set and a platform guard — `dxcam` outside Windows is a
   boot-time `ConfigError`. dxcam captures the primary monitor only, so
   `monitor_index` requires mss.
+- **Mixture semantics (SS-012, 2026-12-23):** three tuning keys —
+  `stabilizer.dominance_margin` (δ band for dominance-drift emission; default
+  `0.10`; number 0..1), `decision.intensity_floor` (presence-scale floor;
+  default `0.6`; number 0..1), and `decision.intensity_saturation` (presence
+  scale reaches 1.0 here; default `0.75`; number 0..1). All three are
+  calibration-tentative — confirmed unchanged by the 2026-12-23 calibration run
+  (zero wobble leaks, bounded genuine crossings, AI scores byte-identical).
+  `decision.scene_mappings[scene].priority` is an optional integer — arbitration
+  rank among competing secondaries (higher fires first; absent or non-int → 0;
+  validation rejects non-integers). New payload keys: `StableSceneDetectedEvent`
+  gains `dominance_shift` (bool) and `enter_threshold` (float); `ScentTriggered`
+  gains an optional `presence` (float 0..1). The three keys are env-overridable
+  by the mechanical `SCENESENSE_*` rule (scalar leaves); `priority` is not —
+  it lives under the excluded `decision.scene_mappings` path.
 
 **Everything below describes the Phase-1 vision** — multi-file layout, config
 manager, hot reloading, cloud sync. None of it is implemented; examples may show

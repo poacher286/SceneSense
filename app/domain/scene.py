@@ -20,8 +20,10 @@ class StableSceneDetectedEvent:
     """Published when the ACTIVE SCENE SET changes (SS-011).
 
     Emission rule: set-change only — a primary-only (rank) flip publishes
-    nothing (design: Stabilization). `scene`/`confidence` mirror `primary`
-    for backward compatibility.
+    nothing (design: Stabilization), EXCEPT a bounded dominance drift
+    (SS-012): with the set unchanged, a non-anchor label reaching
+    `avg[anchor] + dominance_margin` re-publishes with `dominance_shift=True`.
+    `scene`/`confidence` mirror `primary` for backward compatibility.
     """
 
     primary: str | None
@@ -29,6 +31,7 @@ class StableSceneDetectedEvent:
     exited: tuple[str, ...]
     scores: dict[str, float]
     timestamp: datetime = field(default_factory=lambda: datetime.now(tz=UTC))
+    dominance_shift: bool = False  # True only for dominance-drift events (SS-012)
 
     @property
     def scene(self) -> str | None:

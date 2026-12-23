@@ -8,6 +8,46 @@
 
 ---
 
+# Current State (SS-012, 2026-12-23)
+
+What actually ships today (`app/stabilizer/scene_stabilizer.py`):
+
+- **Active-scene-set tracker, not majority voting** (SS-011). A rolling window of
+  per-label score vectors (deque, `buffer_size` frames). A label enters when its
+  score is `>= scene_enter_threshold` (0.35) in ALL window frames and exits when
+  `< scene_exit_threshold` (0.20) in ALL frames — unanimous quorum with a
+  hysteresis band between the two thresholds. An event is published only when the
+  active set changes; the `entered`/`exited` lists ride in the payload.
+- **Dominance drift (SS-012).** When a window update leaves the set unchanged and
+  a non-anchor label's window average reaches `avg[anchor] + dominance_margin`
+  (δ, default 0.10), the stabilizer publishes a bounded drift event: same shape,
+  `primary` = the new top label (window-average max, ties by name),
+  `entered`/`exited` empty, `dominance_shift=True`. The anchor ratchets to the
+  new primary. Set-change and drift are mutually exclusive — one window update
+  never publishes both.
+- **Amendment of SS-011's "rank flips publish nothing" rule.** SS-011 shipped the
+  anti-flicker contract: rank flips inside the active set publish nothing
+  (`test_alternating_confident_noise_emits_no_events` survives unchanged). SS-012
+  amends it (owner-sanctioned): a flip whose window-top crosses the δ band beyond
+  the anchor DOES publish — as a drift event, δ-bounded so within-band wobble
+  stays silent. Calibration (2026-12-23): zero wobble leaks across the GT
+  library; genuine crossfade crossings fire exactly one bounded drift each.
+- **Anchor hysteresis.** The anchor is the last published primary; it re-sets on
+  every set change and ratchets on every drift. Drift is only checked while the
+  anchor is still in the active set; when the set empties the anchor resets
+  (None), so a vanished scene leaves no stale anchor to drift from.
+- **Payload fields.** `StableSceneDetectedEvent` and its bus payload carry
+  `primary`, `entered`, `exited`, `scores` (window averages), plus SS-012's
+  `dominance_shift: bool` (True only for drift events) and `enter_threshold:
+  float` — the ramp-start single source of truth the decision engine uses for
+  presence scaling. `scene`/`confidence` mirror `primary` for backward
+  compatibility.
+
+**Everything below describes the original SS-006 design** (majority voting,
+`minimum_votes`, confidence filtering) — superseded by SS-011/SS-012 above.
+
+---
+
 ## Overview
 
 The Scene Stabilizer smooths raw AI predictions into stable scene events to prevent flickering during scene transitions. It uses a rolling buffer with majority voting and confidence filtering.
