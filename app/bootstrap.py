@@ -210,6 +210,7 @@ class Bootstrap:
                 "buffer_size": 3,
                 "scene_enter_threshold": 0.35,
                 "scene_exit_threshold": 0.20,
+                "dominance_margin": 0.10,
             }
             stabilizer_config = {**default_config, **config}
 

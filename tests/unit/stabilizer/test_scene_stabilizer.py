@@ -72,7 +72,81 @@ class TestPayloadFields:
 
     def test_dataclass_defaults_dominance_shift_false(self):
         ev = StableSceneDetectedEvent(primary=None, entered=(), exited=(), scores={})
+        ev2 = StableSceneDetectedEvent(
+            primary=None, entered=(), exited=(), scores={}, dominance_shift=True
+        )
         assert ev.dominance_shift is False
+        assert ev2.dominance_shift is True
+
+
+class TestDominanceDrift:
+    """SS-012 drift rule: set unchanged + window-top active label beyond the δ
+    band from the anchor -> one bounded drift publication; anchor re-sets."""
+
+    def test_crossing_band_emits_drift_once(self):
+        st = _st()
+        for _ in range(3):
+            st.process(_vec(Forest=0.60, Rain=0.55))  # both enter; primary Forest
+        ev = None
+        for f in [_vec(Forest=0.60, Rain=0.71)] * 3:
+            ev = st.process(f) or ev
+        assert ev is not None and ev.dominance_shift is True
+        assert ev.primary == "Rain" and ev.entered == () and ev.exited == ()
+        assert st.process(_vec(Forest=0.60, Rain=0.72)) is None  # anchor moved
+
+    def test_within_band_flip_emits_nothing(self):
+        st = _st()
+        for _ in range(3):
+            st.process(_vec(Forest=0.60, Rain=0.55))
+        for _ in range(3):
+            assert st.process(_vec(Forest=0.60, Rain=0.65)) is None
+
+    def test_anchor_ratchets_on_each_drift(self):
+        st = _st()
+        for _ in range(3):
+            st.process(_vec(Forest=0.60, Rain=0.55))  # anchor Forest
+        for _ in range(3):
+            st.process(_vec(Forest=0.60, Rain=0.71))  # drift -> Rain
+        for _ in range(3):
+            assert st.process(_vec(Forest=0.75, Rain=0.71)) is None  # inside band
+        ev = None
+        for f in [_vec(Forest=0.88, Rain=0.71)] * 3:
+            ev = st.process(f) or ev
+        assert ev is not None and ev.dominance_shift is True
+        assert ev.primary == "Forest"
+
+    def test_clear_then_reentry_no_stale_drift(self):
+        st = _st()
+        for _ in range(3):
+            st.process(_vec(Forest=0.60))
+        for _ in range(3):
+            st.process(_vec())  # Forest exits -> clear event; anchor resets
+        events = []
+        for f in [_vec(Rain=0.60)] * 3:
+            ev = st.process(f)
+            if ev is not None:
+                events.append(ev)
+        assert len(events) == 1
+        assert events[0].primary == "Rain" and events[0].dominance_shift is False
+        assert st._anchor == "Rain"
+
+    def test_set_change_and_drift_are_exclusive(self):
+        st = _st()
+        for _ in range(3):
+            st.process(_vec(Forest=0.90, Rain=0.02))  # Forest enters; anchor Forest
+        for _ in range(2):
+            st.process(_vec(Forest=0.90, Rain=0.60))  # Rain climbs, stays out
+        # t5: Rain enters AND the window would satisfy the drift condition
+        # (Rain 0.7167 >= Forest 0.6067 + 0.10) — the set-change path wins;
+        # the drift check never runs on a set-changing tick.
+        ev = None
+        for f in [_vec(Forest=0.02, Rain=0.95)] * 3:
+            e = st.process(f)
+            if e is not None and ev is None:  # FIRST event: the t5 set-change
+                ev = e
+        assert ev is not None
+        assert ev.entered == ("Rain",) and ev.dominance_shift is False
+        assert ev.primary == "Rain"
 
 
 class TestWarmup:
@@ -135,11 +209,13 @@ class TestMixture:
     def test_rank_flip_inside_set_emits_nothing(self):
         st = _st()
         frames = [_vec(Forest=0.6, Rain=0.9)] * 3 + [
-            _vec(Forest=0.85, Rain=0.45),
-            _vec(Forest=0.45, Rain=0.85),
+            _vec(Forest=0.70, Rain=0.50),
+            _vec(Forest=0.50, Rain=0.70),
         ] * 3
         # Both labels stay >= 0.35 in every frame after warmup: the set never
-        # changes, so the rank flip publishes nothing (total events: 1).
+        # changes. The rank flip's window averages stay INSIDE the δ band
+        # (SS-012 migration: flips crossing the band publish bounded drift —
+        # see TestDominanceDrift), so nothing publishes (total events: 1).
         assert len(_events(st, frames)) == 1
 
     def test_set_empties_publishes_primary_none(self):
@@ -208,14 +284,18 @@ class TestCrossfade:
         frames = [{**_vec(), "Forest": f, "Rain": r} for f, r in zip(forest, rain)]
         st = _st()
         events = [
-            (i, e.primary, e.entered, e.exited)
+            (i, e.primary, e.entered, e.exited, e.dominance_shift)
             for i, f in enumerate(frames)
             if (e := st.process(f)) is not None
         ]
+        # SS-012 migration: the set-change emissions are unchanged, and the
+        # gradual shift adds exactly ONE bounded drift publication mid-crossfade
+        # (tick 9: Rain 0.50 >= Forest 0.3167 + δ 0.10), zero oscillation.
         assert events == [
-            (2, "Forest", ("Forest",), ()),
-            (7, "Forest", ("Rain",), ()),
-            (12, "Rain", (), ("Forest",)),
+            (2, "Forest", ("Forest",), (), False),
+            (7, "Forest", ("Rain",), (), False),
+            (9, "Rain", (), (), True),
+            (12, "Rain", (), ("Forest",), False),
         ]
 
 
