@@ -55,7 +55,7 @@ DEFAULT_CONFIG = {
         "default_intensity": 0.40,  # Fallback if a mapping entry omits intensity
         "default_duration": 2.5,  # Fallback if a mapping entry omits duration
         "intensity_floor": 0.6,  # Presence-scale floor (SS-012; calibration-tentative)
-        "intensity_saturation": 0.75,  # Presence scale reaches 1.0 here (SS-012; calibration-tentative)
+        "intensity_saturation": 0.75,  # Presence scale reaches 1.0 here (SS-012; calibration-tentative; must exceed scene_enter_threshold)
         "scene_mappings": {  # SCENT_MAPING.md table
             "Forest": {"scent": "Pine", "intensity": 0.35, "duration": 2.0},
             "Rain": {"scent": "Petrichor", "intensity": 0.45, "duration": 3.0},
@@ -343,6 +343,12 @@ def _validate(config: dict) -> None:
         raise ConfigError(
             f"decision.intensity_saturation: must be a number 0..1 "
             f"(got {intensity_saturation!r})"
+        )
+    if intensity_saturation <= enter:
+        raise ConfigError(
+            f"decision.intensity_saturation: must be greater than "
+            f"stabilizer.scene_enter_threshold "
+            f"(got {intensity_saturation!r} <= {enter!r})"
         )
     mappings = decision["scene_mappings"]
     if not isinstance(mappings, dict):
