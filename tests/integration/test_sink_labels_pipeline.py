@@ -20,7 +20,7 @@ from app.events.event_bus import EventBus
 from app.stabilizer.scene_stabilizer import SceneStabilizer
 from config.loader import ConfigLoader
 
-LABELS = sorted(ConfigLoader().load()["decision"]["scene_mappings"])  # 5 labels
+LABELS = sorted(ConfigLoader().load()["decision"]["scene_mappings"])  # 7 labels (D-012)
 SINKS = ["a flat illustration or user interface"]
 _IDX = {label: i for i, label in enumerate(LABELS)}
 
@@ -137,7 +137,8 @@ def _trajectory(monkeypatch, sink: bool):
     rows = (
         [_row(slot, **_FOREST_OCEAN)] * 3  # sink quiet on enter
         # Dim stretch: Forest/Ocean land below exit (0.20) in BOTH prompt
-        # sets. A uniform quiet row cannot: 5 prompts floor at exactly 0.2.
+        # sets. Explicit negatives keep the dim deterministic at any
+        # vocabulary size (a uniform quiet row floors at 1/len(prompts)).
         + [_row(slot, Forest=-2.0, Ocean=-2.0)] * 3
         + [_row(slot, Forest=6.0)] * 3  # re-entry
     )

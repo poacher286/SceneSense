@@ -62,6 +62,10 @@ DEFAULT_CONFIG = {
             "Ocean": {"scent": "SeaBreeze", "intensity": 0.30, "duration": 2.0},
             "Snow": {"scent": "ColdMint", "intensity": 0.25, "duration": 2.0},
             "Fire": {"scent": "Smoke", "intensity": 0.50, "duration": 2.0},
+            # Beach/Cave: owner ruling 2026-12-23 (D-012; D-009 condition 3);
+            # scents shared with Ocean/Rain — accepted cost, see D-012.
+            "Beach": {"scent": "SeaBreeze", "intensity": 0.30, "duration": 2.0},
+            "Cave": {"scent": "Petrichor", "intensity": 0.25, "duration": 2.0},
         },
     },
 }

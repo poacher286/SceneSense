@@ -17,7 +17,7 @@ from app.stabilizer.scene_stabilizer import SceneStabilizer
 from config.loader import ConfigLoader
 
 CFG = ConfigLoader().load()
-LABELS = sorted(CFG["decision"]["scene_mappings"])  # 5 labels
+LABELS = sorted(CFG["decision"]["scene_mappings"])  # 7 labels (D-012)
 
 
 class _StubLogger:
@@ -52,7 +52,7 @@ class _Clock:
 
 
 def _vec(**over):
-    """Score vector: 0.02 base for all 5 labels, overrides applied."""
+    """Score vector: 0.02 base for every label, overrides applied."""
     v = {label: 0.02 for label in LABELS}
     v.update(over)
     return v

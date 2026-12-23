@@ -94,7 +94,8 @@ Firmware + hardware validation pending (#20 — the only open issue)
 AI
 
 Real CLIP recognition shipped (SS-009); warm-rejection sink labels shipped (D-010/#79);
-vocabulary stays at five (D-009 — gate re-run 2026-12-23, verdict unchanged)
+vocabulary at seven — Beach and Cave adopted by owner ruling (D-012, 2026-12-23;
+D-009 gate re-run is the adopted-state evidence, accepted costs in D-012)
 
 Documentation
 
@@ -473,8 +474,9 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   (2026-12-23 updates: the redesign condition landed via SS-012/PR #84 — D-011;
   the owner then exercised the re-run discretion the same day on the current
   shipped path — both candidates still fail, verdict unchanged (D-009 re-run
-  result). Condition 3 — the owner override + scent-assignment ruling — is the
-  only remaining adoption path.)**
+  result). Condition 3 exercised 2026-12-23 — the owner ruling adopts
+  Beach→SeaBreeze and Cave→Petrichor into the shipped vocabulary (seven
+  labels; D-012); accepted costs and the config-only revert path in D-012.)**
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
   bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
   (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
@@ -806,7 +808,8 @@ By organizing work into clearly defined phases with priorities, success criteria
 | Phase | Focus | Status |
 |--------|-------|--------|
 | Phase 1 | Desktop MVP | 🟡 — software complete except ESP32 firmware (#20) |
-| Phase 2 | Smarter AI | 🟢 — scope closed 2026-12-23 by owner disposition (D-008), not by delivery: GPU path shipped (D-006/#61), model family + library expansion + fine-tuning deferred (D-004/D-005/D-008), dynamic capture FPS parked (D-008), vocabulary gate deferred (D-009) |
+| Phase 2 | Smarter AI | 🟢 — scope closed 2026-12-23 by owner disposition (D-008), not by delivery: GPU path shipped (D-006/#61), model family + library expansion + fine-tuning deferred (D-004/D-005/D-008), dynamic capture FPS parked (D-008), vocabulary gate executed and Beach/Cave
+adopted by owner ruling (D-009 → D-012) |
 | Phase 3 | Gameplay Events | ⚪ Planned |
 | Phase 4 | Production Hardware | ⚪ Planned |
 | Phase 5 | Console & TV Support | ⚪ Planned |
