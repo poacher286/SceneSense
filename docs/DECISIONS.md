@@ -8,9 +8,9 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 ## D-014 — GPU-path failure falls back to CPU once per run; recognition survives GPU glitches
 
 **Date:** 2026-12-23. **Status:** owner ruling via decision dialog (option B
-of the verified decision brief); delivered on branch `feat/gpu-cpu-fallback` —
-the PR is the tracking artifact (no issue exists for this ruling; PR #94
-approach). PR number: appended at creation.
+of the verified decision brief); delivered on branch `feat/gpu-cpu-fallback`,
+tracking PR #95 — no issue exists for this ruling; the PR is the tracking
+artifact (PR #94 approach).
 
 **Decision.** A GPU-class failure no longer ends scene recognition for the
 run. On a failure at model load, or at inference while the model is on
