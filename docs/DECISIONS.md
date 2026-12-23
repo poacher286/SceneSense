@@ -1010,6 +1010,35 @@ stays unmeasured, not answered-negative); the library expansion is *deferred* (n
 to source; reopen when the owner supplies game footage); the screen-assets/domain-fit
 point defers with the expansion. This record's measurements and rulings stand as written.
 
+**Postscript (2026-12-23) — the `sh_2` brazier-class Fire miss: accepted known
+limitation (owner ruling).** The owner ruled **accept + record** on the question
+follow-up 2 raised alongside the render priorities: a scene whose only fire content is
+a small or distant flame source — the `sh_2` lit brazier — does not trigger Fire on the
+shipped model, and that stays the case. The miss is recorded as a documented, accepted
+limitation on the same footing as the Forest gap (D-002's postscript): `sh_2`'s brazier
+scores **0.007** on Fire (the shipped-trade read above), no model on the shelf detects
+it (baseline 0.007, the laion2b candidate 0.002), and every config-level lever is
+measured and exhausted on this frontier — threshold, prompt, Fire-wording and vocabulary
+(D-001's table), the shipped template trade (D-002), the checkpoint swap (D-002's
+postscript), and the sink labels, which target warm false positives, not recall (D-010).
+The two levers that could move recall are owner-closed: the model-family ceiling is
+accepted (D-008 ruling 1) and fine-tuning is NO-GO for now (D-005; D-008 ruling 4). Two
+misses stay distinct here and in any user-facing wording: `sh_2` (0.007 — below any
+viable enter, a model-capacity limit) and `uni_2` (0.212 — the judgement-call miss,
+whose live-cost reopen stands unchanged).
+
+**Sourcing is not reopened by this ruling.** This record's reopen-if and D-008's reopen
+condition 2 (the owner supplies game-footage renders — Fire first, then Rain, then
+Forest) remain the only paths back, and none is scheduled. If renders are ever supplied,
+the honest note stands: sourcing buys a stronger **measurement** foundation (Fire n=4 is
+the weakest denominator in the project — follow-up 2 above) and a possible future
+falsifiable fine-tuning trial (D-005's reopen) — **not** a recall improvement on the
+shipped ViT-B/32; the brazier miss stays accepted until a model change lands. A
+brazier-class render (small or distant flame) is also the only asset shape that
+exercises this miss — a big-flame render would not. The reopen paths are the recorded
+ones, unchanged: `uni_2`-class misses proving costly live; the owner supplying renders;
+or the family / fine-tuning gates reopening (D-008's conditions 1 and 4; D-005's gate).
+
 ---
 
 ## D-003 — Issue #29 remaining subtasks: test-side scenario sims, budget-only perf assertions (#29)
