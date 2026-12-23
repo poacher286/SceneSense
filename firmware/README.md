@@ -103,7 +103,7 @@ Known limits to watch during validation: the fan duty is linear in intensity
 (intensity 0 opens the valve with the fan stopped — no airflow, no scent);
 `reset` reboots the board (ack first, then `ESP.restart()`).
 
-## Decisions and deviations (recorded in docs/DECISIONS.md D-012)
+## Decisions and deviations (recorded in docs/DECISIONS.md D-013)
 
 - Arduino framework chosen (record does not pin a framework); `firmware/
   scenesense_esp32/` sketch layout per arduino-cli convention, deviating from

@@ -27,7 +27,7 @@ API this sketch uses), ArduinoJson 6.x. Both pinned in `firmware/README.md`.
   `tests/unit/device/test_firmware_protocol_parity.py`,
   `docs/hardware/` — no change (PROTOCOL.md stays binding as-is),
   `docs/superpowers/specs|plans/2026-12-23-esp32-firmware*`,
-  `docs/DECISIONS.md` (new D-012), `docs/development/TASKS.md` (§10 status).
+  `docs/DECISIONS.md` (new D-013), `docs/development/TASKS.md` (§10 status).
 - Unchanged: `app/device/*` (no parity gap found — SimulatedTransport already
   mirrors the contract), `config.yaml`, CI.
 
@@ -60,7 +60,7 @@ host `_wait_for`. Activation runs on a `millis()` deadline checked in `loop()`.
 1. Spec + plan (this pair of docs).
 2. Firmware sources.
 3. Parity test + full suite + ruff baseline check.
-4. Docs: README checklist, DECISIONS D-012, TASKS.md §10 status.
+4. Docs: README checklist, DECISIONS D-013, TASKS.md §10 status.
 5. Independent whole-branch review; fixes; push; PR; watch CI.
 
 ## Rollback

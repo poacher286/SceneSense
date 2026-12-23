@@ -5,7 +5,7 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
-## D-012 — ESP32 firmware: Arduino sketch at `firmware/scenesense_esp32/`, dedupe-by-id activate, hardware validation owner-gated (#20)
+## D-013 — ESP32 firmware: Arduino sketch at `firmware/scenesense_esp32/`, dedupe-by-id activate, hardware validation owner-gated (#20)
 
 **Date:** 2026-12-23. **Status:** decided by the PM; delivered on
 `feat/esp32-firmware`; compile-unverified and hardware-unvalidated (no ESP32

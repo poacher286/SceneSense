@@ -347,7 +347,7 @@ Status:
 🟡 — firmware implementation delivered on `feat/esp32-firmware` (issue #20
 remains open: hardware validation is owner-gated — no board in the dev
 environment; firmware is compile-unverified locally). Checklist:
-`firmware/README.md`; decisions: D-012.
+`firmware/README.md`; decisions: D-013.
 
 Tasks:
 
