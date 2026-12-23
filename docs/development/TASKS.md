@@ -73,27 +73,33 @@ SceneSense
 
 Current Phase
 
-Phase 1
+Phase 2 scope dispositioned and closed (2026-12-23, D-008); Phase 3 not started
 
 Overall Progress
 
-Phase 1 software complete; ESP32 firmware + hardware pending (#20)
+Phase 1 software complete (2026-12-15 closeout); Phase 2 closed by owner disposition —
+the GPU path shipped, the rest deferred or parked, each with a recorded reopen condition
 
 Software
 
-Pipeline wired end-to-end: capture → AI → stabilizer → decision engine → bus (SS-007)
+Pipeline wired end-to-end: capture → AI → stabilizer → decision engine → bus → device
+controller (SS-007; SS-010 capture hardening; SS-011 active-scene set; SS-012 mixture
+semantics)
 
 Hardware
 
-Prototype Design
+Prototype designs documented; host-side serial merged (PR #37) and simulation-verified.
+Firmware + hardware validation pending (#20 — the only open issue)
 
 AI
 
-Real CLIP recognition shipped (SS-009)
+Real CLIP recognition shipped (SS-009); warm-rejection sink labels shipped (D-010/#79);
+vocabulary stays at five (D-009 — gate re-run 2026-12-23, verdict unchanged)
 
 Documentation
 
-In Progress
+Implementation docs current through SS-012 (2026-12-23); Phase-1 vision sections remain
+aspirational by design
 ```
 
 ---

@@ -25,7 +25,9 @@ What actually ships today:
   enforces it.
 - **Defaults worth knowing:** `capture_fps: 10` (SS-008 D5 — the <500 ms vote-phase
   budget), `monitor_index: null` (0-based physical monitor; null = primary),
-  `stabilizer.minimum_votes: 3` (enforced by `SceneStabilizer`, SS-008 D6).
+  `stabilizer.buffer_size: 3` with `scene_enter_threshold: 0.35` /
+  `scene_exit_threshold: 0.20` (SS-011 per-label quorum + hysteresis; the SS-008 D6
+  `minimum_votes` gate was retired by that redesign).
 - **Sink labels (#79, D-010):** `sink_labels` (top-level, list of strings,
   default `["a flat illustration or user interface"]`) — warm-rejection CLIP
   prompts that compete in the AI softmax but never appear in a published

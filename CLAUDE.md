@@ -215,6 +215,15 @@ This centralized initialization ensures all dependencies are wired correctly bef
 
 ### Project Status & Phases
 
-- **Phase 1 (Current)**: POC with screen capture, CLIP scene recognition, basic USB comms to ESP32
-- Core modules exist but implementations are stubs awaiting full logic
+- **Phase 1 software complete** (2026-12-15 closeout). **Phase 2 scope dispositioned and
+  closed** 2026-12-23 (D-008) — the opt-in GPU path shipped, the remaining items were
+  deferred or parked by owner decision, each with a recorded reopen condition.
+- The full pipeline is implemented and wired end-to-end: screen capture (mss default,
+  opt-in dxcam) → CLIP ViT-B/32 zero-shot (`openai/clip-vit-base-patch32`, sink-label
+  warm rejection) → scene stabilizer (per-label enter/exit thresholds + hysteresis) →
+  decision engine (cooldown, per-scent mappings, SS-012 mixture semantics:
+  presence-scaled intensity, priority ordering, defer-don't-drop pending) → event bus →
+  serial device controller (`SerialTransport` / `SimulatedTransport`). PySide6 settings
+  UI via `python -m app.ui`.
+- **Pending:** #20 — ESP32 firmware + hardware validation (the only open issue).
 - Event bus enables loose coupling; future devices can subscribe without code changes
