@@ -193,7 +193,8 @@ class Bootstrap:
         ai_config = {
             "ai_model": self.config.get("ai_model"),
             "scene_labels": sorted(self.config["decision"]["scene_mappings"].keys()),
-            "sink_labels": self.config["sink_labels"],  # load() guarantees the key (D-010/#79)
+            # load() guarantees the key (D-010/#79)
+            "sink_labels": self.config["sink_labels"],
         }
         self.ai = AIEngine(self.event_bus, config=ai_config, logger=self.logger)
 

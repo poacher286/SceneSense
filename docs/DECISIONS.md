@@ -120,8 +120,11 @@ the enter threshold, or library membership changes without a gate re-run.
 menu/UI imagery must stop firing (this record documents the bound: the
 chosen wording does not deliver that). (5) Secondary-order flips under
 shared-scent mappings prove costly live — the decision engine sorts entered
-secondaries by diluted scores, so order can flip relative to baseline (same
-exposure as D-009's reopen condition 2).
+secondaries by diluted scores; within one event the dilution is uniform so
+order cannot flip from it alone, but per-frame sink-mass variation can
+change the window-average ratio of two labels entering together (whole-branch
+review probe: order identical with and without sinks; same exposure class as
+D-009's reopen condition 2).
 
 **Related:** D-001 (residual softmax mass mechanism), D-002 (calibrated
 template precedent on the same library), D-004 (enter threshold, `sh_1`

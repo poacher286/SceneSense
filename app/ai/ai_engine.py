@@ -60,10 +60,9 @@ class AIEngine:
             )
         self.scene_labels = list(config.get("scene_labels") or [])
         self.sink_labels = list(config.get("sink_labels") or [])
-        self._prompts = (
-            [PROMPT_TEMPLATE.format(label) for label in self.scene_labels]
-            + self.sink_labels
-        )
+        self._prompts = [
+            PROMPT_TEMPLATE.format(label) for label in self.scene_labels
+        ] + self.sink_labels
 
         # Lazy-load latch state (D4): the model loads on first prediction and is
         # attempted at most once per run.

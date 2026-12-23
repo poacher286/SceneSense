@@ -21,7 +21,7 @@ reproduced (recorded evidence taken as-is).
 | F-2 | Dev | Minor | Plan's type-based "skip lists in `_env_leaves.walk`" changes shared-helper semantics for hypothetical future lists; no list defaults exist today and the house convention is an explicit path skip (`decision.scene_mappings`). Reviewer executed: without any skip, `SCENESENSE_SINK_LABELS` coerces to a string via the `else: value = raw` branch. | Accept. | Plan updated: `if path in ("decision.scene_mappings", "sink_labels"): continue`, docstring updated. | Resolved (plan) |
 | F-3 | Dev | Minor | `str()` coercion in the planned `AIEngine.__init__` is dead defensive code; house line for `scene_labels` does no per-element coercion and would launder `123` silently. | Accept. | Plan updated: `list(config.get("sink_labels") or [])`. | Resolved (plan) |
 | F-4 | Dev | Minor | Bootstrap `.get("sink_labels", [])` fallback is dead code — `load()` guarantees the key (DEFAULT_CONFIG + double `_validate`); neighbor uses direct access. | Accept. | Plan updated: `self.config["sink_labels"]`. | Resolved (plan) |
-| F-5 | Dev | Minor | Plan left the whitespace question undecided ("after no stripping?"). House pattern (`scene_mappings.*.scent`) is `isinstance(v, str) and v` — no whitespace rule. | Accept — decide now: match the house pattern exactly; `"  "` passes validation (it is a valid CLIP prompt string); pin with a test. | Plan updated: reject non-str and `""` only. | Resolved (plan) |
+| F-5 | Dev | Minor | Plan left the whitespace question undecided ("after no stripping?"). House pattern (`scene_mappings.*.scent`) is `isinstance(v, str) and v` — no whitespace rule. | Accept — decide now: match the house pattern exactly; `"  "` passes validation (it is a valid CLIP prompt string); pin with a test. | Plan updated: reject non-str and `""` only — **superseded by QA79-09** (whitespace-only entries are rejected; the shipped rule is `entry.strip() == ""`). | Resolved (plan; superseded) |
 | F-6 | Dev | Minor (nit) | `self._n_scene` duplicates derivable state; slice by `len(self.scene_labels)` is identical with no stale-counter risk. | Accept. | Plan updated. | Resolved (plan) |
 
 Dev question-by-question confirmations (executed): `_classify` slicing is
@@ -70,3 +70,21 @@ spec Risks + D-010; 8: `config.yaml` is the durable rollback place).
 with reasoning; none silently ignored. No unresolved blocking concerns; no
 second round needed (all resolutions are doc/plan-level or delegated as
 implementation/test pins). PM approves: `SPEC: APPROVED`, `PLAN: APPROVED`.
+
+## Round 2 — whole-branch review (fresh reviewer, opus) + fix pass
+
+Reviewer verdict: NOT merge-ready on one blocking item; everything else
+merge-ready. Reviewer executed independently: suite 398 passed, ruff check
+clean, the format gate (found the blocker), and 6 isolated trajectory probes
+through the real AIEngine->stabilizer->DecisionEngine wiring.
+
+| ID | Raised by | Severity | Description | PM response / Resolution | Status |
+|----|-----------|----------|-------------|--------------------------|--------|
+| C-1 | Whole-branch reviewer | Critical | CI format gate fails: `ruff format --check` rejects `app/ai/ai_engine.py` (prompts block) and `app/bootstrap.py` (long line + trailing comment); on-record evidence covered `ruff check` only | Accept. `ruff format` applied; bootstrap comment moved above the line for readability; `ruff format --check --exclude docs .` clean (74 files), suite re-run 398 passed | Resolved (fix pass) |
+| M-1 | Whole-branch reviewer | Minor | Ledger F-5 row reads as the live decision, contradicting the shipped whitespace rule (QA79-09); file lacked a trailing newline | Accept. F-5 resolution cell marked superseded by QA79-09; trailing newline added | Resolved |
+| M-2 | Whole-branch reviewer | Minor | D-010 condition (5) / spec edge-case bullet overstate the secondary-order-flip mechanism: within one event dilution is uniform so order cannot flip from it alone; a flip needs per-frame sink-mass variation (reviewer probe: identical order with/without sinks) | Accept. Both reworded to the narrower mechanism; "document, don't build" disposition stands | Resolved |
+| M-3 | Whole-branch reviewer | Minor | Pre-existing on main: CONFIGURATION.md claims a `stabilizer.minimum_votes` key that does not exist in code | Out of #79 scope (pre-existing, flagged only to prevent mis-attribution). Not fixed here; carried for a future docs-hygiene pass | Open (out of scope) |
+
+Also fixed in the pass: a stray edit artifact in the spec's Approaches
+section (an orphaned code-fence fragment plus a file-path line), and the
+bootstrap formatting restructure above.

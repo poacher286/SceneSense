@@ -178,9 +178,12 @@ tests (CI cannot read the calibration directory).
   integration test (fake bundle → real stabilizer → real decision engine,
   injected `now_fn`).
 - Secondary firing order uses diluted scores (`decision_engine.py` sorts
-  entered secondaries by `-scores.get(s, 0.0)`), so for shared-scent
-  mappings the firing order can flip relative to baseline. Same exposure as
-  D-009's reopen condition (2); recorded in D-010, no code change.
+  entered secondaries by `-scores.get(s, 0.0)`). Within one event the
+  dilution is a uniform factor, so order cannot flip from dilution alone —
+  a flip needs per-frame sink-mass variation changing the window-average
+  ratio of two labels entering the same event together (reviewer's probe:
+  order identical with and without sinks). Same exposure class as D-009's
+  reopen condition (2); recorded in D-010, no code change.
 - Boot signal (QA counter-question 3): the AI-engine init log line gains the
   sink **count** (not the text) so an operator can see the mechanism is on.
 
@@ -245,8 +248,6 @@ Baseline: 14/16 warm any-label FP, Fire FP 2/16, GT [2,3,6,2,6].
    reproduce 11/16 with GT intact (`ctrl_neutral1/2`: 13/16 with Forest 2/5;
    `ctrl_scene6`: 11/16 but Forest 2/5 + Ocean 5/7) — the wording is
    load-bearing, and AC 1 alone cannot discriminate; AC 2+AC 4 jointly can.
-</parameter=file_path>
-C:\Users\poach\IdeaProjects\SceneSense\.claude\worktrees\agent-a7efd20c7de8f033c\docs\superpowers\specs\2026-12-23-warm-rejection-mechanism-design.md
 5. **Definitional per-label wordings (D-004's written truth rules) —
    REJECTED.** Measured per label: `fire_def` raises Fire warm FP to 7/16;
    `rain_def` drops Rain to 1/2 (`syn_2` 0.493 → 0.321); `forest_def`
