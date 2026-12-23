@@ -51,7 +51,8 @@ What actually ships today:
   `stabilizer.dominance_margin` (δ band for dominance-drift emission; default
   `0.10`; number 0..1), `decision.intensity_floor` (presence-scale floor;
   default `0.6`; number 0..1), and `decision.intensity_saturation` (presence
-  scale reaches 1.0 here; default `0.75`; number 0..1). All three are
+  scale reaches 1.0 here; default `0.75`; number 0..1; must be greater than
+  `stabilizer.scene_enter_threshold` — cross-checked at validation). All three are
   calibration-tentative — confirmed unchanged by the 2026-12-23 calibration run
   (zero wobble leaks, bounded genuine crossings, AI scores byte-identical).
   `decision.scene_mappings[scene].priority` is an optional integer — arbitration

@@ -276,7 +276,7 @@ P0
 
 Status:
 
-🟢 — implemented (SS-007): rule pipeline, per-scent cooldown, mapping table, bus outputs
+🟢 — implemented (SS-007): rule pipeline, per-scent cooldown, mapping table, bus outputs; SS-011 (2026-12-12): active-scene-set pipeline + Goal 4 secondary fires; SS-012 (2026-12-23, PR #84, D-011): presence-scaled intensity, priority-ordered deferral, dominance-drift consumption
 
 Tasks:
 
@@ -463,7 +463,9 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   the disposition. The owner's scent-assignment decision for new labels
   (cartridge-cooldown constraint) is moot at five labels and revives with any
   gate-passing candidate; reopen when beach/cave renders exist, the multi-label
-  decision redesign lands, or the owner overrides with the regression accepted.**
+  decision redesign lands, or the owner overrides with the regression accepted.
+  (2026-12-23 update: the redesign condition landed via SS-012/PR #84 — D-011;
+  a gate re-run is available at owner discretion, not scheduled.)**
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
   bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
   (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
@@ -474,7 +476,8 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 
 Moved out of Phase 2 (see scope doc §3): user profiles and custom-scent-mapping UI → Phase 3
 (productization); transient event detection (explosion, vehicle, etc.) → Phase 3 (Gameplay
-Awareness); scene blending → shipped via SS-011 (software) / #20 + Phase 4 (hardware).
+Awareness); scene blending → shipped via SS-011 + SS-012 (software: decision-layer
+mixture semantics, D-011) / #20 + Phase 4 (hardware).
 
 ---
 

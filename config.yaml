@@ -36,8 +36,12 @@ decision:
   default_intensity: 0.40        # Fallback if a mapping entry omits intensity
   default_duration: 2.5          # Fallback if a mapping entry omits duration
   intensity_floor: 0.6           # Presence-scale floor (SS-012; calibration-tentative)
-  intensity_saturation: 0.75     # Presence scale reaches 1.0 here (SS-012; calibration-tentative)
+  intensity_saturation: 0.75     # Presence scale reaches 1.0 here (SS-012; calibration-tentative; must exceed scene_enter_threshold)
   scene_mappings:
+    # Optional `priority: <int>` per scene (SS-012): arbitration rank among
+    # competing secondaries — higher fires first (ties: score desc, then name
+    # asc); absent -> 0. Example:
+    #   Forest: {scent: "Pine", intensity: 0.35, duration: 2.0, priority: 1}
     Forest: {scent: "Pine", intensity: 0.35, duration: 2.0}
     Rain: {scent: "Petrichor", intensity: 0.45, duration: 3.0}
     Ocean: {scent: "SeaBreeze", intensity: 0.30, duration: 2.0}

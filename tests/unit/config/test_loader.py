@@ -136,6 +136,14 @@ BAD_CASES = [
     ({"decision": {"intensity_floor": -0.1}}, "intensity_floor"),
     ({"decision": {"intensity_floor": True}}, "intensity_floor"),  # bool must not pass
     ({"decision": {"intensity_saturation": 2.0}}, "intensity_saturation"),
+    (
+        {"decision": {"intensity_saturation": 0.3}},
+        "intensity_saturation",
+    ),  # <= default enter threshold 0.35 (SS-012 spec: "above the enter threshold")
+    (
+        {"stabilizer": {"scene_enter_threshold": 0.8}},
+        "intensity_saturation",
+    ),  # enter moved above the default saturation 0.75
     ({"simulation": "yes"}, "simulation"),
     ({"protocol": "loud"}, "protocol"),  # section must be a mapping
     ({"protocol": {"timeout_ms": 0}}, "timeout_ms"),

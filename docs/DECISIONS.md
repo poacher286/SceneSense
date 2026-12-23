@@ -5,6 +5,78 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-011 — Mixture decision semantics shipped (SS-012): presence-scaled intensity, priority + recoverable deferral, dominance drift; calibration-tentative constants stand; Target-1 reinterpretation recorded (#84)
+
+**Date:** 2026-12-23. **Status:** shipped via PR #84 (merge commit 7685d2e);
+spec and plan owner-approved 2026-12-23; Target-1 reinterpretation ratified by
+the owner's merge (evidence trail below).
+
+**Decision.** The decision layer above SS-011's active-scene set became
+mixture-aware in its outputs (Approach A — amplitude enrichment, owner-chosen
+from the brainstormed alternatives; spec:
+`docs/superpowers/specs/2026-12-23-mixture-decision-semantics-design.md`):
+
+1. **Intensity tracks presence.** Fired-scent intensity = mapping base ×
+   (floor + (1−floor) × presence scale); the scale ramps from the enter
+   threshold (payload-carried `enter_threshold`, module fallback 0.35) to
+   `intensity_saturation`. Output bounded in [base×floor, base].
+2. **Priority + recoverable deferral.** `scene_mappings[scene].priority`
+   (optional int, absent/non-int → 0) orders competing secondaries (priority
+   desc, score desc, name asc). Cooldown-suppressed fires pend in a bounded
+   list (8 entries, one per scene), expire on scene exit, clear on empty set,
+   and re-fire through the direct scent channel once the cooldown lifts and
+   the scene is still active — no SceneChanged, no dedup gate.
+3. **Dominance drift.** With the active set unchanged, a non-anchor label's
+   window average crossing `avg[anchor] + dominance_margin` (δ) publishes a
+   bounded drift event; the anchor ratchets to the new top. Set-change and
+   drift are mutually exclusive per window update.
+
+Untouched by design: AI engine, published scores, enter/exit thresholds
+(0.35/0.20), SerialController, wire protocol. Additive event-contract keys:
+`dominance_shift`, `enter_threshold`, optional `presence`.
+
+**Calibration constants.** δ=0.10, floor=0.6, saturation=0.75 are
+calibration-tentative and were confirmed unchanged by the 2026-12-23
+unattended run on the 37-asset local library: zero wobble leaks across all
+five same-label sequences; genuine crossfades fire at bounded depths
+(0.159–0.172, max flip excess ≤ 0.099); the AI path is byte-identical
+(888/888 values). No config commit was warranted. A headless display session
+(real CLIP + real bus + simulated transport) observed the drift emission and
+the full deferral lifecycle end-to-end; the owner-present on-screen variant
+remains re-runnable from the harness.
+
+**Target-1 reinterpretation (ratified).** The plan's literal Target 1 ("ZERO
+drift publications per same-label multi-asset sequence") was contradicted by
+the recorded library: Snow's sequence carries a genuine dominance crossing
+(rog_3's vector surges Ocean 0.482 > Snow 0.477; fire depth 3.2×δ). The
+calibration harness re-encoded the wobble criterion as "no drift fire below
+2×δ" — wobble inside the band cannot fire at all — because raising δ above
+~0.32 would suppress every genuine T2 crossing fire. The PR #84 body asked
+for conscious owner ratification at merge; the owner merged PR #84
+2026-12-23 with the request published on its face and approved the follow-up
+docs pass naming this ratification entry — recorded as ratified by merge.
+An explicit veto remains: the constants are config keys, and a literal-
+criterion rerun is a harness change, not a code change.
+
+**Follow-up bundle (same day).** Closing the SS-012 review's deferred minors:
+the loader now cross-checks `intensity_saturation > scene_enter_threshold`
+(the spec-stated relationship, previously guarded engine-side only — a
+misconfig used to degrade silently to a stepped ramp), and `config.yaml`
+carries a commented `priority` example at the mappings.
+
+**Reopen if.** (1) real game-footage renders enter the library — recalibrate
+δ / floor / saturation against them; (2) wobble leaks above 2×δ appear on
+new assets — retune δ; (3) the owner rejects the Target-1 record — rerun the
+harness with the literal criterion.
+
+**Related:** D-009 (reopen condition 2 — the multi-label / gradual-scene
+decision redesign — is met by this entry; see its postscript), D-010 (warm
+rejection operates upstream of the enter threshold, untouched), D-004 (enter
+threshold, baseline scores), D-002 (calibration-template precedent), D-008
+(owner dispositions).
+
+---
+
 ## D-010 — Warm rejection via sink labels: shipped as top-level `sink_labels`; warm any-label FP 14/16 → 11/16 with GT identical, menu/UI-class warm FPs largely still fire (#79)
 
 **Date:** 2026-12-23. **Status:** shipped via issue #79 (gate executed under
@@ -192,6 +264,14 @@ starves its labels under the 15 s cooldown).
 **Related:** D-004 (enter threshold, baseline scores, `sh_1` fragility), D-008
 ruling 2 (library expansion deferred — the dependency Cave's validation needs),
 issue #63.
+
+**Postscript (2026-12-23).** Reopen condition 2 ("the multi-label / gradual-scene
+decision redesign lands") is **met** by SS-012 (PR #84, merge 7685d2e — see
+D-011): presence-scaled intensity, priority-ordered deferral, and bounded
+dominance drift change what a top-1 flip plus an added secondary means at scent
+level. The Beach/Cave gate is re-runnable at owner discretion — no re-run is
+scheduled; conditions 1 (renders) and 3 (owner override + scent-assignment
+ruling) are unchanged.
 
 ---
 
