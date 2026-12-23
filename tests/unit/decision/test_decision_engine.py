@@ -927,3 +927,53 @@ def test_reevaluation_order_priority_then_insertion(make_engine):
         "Ocean",
         "Forest",
     ]
+
+
+# --- D-012: Beach/Cave adoption (owner ruling 2026-12-23) ---------------------
+
+
+def test_beach_fire_dual_scent_fires_both(make_engine):
+    # D-012 accepted cost (a), bf_1-style: Beach (SeaBreeze) top-1 + Fire
+    # (Smoke) entered secondary. The scents differ, so the per-scent cooldown
+    # does not cross them — BOTH fires land, neither suppressed. Intensities
+    # pin the SS-012 presence math at the measured scores (~0.20 / ~0.33 in
+    # the D-009 re-run's finding 5).
+    e = make_engine()
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable(
+            "Beach",
+            entered=["Beach", "Fire"],
+            scores={"Beach": 0.42, "Fire": 0.40},
+        ),
+    )
+    assert [(s["scene"], s["scent"]) for s in e.scents] == [
+        ("Beach", "SeaBreeze"),
+        ("Fire", "Smoke"),
+    ]
+    # Beach 0.42: scale (0.42-0.35)/0.4 = 0.175 -> 0.30 * (0.6 + 0.4*0.175).
+    # Fire 0.40:  scale (0.40-0.35)/0.4 = 0.125 -> 0.50 * (0.6 + 0.4*0.125).
+    assert e.scents[0]["intensity"] == pytest.approx(0.30 * 0.67)
+    assert e.scents[1]["intensity"] == pytest.approx(0.50 * 0.65)
+    assert not [d for d in e.spy.debugs if "suppressed" in d]
+
+
+def test_cave_rain_shared_petrichor_cooldown_and_refire(make_engine):
+    # D-012: Cave shares Rain's Petrichor. The cooldown keys on SCENT, not
+    # scene: Rain's fire anchors Petrichor, Cave's fire is suppressed and
+    # pends; once the cooldown lifts it re-fires through the direct channel.
+    # SS-012 mechanics under test — not reimplemented here.
+    e = make_engine()
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Cave"], scores={"Rain": 0.9, "Cave": 0.6}),
+    )  # t=1000: Petrichor anchor for Rain; Cave suppressed -> pends
+    assert [s["scene"] for s in e.scents] == ["Rain"]
+    assert e.engine._pending == [{"scene": "Cave", "scent": "Petrichor"}]
+    e.clock.advance(15)  # cooldown lifts (15 >= 15)
+    e.bus.publish(
+        "StableSceneDetectedEvent",
+        _stable("Rain", entered=["Rain", "Cave"], scores={"Rain": 0.9, "Cave": 0.6}),
+    )
+    assert [s["scene"] for s in e.scents] == ["Rain", "Cave"]
+    assert e.engine._pending == []  # re-fire consumed the entry

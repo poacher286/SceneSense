@@ -9,7 +9,11 @@
 # Current State (SS-012, 2026-12-23)
 
 Mapping entries live at `decision.scene_mappings[scene]` (YAML / settings UI;
-not env-overridable). Shipped keys and their validation:
+not env-overridable). Shipped mappings (D-012, owner ruling 2026-12-23 —
+seven labels; scents shared by ruling, no new cartridges):
+Forest→Pine, Rain→Petrichor, Ocean→SeaBreeze, Snow→ColdMint, Fire→Smoke,
+Beach→SeaBreeze (mirrors Ocean), Cave→Petrichor (quiet). Shipped keys
+and their validation:
 
 | Key | Type | Description |
 |-----|------|-------------|

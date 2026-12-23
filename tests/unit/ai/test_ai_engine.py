@@ -129,11 +129,12 @@ def test_frame_reaches_model_and_publishes(monkeypatch):
     bus = EventBus(_StubLogger())
     received = []
     bus.subscribe("SceneDetectedEvent", lambda data: received.append(data))
-    labels = sorted(ConfigLoader().load()["decision"]["scene_mappings"])  # 5 labels
+    labels = sorted(ConfigLoader().load()["decision"]["scene_mappings"])  # 7 labels
+    assert "Beach" in labels and "Cave" in labels  # D-012: shipped vocabulary
     ai = AIEngine(bus, config={"ai_model": "clip", "scene_labels": labels})
     img = np.zeros((4, 4, 4), dtype=np.uint8)
     img[:, :, 0], img[:, :, 1], img[:, :, 2], img[:, :, 3] = 11, 22, 33, 44
-    proc, _ = _fake_bundle(monkeypatch, ai, [[0.0, 0.0, 9.0, 0.0, 0.0]])
+    proc, _ = _fake_bundle(monkeypatch, ai, [[0.0, 0.0, 9.0, 0.0, 0.0, 0.0, 0.0]])
     ai.on_frame_captured(Frame(image=img, width=4, height=4, timestamp=time.time()))
     assert len(received) == 1
     assert received[0]["scene"] == labels[2]

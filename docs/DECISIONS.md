@@ -5,6 +5,64 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-012 — Owner ruling adopts Beach and Cave into the shipped vocabulary: Beach→SeaBreeze (mirrors Ocean), Cave→Petrichor (quiet); D-009 condition 3 exercised; accepted costs disclosed (#63)
+
+**Date:** 2026-12-23. **Status:** decided by the owner — D-009 reopen condition 3
+exercised (owner override with the added SeaBreeze on `bf_1` accepted, plus the
+scent-assignment ruling). Config-only: two `decision.scene_mappings` entries in
+`config.yaml` / `DEFAULT_CONFIG`; no code change.
+
+**Decision.** The owner adopted both gated candidates into the shipped
+vocabulary (seven labels: the five shipped + Beach + Cave):
+
+| Label | Scent | Intensity | Duration | Priority |
+|-------|-------|-----------|----------|----------|
+| Beach | SeaBreeze (shared with Ocean) | 0.30 | 2.0 | absent → 0 |
+| Cave | Petrichor (shared with Rain) | 0.25 | 2.0 | absent → 0 |
+
+- Beach's profile mirrors Ocean's exactly — same scent, same cartridge
+  experience (the D-009 re-run's `ods_0`/`ods_3` switch is the same SeaBreeze).
+- Cave is quiet — still space; quieter than Rain's 0.45/3.0. Petrichor is
+  owner-named (shared with Rain).
+- No `priority` on either entry (defaults to 0) — a disclosed choice: neither
+  label arbitrates above the other secondaries.
+- No new cartridges: both scents are existing (SeaBreeze, Petrichor); the
+  shipped cartridge set is unchanged.
+- The proposed profiles were shown to the owner with veto-at-review; applied
+  as proposed.
+
+**Accepted costs (owner-disclosed; measured in the D-009 re-run, B_7_sink
+column — the adopted state: 7 scene prompts + 1 sink):**
+
+1. `bf_1` (burning Caribbean fort, truth Fire) flips top-1 to Beach 0.420 over
+   Fire 0.403 → SeaBreeze (~0.20 presence-scaled) AND Smoke (~0.33) dual-fire,
+   neither suppressed — the scents differ, so the per-scent cooldown does not
+   cross them. The owner explicitly accepts SeaBreeze over a burning fort.
+2. `ocean.jpg`: Ocean collapses 0.976 → 0.127 (Beach 0.870 tops) — a
+   label-level regression the owner accepts; the scent-level experience is
+   unchanged because Beach and Ocean share SeaBreeze. Forest detection also
+   drops 3/5 → 2/5 assets and Ocean 6/7 → 5/7 in the measured variant.
+3. Cave is inert on the current library: max 0.337 (`sh_3`), never ≥ 0.35
+   enter. The entry future-proofs the slot for cave renders (D-009 condition 1);
+   it fires nothing today.
+
+**Gate evidence.** The D-009 re-run (2026-12-23) is the adopted-state evidence:
+its B_7_sink variant IS the shipped state after this change, and findings 2/3/5
+of its result section carry the numbers above (harness `gate_replay_d009.py`,
+calibration-local artifact — never committed).
+
+**Reopen if.** (1) revert = remove the two `scene_mappings` entries — the
+vocabulary is config-driven, no code change; (2) a future real-game run objects
+to either cost — the same revert path; (3) condition-1 cave/beach renders enter
+the library — the D-009 gate may be re-run as behavior confirmation, not as an
+adoption decision.
+
+**Related:** D-009 (the gate, its re-run, and condition 3 exercised here),
+D-011 (SS-012 presence mechanics behind the ~0.20/~0.33 figures), D-010 (sink
+dilution in the measured variant), D-004 (enter threshold, `sh_1` fragility).
+
+---
+
 ## D-011 — Mixture decision semantics shipped (SS-012): presence-scaled intensity, priority + recoverable deferral, dominance drift; calibration-tentative constants stand; Target-1 reinterpretation recorded (#84)
 
 **Date:** 2026-12-23. **Status:** shipped via PR #84 (merge commit 7685d2e);
@@ -333,6 +391,9 @@ warm/GT tables.
    `scene_mappings` entry added. Condition 3 (owner override accepting
    SeaBreeze on `bf_1` + the scent-assignment ruling) remains the only
    adoption path; condition 1 unchanged; condition 2 met and exercised.
+
+**Postscript (2026-12-23).** Condition 3 exercised — owner ruling adopted
+Beach and Cave → D-012.
 
 ---
 

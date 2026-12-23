@@ -27,4 +27,8 @@ def test_decision_section_ships_mapping_table():
         "Ocean": {"scent": "SeaBreeze", "intensity": 0.30, "duration": 2.0},
         "Snow": {"scent": "ColdMint", "intensity": 0.25, "duration": 2.0},
         "Fire": {"scent": "Smoke", "intensity": 0.50, "duration": 2.0},
+        # D-012 (owner ruling 2026-12-23): adopted entries pin profiles AND the
+        # absent-priority choice — the dict equality below rejects a priority key.
+        "Beach": {"scent": "SeaBreeze", "intensity": 0.30, "duration": 2.0},
+        "Cave": {"scent": "Petrichor", "intensity": 0.25, "duration": 2.0},
     }
