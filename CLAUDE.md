@@ -112,7 +112,8 @@ written by the settings UI, `python -m app.ui`) ← `SCENESENSE_*` env overrides
 is excluded) → validation (`ConfigError` names the key path and reason).
 
 Files resolve relative to the repository root (never the CWD); missing files fall
-back to code defaults. Sections: `capture_fps`, `capture_max_side`, `monitor_index`,
+back to code defaults. Sections: `capture_fps`, `capture_max_side`, `capture_backend`
+(mss default; dxcam Windows-only opt-in, D-007), `monitor_index`,
 `serial_port`, `simulation`, `protocol` (timeout_ms/retries/heartbeat_seconds),
 `ai_model`, `logging_config`, `stabilizer` (buffer_size, enter/exit thresholds),
 `decision` (cooldown, intensity/duration defaults, `scene_mappings`). Full
