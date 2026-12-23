@@ -450,6 +450,14 @@ pip install -r requirements-gpu.txt
 
 The app auto-detects the device at load time; measured GPU inference is ~2.2× faster than CPU with identical scores (drift ≤ 0.0009 — D-004). The default install stays CPU-only: a CUDA wheel is a multi-GB download, and CI never imports torch.
 
+Native (DXGI) screen capture is an optional opt-in (D-007). On **Windows x64** (Python 3.10–3.14), install the native capture requirements and set `capture_backend: dxcam`:
+
+```
+pip install -r requirements-native.txt
+```
+
+Measured 4K grab drops from ~60.6 ms (mss default) to ~17.2 ms; dxcam captures the primary monitor only, and any backend failure falls back to mss for the run. The default install, non-Windows platforms, and CI stay on mss.
+
 Run the application.
 
 ```

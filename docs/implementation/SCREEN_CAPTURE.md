@@ -25,6 +25,14 @@
   "Frame captured successfully" and "AI prediction:" lines are DEBUG.
 - Measured 4K baseline before SS-010: ~3 fps loop (grab p50 56 ms + inference
   p50 87 ms + flat 100 ms wait per iteration). See PERFORMANCE.md.
+- **Capture backend (#74, D-007):** `capture_backend` config key — `"mss"`
+  (default, unchanged) or `"dxcam"` (Windows-only opt-in: install
+  `requirements-native.txt`, then set the key or `SCENESENSE_CAPTURE_BACKEND=dxcam`).
+  Spike 2026-12-23: dxcam dxgi-sync grab p50 **17.21 ms** vs mss **60.61 ms** at
+  4K under 10 fps pacing. dxcam captures the primary monitor only (`monitor_index`
+  requires mss); if the backend fails or returns `None` persistently, the run
+  falls back to mss with logged warnings (never a silent switch). eFSE guidance
+  is unchanged: DXGI is blind to true exclusive-fullscreen exactly as GDI is.
 
 ---
 

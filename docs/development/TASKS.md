@@ -195,7 +195,7 @@ P0
 
 Status:
 
-🟢 — SS-010 (2026-12-12): resize pipeline (capture_max_side), rate-correct FPS limiter, drop-oldest frame slot, capture/AI thread split, aggregate metrics; real-display verified 2026-12-10 (smoke).
+🟢 — SS-010 (2026-12-12): resize pipeline (capture_max_side), rate-correct FPS limiter, drop-oldest frame slot, capture/AI thread split, aggregate metrics; real-display verified 2026-12-10 (smoke). Issue #74 (D-007): opt-in Windows DXGI backend (`capture_backend: dxcam` via `requirements-native.txt`) — spike grab p50 17.21 ms vs mss 60.61 ms at 4K; mss stays the default with latched fallback.
 
 Tasks:
 
@@ -447,7 +447,8 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
   (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
   single stage on GPU installs); evaluation plan, promotion gates, and owner decision
-  points in `docs/development/ISSUE-64-SCOPE.md`.**
+  points in `docs/development/ISSUE-64-SCOPE.md`.** Part A (native backend) shipped as
+  #74 (D-007): opt-in dxcam DXGI capture; Part B (dynamic FPS) pending owner.
 
 Moved out of Phase 2 (see scope doc §3): user profiles and custom-scent-mapping UI → Phase 3
 (productization); transient event detection (explosion, vehicle, etc.) → Phase 3 (Gameplay
