@@ -5,7 +5,7 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
-## D-008 — Owner dispositions: model ceiling accepted; library expansion deferred; #64 Part B parked; #62 deferral ratified (#60, #62, #63, #64)
+## D-008 — Owner dispositions: ceiling accepted, expansion deferred, Part B parked, #62 ratified (#60, #62, #63, #64)
 
 **Date:** 2026-12-23. **Status:** decided by the owner (four dispositions in one session,
 2026-12-23); docs-only — no dependency change, no code, no library mutation.
@@ -21,17 +21,23 @@ carries its own reopen condition.
    change now. This satisfies #63's "sequenced after the model-family verdict" gate with
    the verdict = stay. #63 stays open: its remaining blocker is the owner's
    scent-assignment product decision, not the model.
-2. **Library expansion: deferred.** No game-footage renders exist to source (D-004
-   follow-up 2), and royalty-free photos are the wrong domain fit (follow-up 3 — the
-   light-painting lesson). The re-ground half of #60 stands as landed (D-004); the
-   expansion half and the non-scene-asset disposition (`rog_0`, `sh_3`, `val_4`) are
-   deferred together. The thin denominators (Fire 4, Rain 2) and the no-held-out-split
-   structural blocker (D-005) stand as the library's state until renders exist. #60
-   closes on this disposition.
-3. **#64 Part B (dynamic capture FPS): parked.** Part A shipped via #74/D-007; §5.1/§5.2
-   were dispositioned by the promotion. B's case now rests on wall-clock pressure plus
-   dxcam's ~2.1× CPU-per-frame trade (D-007) — no such pressure is demonstrated. Parked,
-   not cancelled: #64 closes with the reopen trigger below.
+2. **Library expansion: deferred.** No new game-footage renders exist locally to source
+   (D-004 follow-up 2), and follow-up 3's domain-fit lesson — a light painting carried the
+   Fire denominator through D-001/D-002 — counsels a careful scene-read of any candidate
+   assets, not a blanket rule (D-004's out-of-domain test is "not a scene", not "not a
+   game render"; the royalty-free `forest.jpg` stays in the denominator). The re-ground
+   half of #60 stands as landed (D-004); the expansion half and the non-scene-asset
+   disposition (`rog_0`, `sh_3`, `val_4`) are deferred together. The thin denominators
+   (Fire 4, Rain 2) and the no-held-out-split structural blocker (D-005) stand as the
+   library's state until renders exist. #60 closes on this disposition.
+3. **#64 Part B (dynamic capture FPS): parked.** Part A shipped via #74/D-007. Of the
+   scope doc's (`docs/development/ISSUE-64-SCOPE.md`) owner decision points, §5.2 (the
+   Windows-scoped opt-in shape) was accepted at promotion; §5.1 (<50 ms stage target) and
+   §5.3 (background-CPU coexistence priority) have no recorded answer — the park resolves
+   neither. B's case rests on demonstrated wall-clock pressure, not CPU: dxcam's
+   CPU-per-frame measured above mss's (~0.052 vs ~0.024 CPU-s/frame, D-007), weakening
+   the CPU-side premise that scoped B (§3.3/§3.4). Parked, not cancelled: #64 closes with
+   the reopen trigger below, which supersedes §3.4's promotion gate while the park stands.
 4. **#62 (fine-tuning feasibility): deferral ratified.** D-005's assessment stands as the
    decision material: NO-GO for now, deferred not rejected. Ruling 1 removes the "the
    family decision might move the model" concern, but the data blocker is decisive on its
@@ -46,7 +52,8 @@ the AI budget at the configured FPS). (4) The library supports a falsifiable tri
 recognition gap worth training on remains (D-005's gate, unchanged).
 
 **Related:** D-004 (follow-ups 1–3 dispositioned here), D-005 (#62 assessment), D-007
-(Part A shipped; Part B parked), issues #60, #62, #63, #64.
+(Part A shipped; Part B parked), `docs/development/ISSUE-64-SCOPE.md` (§3.3/§3.4/§5.x via
+ruling 3), issues #60, #62, #63, #64.
 
 ---
 

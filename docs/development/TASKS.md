@@ -427,7 +427,7 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   Recommended first slice. **Ran 2026-12-15 — D-004: OpenCLIP laion2b NEGATIVE; SigLIP2
   unmeasurable in the pinned stack — owner decision 2026-12-15 closed #59 (family lever
   unmeasurable under the current pinned stack; reopen path: a fresh issue on a dependency
-  change).**
+  change — exercised and declined 2026-12-23: ceiling accepted, D-008).**
 - **P1 — Re-ground + modestly expand the local calibration library** (local-only). The measurement
   foundation; D-001 flags n=6 Fire renders as overfitting-prone. **Re-ground ran 2026-12-15
   (D-004); the expansion half is blocked — no new renders exist locally, and the honest
@@ -448,8 +448,9 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   remains.**
 - **P2 — Vocabulary / label expansion** beyond the 5 core scenes (more environments, weather,
   time-of-day). Config-driven, but quality-gated on the model verdict (D-001 softmax mechanism).
-  **Model verdict landed — ceiling accepted, ViT-B/32 stays (D-008); remains open on the
-  owner's scent-assignment decision for new labels (cartridge-cooldown constraint).**
+  **Model-family decision landed — ceiling accepted, ViT-B/32 stays (D-008; the family
+  lever itself stays unmeasured — D-004); remains open on the owner's scent-assignment
+  decision for new labels (cartridge-cooldown constraint).**
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
   bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
   (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
