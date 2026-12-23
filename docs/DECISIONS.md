@@ -5,6 +5,68 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-009 — Vocabulary expansion gated and deferred: Beach and Cave both fail the no-regression criterion; vocabulary stays at five (#63)
+
+**Date:** 2026-12-23. **Status:** decided by the owner (gate executed per the
+owner-approved process; owner chose defer-and-record over adopting with the
+regression accepted). Docs-only — no config change, no code change, no library mutation.
+
+**Decision.** The #63 vocabulary expansion was run as a measurement, not a config
+edit: the 37-asset local library was scored twice in one session through the shipped
+`AIEngine` prompt path — the shipped five-label set vs a seven-label set (+Beach,
++Cave) — at the shipped enter threshold (0.35, D-004). Gate per the owner-approved
+process: keep only labels that do not regress the current five. Both candidates
+fail; the vocabulary stays at five and no `scene_mappings` entry was added.
+D-008 ruling 1 left #63 open on the owner's scent-assignment product decision;
+with the vocabulary staying at five that blocker is moot for now and is carried
+into the reopen conditions (the cooldown keys on scent, not scene, so a shared
+cartridge starves its labels).
+
+1. **Beach fails.** Activation counts at enter: Forest 3/5 → 2/5, Ocean 6/7 →
+   5/7 (Fire 2/4, Rain 2/2, Snow 6/7 unchanged). `ocean.jpg` Ocean 0.985 → 0.127
+   with Beach 0.871 taking over — a label-level Ocean regression that is
+   scent-neutral only at label level: the proposed Beach→SeaBreeze is Ocean's own
+   scent, but the decision engine keys the cooldown on scent, not scene, so a
+   sixth firing label sharing a cartridge carries the starvation the
+   scent-assignment decision exists to price. The disqualifying finding is
+   firing-level: `bf_1.jpg` — a burning Caribbean fort, truth-labeled Fire —
+   flips top-1 to Beach 0.420 over Fire 0.403 (Fire itself falls 0.744 → 0.403).
+   The engine fires the primary scene and each entered secondary (SS-011 Goal 4),
+   so the effect is SeaBreeze added to a true-Fire render plus the primary
+   change, not Smoke replaced — the scents differ, so the shared cooldown
+   suppresses neither. `sh_1.jpg` Forest 0.357 → 0.338 (softmax dilution at
+   D-004's documented fragile borderline); isolation passes in the same session
+   show each candidate independently regresses Forest.
+2. **Cave fails.** It never reaches enter on any asset (max 0.338 across all 37),
+   and no cave renders exist in the library — expansion is deferred (D-008 ruling
+   2) — so positive validation is impossible. Its only measurable effect is
+   dilution — the isolation pass shows it independently regresses Forest
+   (`sh_1`) — and it never fires, so no upside offsets it.
+3. **What the expanded set would have improved is recorded, not banked.** Warm
+   Fire-FP (D-004's metric) drops 2/16 → 1/16 (`val_3.jpg` Fire 0.412 → 0.325),
+   warm any-label FP drops 14/16 → 11/16 (`sh_3`, `syn_3` stop firing),
+   and no warm render newly fires: Beach on `ods_0`/`ods_3` switches from an
+   already-firing Ocean to the same scent. These are dilution side-effects, not
+   design wins, and they do not offset rulings 1–2.
+4. **Harness validation.** Pass A reproduces the recorded D-004 baseline
+   (`scores_b32_cpu_reground.json`) to max |delta| 0.0009 over 185 comparisons;
+   the warm denominator is 16 with `fire.jpg` excluded per `out_of_domain.json`.
+
+**Reopen if.** (1) Beach or cave game-footage renders enter the library — rerun
+the gate and check `bf_1.jpg` explicitly, its flip is the binding constraint;
+(2) the multi-label / gradual-scene decision redesign lands — today the engine
+fires the primary plus each entered secondary under a scent-keyed cooldown,
+which is what makes a top-1 flip plus an added secondary a scent-level change;
+(3) the owner overrides with the added SeaBreeze on `bf_1` accepted and rules on
+scent assignment (the cooldown keys on scent, not scene — a shared cartridge
+starves its labels under the 15 s cooldown).
+
+**Related:** D-004 (enter threshold, baseline scores, `sh_1` fragility), D-008
+ruling 2 (library expansion deferred — the dependency Cave's validation needs),
+issue #63.
+
+---
+
 ## D-008 — Owner dispositions: ceiling accepted, expansion deferred, Part B parked, #62 ratified (#60, #62, #63, #64)
 
 **Date:** 2026-12-23. **Status:** decided by the owner (four dispositions in one session,
