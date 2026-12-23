@@ -316,6 +316,22 @@ def test_integer_duration_accepted(make_engine):
     assert e.scents[0]["duration"] == 2
 
 
+def test_integer_intensity_accepted(make_engine):
+    # Improvement scan 2026-12-23: YAML/JSON parse `intensity: 1` as int; the
+    # loader accepts any number (_is_number), so the engine must too —
+    # rejecting int silently drops the ENTIRE scene at construction.
+    config = {
+        "scene_mappings": {
+            "Forest": {"scent": "Pine", "intensity": 1, "duration": 2.0},
+        }
+    }
+    e = make_engine(config=config)
+    assert not [w for w in e.spy.warnings if "Forest" in w]
+    e.bus.publish("StableSceneDetectedEvent", _stable("Forest"))
+    assert e.scents[0]["scent"] == "Pine"
+    assert 0 < e.scents[0]["intensity"] <= 1
+
+
 class TestNoneSemantics:
     """SS-008 D7 (closes the SS-007 parked minor): explicit None falls back."""
 
