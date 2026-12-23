@@ -5,6 +5,54 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-009 — Vocabulary expansion gated and deferred: Beach and Cave both fail the no-regression criterion; vocabulary stays at five (#63)
+
+**Date:** 2026-12-23. **Status:** decided by the owner (gate executed per the
+owner-approved process; owner chose defer-and-record over adopting with the
+regression accepted). Docs-only — no config change, no code change, no library mutation.
+
+**Decision.** The #63 vocabulary expansion was run as a measurement, not a config
+edit: the 37-asset local library was scored twice in one session through the shipped
+`AIEngine` prompt path — the shipped five-label set vs a seven-label set (+Beach,
++Cave) — at the shipped enter threshold (0.35, D-004). Gate per the owner-approved
+process: keep only labels that do not regress the current five. Both candidates
+fail; the vocabulary stays at five and no `scene_mappings` entry was added.
+
+1. **Beach fails.** `ocean.jpg` Ocean 0.985 → 0.127 with Beach 0.871 taking over
+   (a label-level Ocean regression, scent-benign on its own since the proposed
+   Beach→SeaBreeze is Ocean's own scent). The disqualifying finding is one the
+   activation counts miss: `bf_1.jpg` — a burning Caribbean fort, truth-labeled
+   Fire — flips top-1 to Beach 0.420 over Fire 0.403 (Fire itself falls 0.744 →
+   0.403), and the decision engine resolves the scent from the primary scene, so
+   the library's most fire-heavy render would emit SeaBreeze instead of Smoke.
+   A cross-scent product regression on the marquee fire scene. `sh_1.jpg` Forest
+   0.357 → 0.338 (softmax dilution at D-004's documented fragile borderline)
+   compounds it.
+2. **Cave fails.** It never reaches enter on any asset (max 0.338 across all 37),
+   and no cave renders exist in the library — expansion is deferred (D-008 ruling
+   2) — so positive validation is impossible. Its only measurable effect is
+   dilution (it contributes to the `sh_1` Forest drop).
+3. **What the expanded set would have improved is recorded, not banked.** Warm
+   Fire-FP (D-004's metric) drops 2/16 → 1/16 (`val_3.jpg` Fire 0.412 → 0.325),
+   and no warm render newly fires: Beach on `ods_0`/`ods_3` switches from an
+   already-firing Ocean to the same scent. These are dilution side-effects, not
+   design wins, and they do not offset rulings 1–2.
+4. **Harness validation.** Pass A reproduces the recorded D-004 baseline
+   (`scores_b32_cpu_reground.json`) to max |delta| 0.0009 over 185 comparisons;
+   the warm denominator is 16 with `fire.jpg` excluded per `out_of_domain.json`.
+
+**Reopen if.** (1) Beach or cave game-footage renders enter the library — rerun
+the gate and check `bf_1.jpg` explicitly, its flip is the binding constraint;
+(2) the multi-label / gradual-scene decision redesign lands — today only the
+primary scene fires, which is what makes a top-1 flip a scent change; (3) the
+owner overrides with the `bf_1` regression accepted.
+
+**Related:** D-004 (enter threshold, baseline scores, `sh_1` fragility), D-008
+ruling 2 (library expansion deferred — the dependency Cave's validation needs),
+issue #63.
+
+---
+
 ## D-008 — Owner dispositions: ceiling accepted, expansion deferred, Part B parked, #62 ratified (#60, #62, #63, #64)
 
 **Date:** 2026-12-23. **Status:** decided by the owner (four dispositions in one session,

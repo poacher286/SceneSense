@@ -436,7 +436,9 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 - **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
   heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.
   **Signed off 2026-12-18 — D-006 option C (opt-in `requirements-gpu.txt`); implemented:
-  no_grad forward wrap, device-selection + gradient-suppression tests, README GPU section.**
+  no_grad forward wrap, device-selection + gradient-suppression tests, README GPU section.
+  Fresh-install smoke verified 2026-12-23: the file installs clean in a fresh venv;
+  torch 2.13.0+cu130 with CUDA matmul verified on an RTX 5070 Ti.**
 - **P2 — Fine-tuning / prompt-tuning feasibility study** (go/no-go). D-002's #2 direction;
   evaluate only after the model-family spike and re-ground. **Studied 2026-12-16 — D-005:
   NO-GO for now (deferred, not rejected). §4.1 is unanswered rather than closed, and the
@@ -449,8 +451,11 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 - **P2 — Vocabulary / label expansion** beyond the 5 core scenes (more environments, weather,
   time-of-day). Config-driven, but quality-gated on the model verdict (D-001 softmax mechanism).
   **Model-family decision landed — ceiling accepted, ViT-B/32 stays (D-008; the family
-  lever itself stays unmeasured — D-004); remains open on the owner's scent-assignment
-  decision for new labels (cartridge-cooldown constraint).**
+  lever itself stays unmeasured — D-004). Expansion gate executed 2026-12-23 (D-009):
+  Beach and Cave both fail the no-regression criterion — Beach flips `bf_1`'s burning
+  fort from Fire to SeaBreeze, Cave never fires and cannot be validated without renders —
+  vocabulary stays at five; #63 closed on the disposition; reopen when beach/cave renders
+  exist or the multi-label decision redesign lands.**
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
   bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
   (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
