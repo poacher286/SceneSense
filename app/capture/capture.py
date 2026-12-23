@@ -4,7 +4,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from mss import mss
+from mss import MSS
 
 from app.capture.frame import Frame
 from app.capture.monitor import MonitorManager
@@ -21,7 +21,7 @@ class ScreenCapture:
     ):
         self.capture_max_side = capture_max_side
         self.metrics = metrics
-        self.sct = mss()
+        self.sct = MSS()
         self.monitor_manager = MonitorManager()
         self.monitor = self.monitor_manager.get_monitor(monitor_index)
         # Accept passed logger or create module-level fallback

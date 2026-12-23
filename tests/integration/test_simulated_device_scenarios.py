@@ -282,8 +282,8 @@ def test_decision_path_reaches_simulated_device(monkeypatch, caplog):
     merged["simulation"] = True
     merged["protocol"] = {"timeout_ms": 300, "retries": 1, "heartbeat_seconds": 5}
     monkeypatch.setattr("config.loader.ConfigLoader.load", lambda self: merged)
-    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
-    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
     # Silence the AI feed BEFORE start() (F-03): CI has no torch (the latched
     # degradation would write logs/crash_reports/), local runs would load
     # real CLIP.

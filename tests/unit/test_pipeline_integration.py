@@ -77,8 +77,8 @@ class _FakeMss:
 def booted_app(monkeypatch):
     _quiet_console_handlers()
     # Q2: mss is always mocked, never a real display.
-    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
-    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
     # Silence the pipeline thread's AI feed BEFORE start(): the thread resolves
     # on_frame_captured at call time, so a pre-start patch makes stray
     # SceneDetectedEvents impossible by construction (stop() races in-flight

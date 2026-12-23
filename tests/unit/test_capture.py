@@ -45,8 +45,8 @@ class _FakeMss:
 
 @pytest.fixture(autouse=True)
 def _patch_mss(monkeypatch):
-    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
-    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
 
 
 def test_print_monitor_info_uses_primary_geometry(capsys):
@@ -107,7 +107,7 @@ def test_get_monitor_index_selects_physical_not_virtual(monkeypatch):
             {"left": 1920, "top": 0, "width": 2560, "height": 1440},  # [2] physical 1
         ]
 
-    monkeypatch.setattr("app.capture.monitor.mss", _ThreeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _ThreeMss)
     mm = MonitorManager()
     assert mm.get_monitor(0) == _ThreeMss.monitors[1]
     assert mm.get_monitor(1) == _ThreeMss.monitors[2]
@@ -127,8 +127,8 @@ def test_screen_capture_uses_monitor_index(monkeypatch):
             {"left": 1920, "top": 0, "width": 2560, "height": 1440},
         ]
 
-    monkeypatch.setattr("app.capture.capture.mss", _ThreeMss)
-    monkeypatch.setattr("app.capture.monitor.mss", _ThreeMss)
+    monkeypatch.setattr("app.capture.capture.MSS", _ThreeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _ThreeMss)
     assert ScreenCapture(monitor_index=1).monitor == _ThreeMss.monitors[2]
     assert ScreenCapture().monitor == _ThreeMss.monitors[1]
 

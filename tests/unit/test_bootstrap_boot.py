@@ -65,8 +65,8 @@ def boot(monkeypatch):
 
     def _boot(log_level=None, stabilizer_factory=None, decision_engine_factory=None):
         # Q2: mss is always mocked, never a real display.
-        monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
-        monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+        monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+        monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
         if stabilizer_factory is not None:
             monkeypatch.setattr(
                 "app.stabilizer.scene_stabilizer.SceneStabilizer", stabilizer_factory
@@ -262,8 +262,8 @@ def test_stop_during_inflight_capture_skips_ai_feed(monkeypatch):
     from app.capture.capture import ScreenCapture
 
     # Q2: mss is always mocked, never a real display (same patches as boot).
-    monkeypatch.setattr("app.capture.capture.mss", _FakeMss)
-    monkeypatch.setattr("app.capture.monitor.mss", _FakeMss)
+    monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
 
     ai_calls = []
     monkeypatch.setattr(
