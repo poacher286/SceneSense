@@ -73,8 +73,11 @@ The owner asked for all three as one decision-layer design (2026-12-23) and chos
 
 **Priority + deferral (arbitration):**
 - `scene_mappings` entries gain an optional `priority` (int, default 0; higher fires first). Within-event secondary ordering becomes (priority desc, score desc, name asc), replacing pure score-desc. Ties at the default reproduce today's ordering exactly. The shipped `config.yaml` carries no priority keys: the mechanism ships tested, assignment is the owner's later call (D-008 lineage). *(Settled — flagged for approval)*
-- When a fire is suppressed by the per-scent cooldown, the scene is added to a **bounded pending list** (scene + scent + resolved values; cap ~8, oldest dropped on overflow) instead of vanishing. Pending entries are re-evaluated on every subsequent stable event (set-change or drift); when the cooldown has lifted and the scene is still active, the fire proceeds normally. A pending entry **expires when its scene exits**; the whole list clears when the active set empties (menu/loading return = fresh transition, consistent with SS-011 Ruling 2). No timers: drift events supply re-evaluation ticks. A perfectly static scene keeps the lower-priority scent deferred — the cartridge is honestly occupied by the higher-priority fire.
-- Interaction with `ignore_duplicates`: a deferred scene that later becomes primary is processed through the normal primary path (dedup applies). *(Settled — flagged for approval)*
+- **Deferral is path-agnostic** *(settled in builder-check triage — flagged for approval)*: ANY fire suppressed by the per-scent cooldown — a Goal-4 secondary fire or a primary-path fire (scene promoted, or menu re-entry within cooldown) — adds its scene to a **bounded pending list** instead of vanishing. The motivating cases are both paths: a secondary whose scent is cooling (D-009's shared-cartridge starvation) and a scene promoted to primary whose scent a recent fire of the same cartridge blocks.
+- The pending list holds **one entry per scene** (scene + scent + resolved values; cap ~8, oldest dropped on overflow); a re-suppressed scene updates its existing entry rather than stacking.
+- Pending entries are re-evaluated on every subsequent stable event (set-change or drift). An entry becomes eligible when **its scene is still active** (primary status is irrelevant — a pended scene that is or later becomes primary keeps its pending entry) **and the cooldown has lifted**. Eligible entries fire in (priority desc, insertion order) and **re-fire through a direct scent channel**: `ScentTriggered` is published without routing through the primary path — no SceneChanged, no dedup. The scene was already announced when it entered or was promoted; the late fire is scent-level recovery, not a re-announcement, so `ignore_duplicates` never gates it (dedup keeps governing scene-change announcements exactly as shipped).
+- Two pending entries sharing one scent are gated uniformly by the cooldown at fire time: the first fires and anchors; the second stays pending for a later event. (Whether distinct scenes *should* share a scent is D-008 assignment territory, unchanged by this design.)
+- A pending entry **expires when its scene exits**; the whole list clears when the active set empties (menu/loading return = fresh transition, consistent with SS-011 Ruling 2). No timers: drift events supply re-evaluation ticks. A perfectly static scene keeps the lower-priority scent deferred — the cartridge is honestly occupied by the higher-priority fire.
 
 ### AI engine / published path — unchanged
 
@@ -97,6 +100,7 @@ The owner asked for all three as one decision-layer design (2026-12-23) and chos
 
 ### Calibration and tests
 
+- **Shipped-test migration (sanctioned by the builder check):** the drift rule changes two committed tests' exact event lists — `test_rank_flip_inside_set_emits_nothing` (a bounded drift publication now fires mid-stream once one label's window average crosses another's + δ) and `test_crossfade_events` (one extra bounded drift publication mid-crossfade). Path-agnostic deferral changes two more: `test_menu_reentry_within_cooldown_fires_scene_change_not_scent` and `test_shared_cooldown_spans_primary_and_secondaries` keep their suppression-at-the-moment behavior but gain a deferred re-fire outcome on later events. The alternating-noise robustness test survives untouched (the active set stays empty, so the drift check never runs).
 - **CI (committed):** score-stream tests in the established precedent style (tests/unit/stabilizer/test_scene_stabilizer.py, tests/unit/decision/, tests/integration/):
   - Drift band: zero publications within the band; exactly one per crossing; anchor re-setting; alternating boundary noise still produces zero events (SS-010 contract carries over).
   - Intensity: monotonic ramp (floor at ramp start, 1.0 at saturation), unchanged mapping base, `presence` key present and bounded.
@@ -104,7 +108,7 @@ The owner asked for all three as one decision-layer design (2026-12-23) and chos
   - Deferral: cooldown suppression → pending → re-fire on a later event after expiry; expiry on scene exit; clear on empty set; cap drops oldest.
   - Drift event → primary path: SceneChanged fires, the scent fire respects cooldown, dedup applies.
   - Config validation + drift-sync tests for the new keys.
-- **Calibration run (local, unattended, 37-asset library at `C:/Users/poach/scenesense-calibration/` + crossfade replays):** choose δ, floor, saturation against targets: (1) zero drift publications on labeled GT renders inside a scene (no wobble); (2) crossfade replays produce set-change emissions as today plus bounded drift publications; (3) intensity ordering is sensible across the library (a stronger presence scores higher, overlays do not unfairly penalize true scenes); (4) published score sums are unchanged versus the pre-design baseline (dilution untouched).
+- **Calibration run (local, unattended, 37-asset library at `C:/Users/poach/scenesense-calibration/` + crossfade replays):** choose δ, floor, saturation against targets: (1) **same-label multi-asset sequences** (several labeled renders of one scene replayed back-to-back as one scene) produce zero drift publications — within-scene asset-to-asset score variation must stay inside the band. A single static render is vacuous for this target (constant window averages can never cross), so sequences must vary assets. The dominance-crossing stress for δ comes from the crossfade replays (target 2): δ must be large enough that within-scene wobble never crosses the band and small enough that genuine gradual shifts do; (2) crossfade replays produce set-change emissions as today plus bounded drift publications; (3) intensity ordering is sensible across the library (a stronger presence scores higher, overlays do not unfairly penalize true scenes); (4) published score sums are unchanged versus the pre-design baseline (dilution untouched).
 - **User-present display session** (SS-011 precedent): crossfade + mixed-scene E2E through the running app with a throwaway harness (not committed).
 
 ## Success criteria
@@ -129,9 +133,16 @@ Settled by the designer during drafting — **all flagged for approval; the owne
 - Payload additions are optional and additive: `dominance_shift` flag, `presence` scale, ramp-start single-sourcing (mechanism left to the builder).
 - All numeric defaults are tentative pending the calibration run.
 
+Settled by the designer during builder-check triage — **all flagged for approval; the owner may veto any:**
+- Deferral is path-agnostic (primary-path and secondary suppressions both pend) and pending re-fires go through a direct scent channel — no SceneChanged, no dedup gate, cooldown re-checked at fire time. A suppressed fire for a scene that stays active recovers once the cooldown lifts; the late fire is scent-level recovery, not a re-announcement.
+- Pending list: one entry per scene (re-suppression updates); eligible entries fire in (priority desc, insertion order); two pendings sharing a scent are gated uniformly by the cooldown (whether distinct scenes should share a scent stays a D-008 assignment decision).
+- Calibration target 1 reworded: static single-render replays are vacuous for the drift test; same-label multi-asset sequences carry the within-scene stress, crossfade replays carry the dominance-crossing stress for δ.
+- Four shipped tests change their exact event lists under the amended rules (named in Calibration and tests); the moment-of-suppression behavior they pin is unchanged.
+
 ## Left to the builder (plan phase)
 
 - Exact δ / floor / saturation constants after the calibration run.
 - Pending-list data structure and drift-anchor bookkeeping details.
 - Ramp-start mechanism: payload-carried value vs drift-guarded mirrored config leaf.
-- Test migration/extension specifics for the adapted payload.
+- Test migration/extension specifics for the adapted payload and the amended emission rules (four shipped tests change — see Calibration and tests).
+- A short edge-case enumeration pass on the pending list before tests are written (e.g., fires suppressed during window warmup).
