@@ -440,3 +440,39 @@ def test_unknown_secondary_warns_and_is_skipped(make_engine):
     )
     assert [s["scent"] for s in e.scents] == ["Pine"]
     assert any("Desert" in w for w in e.spy.warnings)
+
+
+def test_mapping_priority_must_be_int(make_engine):
+    # SS-012: optional mapping priority — a non-int value (bool included)
+    # skips the entry with a warning; a valid int is accepted.
+    bad_str = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Rain": {"scent": "Petrichor", "priority": "high"},
+        },
+    }
+    e = make_engine(config=bad_str)
+    assert any("Rain" in w and "priority" in w for w in e.spy.warnings)
+
+    bad_bool = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Rain": {"scent": "Petrichor", "priority": True},
+        },
+    }
+    e = make_engine(config=bad_bool)
+    assert any("priority" in w for w in e.spy.warnings)
+
+    good = {
+        **DECISION_CONFIG,
+        "scene_mappings": {
+            **DECISION_CONFIG["scene_mappings"],
+            "Rain": {"scent": "Petrichor", "priority": 2},
+        },
+    }
+    e = make_engine(config=good)
+    e.bus.publish("StableSceneDetectedEvent", _stable("Rain"))
+    assert [s["scent"] for s in e.scents] == ["Petrichor"]
+    assert not any("priority" in w for w in e.spy.warnings)
