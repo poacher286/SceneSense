@@ -273,6 +273,67 @@ level. The Beach/Cave gate is re-runnable at owner discretion — no re-run is
 scheduled; conditions 1 (renders) and 3 (owner override + scent-assignment
 ruling) are unchanged.
 
+**Re-run result (2026-12-23, owner exercised the discretion).** Re-run after
+D-010's sink shipped and SS-012 merged (D-011) — condition 2's re-run, taken.
+Protocol: the #63 gate replayed through the CURRENT shipped path — the real
+`AIEngine` driven directly (template, `sink_labels` from `config.yaml`, softmax
+over all prompts, ≤512 preprocess), CPU, 37-asset library, four variants
+(shipped-5+sink, 7+sink, shipped-5 no-sink, 7 no-sink), truth
+`labels_reground.json`, enter 0.35. Harness `gate_replay_d009.py`, scores
+`scores_d009_replay_b32.json`, log `logs/gate_replay_d009.txt`
+(calibration-local); `gate79_report.py` (tool of record) cross-checks the
+warm/GT tables.
+
+1. **Validity: full.** The no-sink replay is bit-identical to the recorded
+   D-004 baseline (`scores_b32_cpu_reground.json` — 185/185 values, max
+   |delta| 0.000000) and reproduces the seven scores pinned in the replay's
+   validity dict to within ±0.0006; the warm-FP pair 14/16 → 11/16 follows
+   exactly under the gate's counting rule (any label of the variant set:
+   `val_3` Fire 0.411 → 0.325 — finding 3 above's 0.412 is a misrounding of
+   the baseline's 0.4113; D-010 records 0.411 — `sh_3`/`syn_3` stop,
+   `ods_0`/`ods_3` switch to Beach, the same SeaBreeze scent). The
+   shipped-5+sink variant independently reproduces D-010's shipped numbers
+   (warm any-label 11/16, warm Fire 1/16, `sh_1` Forest margin +0.003).
+   Post-review harness fix: the harness now writes the asset-first shape its
+   docstring pins — a clean rerun reproduces `scores_d009_replay_b32.json`
+   byte-for-byte (sha256-verified); run-1's log is kept as
+   `logs/gate_replay_d009_run1.txt`, numbers identical.
+2. **Beach still fails — the binding constraint is score-identical.** `bf_1`
+   (truth Fire) still flips top-1 to Beach 0.420 over Fire 0.403 — finding 1
+   above's numbers exactly. D-010's warm rejection does not cover it: `bf_1`
+   is a true-Fire asset, not warm, and the shipped sink moves its Fire by
+   under 0.002 (0.744 → 0.743 at three decimals; total sink mass 0.002). The
+   GT regressions reproduce:
+   Forest 3/5 → 2/5 (`sh_1` Forest 0.353 → 0.335, margin +0.003 → −0.015 —
+   D-004's fragile borderline), Ocean 6/7 → 5/7 (`ocean.jpg` Ocean 0.976 →
+   0.127, Beach 0.870 tops).
+3. **Cave still fails — unchanged.** Never reaches enter (max 0.337 under
+   7+sink), tops `sh_3` below enter only; no cave renders exist (condition 1
+   unchanged) → positive validation remains impossible; the dilution-only
+   effect persists.
+4. **Side-effects recorded, not banked.** 7+sink drops warm any-label to 6/16
+   under the shipped-five label rule the tool of record reports (vs 11/16
+   shipped; under finding 1's variant-set rule it is 8/16 — a strict subset of
+   A's set, so the conclusion holds under either rule), the same character as
+   finding 3 above; warm Fire FP unchanged (`uni_1` fires under every
+   variant); no warm render newly fires (Beach on `ods_0`/`ods_3` is Ocean's
+   own scent). QA79-12's caution stands: this entry's 11/16 and D-010's 11/16
+   are different removed sets — the replay pins both.
+5. **SS-012 changes magnitudes, not the verdict** (analysis; static-frame ==
+   all-frames convention). Under adoption `bf_1` fires Beach primary →
+   SeaBreeze presence scale 0.175 → intensity ×0.670 (~0.20), plus Fire as
+   entered secondary → Smoke ×0.653 (~0.33); the scents differ, so the
+   scent-keyed cooldown suppresses neither — finding 1's disqualifier stands
+   exactly. What SS-012 adds is persistence: a recent SeaBreeze fire (an Ocean
+   scene moments earlier) now pends Beach's suppressed fire (bounded, expires
+   on exit) and re-fires it through the direct channel when the cooldown
+   lifts — the old engine dropped that fire, the new one defers it. Softer and
+   longer-lived, not eliminated.
+6. **Verdict: unchanged — defer again.** Vocabulary stays at five; no
+   `scene_mappings` entry added. Condition 3 (owner override accepting
+   SeaBreeze on `bf_1` + the scent-assignment ruling) remains the only
+   adoption path; condition 1 unchanged; condition 2 met and exercised.
+
 ---
 
 ## D-008 — Owner dispositions: ceiling accepted, expansion deferred, Part B parked, #62 ratified (#60, #62, #63, #64)
