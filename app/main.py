@@ -22,6 +22,12 @@ def main():
         # construction with the same one-clear-message treatment.
         print(f"Configuration error: {e}", file=sys.stderr)
         sys.exit(1)
+    if "--dashboard" in sys.argv[1:]:
+        # Lazy import: plain runs never load PySide6.
+        from app.ui.ops_dashboard import run_dashboard
+
+        run_dashboard(app)
+        return
     try:
         app.run_forever()
     except KeyboardInterrupt:
