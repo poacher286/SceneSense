@@ -11,8 +11,13 @@
 What actually ships today:
 
 - **Model:** `openai/clip-vit-base-patch32` via transformers, lazy-loaded on the
-  first prediction (boot stays <1 s); one load attempt per run — failures latch,
-  log once, and degrade to `(None, 0.0)` (no random fallback).
+  first prediction (boot stays <1 s); one load attempt per run. A GPU-class
+  failure — a cuda load failure, or an inference failure while on cuda — gets
+  exactly one CPU retry before the D4 latch (D-014): one device-aware ERROR +
+  one crash report, then recognition continues on CPU or latches off for the
+  run; other failures log once and degrade to `None` per frame (no random
+  fallback). Note: the ~10 s CPU reload registers as one inference sample, so
+  one 5 s metrics line can show inference max ≈10 s.
 - **Vocabulary:** `sorted(decision.scene_mappings keys)`, passed by bootstrap at
   construction — adding a mapping makes the label recognizable, no code change.
 - **Confidence:** softmax over HF `logits_per_image` (scaled by `logit_scale`

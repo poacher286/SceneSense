@@ -5,6 +5,91 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-014 — GPU-path failure falls back to CPU once per run; recognition survives GPU glitches
+
+**Date:** 2026-12-23. **Status:** owner ruling via decision dialog (option B
+of the verified decision brief); delivered on branch `feat/gpu-cpu-fallback` —
+the PR is the tracking artifact (no issue exists for this ruling; PR #94
+approach). PR number: appended at creation.
+
+**Decision.** A GPU-class failure no longer ends scene recognition for the
+run. On a failure at model load, or at inference while the model is on
+`cuda`, the engine keeps the D4 anti-spam observability — ONE ERROR naming
+the device + exception class and ONE crash report (the report carries the
+GPU-class exception; the CPU attempt's class + text ride in the ERROR line) —
+then reloads the model on CPU exactly ONCE and continues recognizing for the
+run. If the CPU attempt also fails, the existing D4 load latch stands
+(recognition off for the run). The device is never revisited after a switch
+(no flip-flop). Non-GPU-class predict failures — e.g., an odd frame shape —
+keep today's per-frame None degradation on every device, and the load-failure
+ERROR is now device-aware (it names the device(s) + exception class(s); the
+old text gave device-blind network/cache guidance only).
+
+**Failure classification (the implementation judgment call).** Path-based,
+not exception-type-based: `_preprocess` is device-independent by construction
+(pure numpy/cv2 — never touches the GPU), so its failures are frame-class on
+every device and never trigger the fallback; load/inference failures while
+the attempted or current device is `cuda` are GPU-class. Rejected: triggering
+on ANY predict exception while on cuda (an odd frame would buy a misleading
+~10 s GPU-blaming reload) and CUDA-exception-type heuristics (fragile — torch
+surfaces assorted RuntimeErrors, and the load path cannot separate a network
+failure from a driver failure by type at all). The ruling's "non-CUDA predict
+failures" is read as "failures not attributable to the GPU class".
+Misclassification is bounded: a true model-code bug on cuda costs one wasted
+CPU reload, then degrades per-frame on CPU.
+
+**Why.** The likeliest real-user GPU failure is a broken driver that still
+reports `is_available() == True` — measured on this stack: CUDA_VISIBLE_DEVICES
+masking is broken, torch 2.13.0+cu130/Windows reports availability with zero
+visible devices (`docs/hardware/GPU_LATENCY.md:15-19`); an OOM or a mid-load
+`.to(device)` failure looks the same from the engine's seat. Today that ends
+recognition permanently even though CPU inference works: p50 85.8 ms vs the
+200 ms budget (~2.3x headroom; the GPU's 35.1 ms is the ~2.4x-faster device —
+GPU_LATENCY.md), and a mid-run device switch is score-safe: GPU↔CPU drift is
+≤0.0009 across 46 vectors (D-004/D-006) — below even the tightest documented
+margin (`sh_1` Forest +0.0032 under sinks, D-010), so the stabilizer's enter
+0.35 is unreachable by device-switch noise alone. The CPU reload costs ~10 s
+steady state (GPU_LATENCY.md) once per run, inline on the AI thread; the
+failing frame degrades to None and capture never blocks (drop-oldest slot).
+Disclosure: the "~10 s window is tolerable" claim is inferred from the
+per-frame None degradation, not measured across a ~100-frame publish gap.
+
+**Amends D-006 item 3.** "OOM/driver-failure behavior is unchanged and was
+already defined by the D4 latches: a load failure turns recognition off for
+the run..." — that clause is amended: a cuda load/inference failure now gets
+exactly one CPU retry before the latch. The latch itself, the D4 anti-spam
+counts, and the non-cuda degradation are unchanged.
+
+**Closes PHASE2-SCOPE §4.3 scope item (ii)** — "a defined failure behavior
+beyond the one-shot latch (a CUDA OOM, or a broken driver that still reports
+`is_available()`, ends recognition for the run with no CPU retry — the
+likeliest real-user failure)" (`docs/development/PHASE2-SCOPE.md` §4.3).
+Item (i) (grad suppression) shipped with D-006; §4.3's other items were
+dispositioned by D-006/D-008.
+
+**Tests.** `tests/unit/ai/test_ai_engine.py`: cuda load failure → CPU retry
+succeeds → recognition continues; both fail → latch stands (one error + one
+report); cuda predict failure → exactly one CPU reload → later frames work on
+CPU and the failing frame publishes nothing; the cpu-selected latch message
+names the device; inference-path both-fail → latch; frame-class failure on a
+cuda engine never triggers the fallback (regression guard for the
+classification call). Fake-bundle pattern — CI never imports torch.
+
+**Reopen if.** (1) Heavier models land and CPU-fallback latency leaves the
+200 ms budget — the CPU path would no longer be a viable fallback and a
+different ruling is needed; (2) the fallback measurably masks driver
+regressions operators want as hard failures (the ERROR + crash report naming
+the device is the mitigation; if operators need the hard stop, make the
+fallback opt-out).
+
+**Related:** D-006 (item 3 amended — the opt-in GPU path this hardens),
+D-004 (the drift measurement that makes a mid-run switch score-safe),
+`docs/development/PHASE2-SCOPE.md` §4.3 (scope item (ii) closed),
+`app/ai/ai_engine.py`, `tests/unit/ai/test_ai_engine.py`,
+`docs/hardware/GPU_LATENCY.md` (the measured facts).
+
+---
+
 ## D-013 — ESP32 firmware: Arduino sketch at `firmware/scenesense_esp32/`, dedupe-by-id activate, hardware validation owner-gated (#20)
 
 **Date:** 2026-12-23. **Status:** decided by the PM; delivered on
@@ -694,6 +779,11 @@ via `sys.modules`, recording no_grad seam).
 
 **Reopen if.** GPU becomes a default expectation — heavier models land, or CPU latency
 stops fitting the budget. Switching to B is then a small change to two files.
+
+**Postscript (2026-12-23).** Item 3's "OOM/driver-failure behavior is
+unchanged" clause is amended by D-014: a GPU-class load/inference failure
+while on cuda now gets exactly one CPU retry per run (one device-aware ERROR
++ crash report) before the D4 latch; the latch itself stands.
 
 ---
 
