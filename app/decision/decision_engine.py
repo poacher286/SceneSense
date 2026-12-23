@@ -290,8 +290,8 @@ class DecisionEngine:
             self._consume_pending(scene)
 
     def _validate_mappings(self, raw) -> dict:
-        """Keep only valid entries: dict, non-empty str scent, intensity a float in
-        0.0..1.0 when present, duration > 0 when present, priority an int when
+        """Keep only valid entries: dict, non-empty str scent, intensity a number
+        in 0.0..1.0 when present, duration > 0 when present, priority an int when
         present. Invalid -> warning, skipped."""
         if not isinstance(raw, dict) or not raw:
             self.logger.warning(
@@ -315,9 +315,9 @@ class DecisionEngine:
             return "scent must be a non-empty string"
         intensity = entry.get("intensity")
         if intensity is not None and (
-            not isinstance(intensity, float) or not 0.0 <= intensity <= 1.0
+            not isinstance(intensity, (int, float)) or not 0.0 <= intensity <= 1.0
         ):
-            return f"intensity must be a float in 0.0..1.0, got {intensity!r}"
+            return f"intensity must be a number in 0.0..1.0, got {intensity!r}"
         duration = entry.get("duration")
         if duration is not None and (
             not isinstance(duration, (int, float)) or not duration > 0
