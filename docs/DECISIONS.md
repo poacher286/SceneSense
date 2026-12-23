@@ -447,6 +447,50 @@ recognition gap worth training on remains (D-005's gate, unchanged).
 (Part A shipped; Part B parked), `docs/development/ISSUE-64-SCOPE.md` (§3.3/§3.4/§5.x via
 ruling 3), issues #60, #62, #63, #64.
 
+**Postscript (2026-12-23) — #64 Part B (dynamic capture FPS) re-evaluated on owner
+un-park: evaluated-not-promoted. Ruling 3 stands.**
+
+The owner un-parked Part B to run the scope doc's slice-B protocol
+(`docs/development/ISSUE-64-SCOPE.md` §3.4). Rig: a capture-loop harness driving the
+real `ScreenCapture` (mss GDI, `capture_max_side=1280`) against the real 4K display at
+the shipped `capture_fps=10` with SS-010 pacing; idle vs a self-contained on-screen
+animation; CPU via stdlib `process_time` / `GetSystemTimes` only (no new package).
+Harness and raw logs live in the local-only calibration dir (never committed).
+
+- **Capture CPU is content-independent — no dynamic-FPS leverage.** Idle and moving are
+  effectively unchanged in the capture stage: per-frame CPU p50 ~31 ms both; capture
+  CPU-s/s ~0.14 (idle) vs ~0.15 (moving). The fixed-size BitBlt + resize dominate;
+  scene motion does not move the capture thread's own CPU.
+- **Capture CPU is a small background footprint, not a pressure point.** Load-independent
+  per-frame cost is ~31 ms (p50); measured CPU-s/s ~0.13-0.15 at the rate the loop
+  achieved is ~0.7% of a 20-core machine, and at the configured 10 fps it projects to
+  ~0.3-0.5 CPU-s/s (~1.5-2.5% of the machine). Against `PERFORMANCE.md` (<15%
+  scene-detect, <25% heavy-gameplay) and the "run comfortably in the background while a
+  game is running" goal, the FR10-capped <=20% cut of an already ~1-2% stage cannot move
+  coexistence. This matches ruling 3's weakening of the CPU premise (dxcam measures
+  *higher* CPU/frame, D-007).
+- **FR10 caps the legal saving below the gate.** FR10 as shipped
+  (`(buffer_size+1)/capture_fps <= 0.5`, `buffer_size=3`) requires `capture_fps >= 8`;
+  the largest idle reduction it permits (10 -> 8) is a 20% capture-CPU cut — under the
+  >=30% bar — and any lower floor pushes the runtime vote phase past the SS-008 500 ms
+  budget (the same (buffer_size+1)/fps arithmetic FR10 pins), leaving nothing of §3.4's
+  <400 ms promotion margin (plus §3.3's motion-triggered up-scale trap, +1-2 frames). The
+  >=30% saving and the vote-budget constraint are mutually unsatisfiable as shipped.
+- **Step-2 prototype not run.** §3.4 step 2 gates the frame-diff prototype on capture
+  CPU being a real pressure point; the profile says it is not, and the FR10 cap makes
+  the gate unreachable regardless.
+
+**Caveat (disclosed).** Current-state mss grab wall measured ~299 ms p50 (180/180 frames
+overran the 100 ms interval; achieved ~3.3 fps) and did **not** reproduce the recorded
+~60 ms baseline (scope §1; D-007, same day). It was stable across repeats and across
+idle/moving, so it is a measurement-state observation of this machine, not a product
+fact; the 10 fps CPU figure above is projected from per-frame CPU. It is also a
+*latency* issue dynamic FPS would worsen (fewer frames), not remedy — the latency lever
+is the Part A dxcam backend (D-007, shipped opt-in).
+
+**Verdict: evaluated-not-promoted.** Ruling 3 stands; #64 Part B closes on this record.
+Reopen trigger (3) (demonstrated wall-clock pressure) is not met by Part B's tools.
+
 ---
 
 ## D-007 — Native capture: opt-in dxcam DXGI backend at the capture seam; mss stays the default (#74)
