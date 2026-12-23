@@ -102,6 +102,10 @@ def main():
             sys.exit("predict_scene returned None mid-run")
         timings.append((time.perf_counter() - t1) * 1000.0)
 
+    if not timings:
+        sys.exit(
+            "no timed frames — the first frame absorbed model load; pass --frames >= 2"
+        )
     arr = np.array(timings)
     print(
         f"device: {device} ({torch.cuda.get_device_name(0) if device == 'cuda' else 'no CUDA'})"
