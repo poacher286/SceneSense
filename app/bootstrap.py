@@ -248,8 +248,11 @@ class Bootstrap:
         if scene is None:
             self.logger.info("Scene set emptied (menu/loading frame)")
             return
+        # SS-012: drift rides the same event type as set-change; mark it so the
+        # operator-facing log distinguishes a bounded re-announcement.
+        kind = "Dominance drift" if data.get("dominance_shift") else "Stable scene"
         self.logger.info(
-            f"Stable scene: {scene} (confidence={data.get('confidence', 0.0):.2f}, "
+            f"{kind}: {scene} (confidence={data.get('confidence', 0.0):.2f}, "
             f"entered={data.get('entered') or []}, exited={data.get('exited') or []})"
         )
 
