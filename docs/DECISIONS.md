@@ -5,6 +5,131 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-010 — Warm rejection via sink labels: shipped as top-level `sink_labels`; warm any-label FP 14/16 → 11/16 with GT identical, menu/UI-class warm FPs largely still fire (#79)
+
+**Date:** 2026-12-23. **Status:** shipped via issue #79 (gate executed under
+the owner-approved process; this entry records the wording choice and its
+measured bound for the owner's merge decision). Thresholds (0.35/0.20, D-004),
+the dependency stack (D-008 ruling 1), and vocabulary-firing semantics are
+untouched — the mechanism is vocabulary-adjacent config: a new top-level
+`sink_labels` key, on by default.
+
+**Decision.** A **sink label** is a CLIP prompt that competes in the
+`AIEngine` softmax but never appears in any published event. The default
+wording is `"a flat illustration or user interface"`; each entry is used
+**verbatim** (not run through `PROMPT_TEMPLATE` — a sink describes non-scene
+imagery). Sink entries are dropped from the published score vector **without
+renormalization** — the sink absorbs the residual softmax mass that D-001
+showed inflating whichever scene label is nearest, and scene scores keep
+their diluted values. Contract change: with sinks present the published
+`scores` vector no longer sums to 1 (measured: `forest.jpg` sums to ~0.19);
+with `sink_labels: []` pre-#79 behavior is reproduced exactly, sum-to-1
+included. Stabilizer, decision engine, cooldown, and Goal-4 secondary firing
+are byte-identical in behavior — their inputs simply carry no sink keys.
+
+**Gate evidence (2026-12-23, 37-asset local library, CPU, repo venv, shipped
+preprocessing + softmax shape; local-only harness, never committed).**
+Baseline (`scores_b32_cpu_reground.json`, recorded D-004/D-009 run): warm
+any-label FP 14/16, warm Fire FP 2/16, GT activations Fire 2/4, Forest 3/5,
+Ocean 6/7, Rain 2/2, Snow 6/7. Mechanism (`sink_c1` wording): warm any-label
+FP **11/16**, Fire FP **1/16**, GT **identical**, no new spurious secondary
+on any GT render. Removals: `forest.jpg` (Forest 0.640 → 0.124, sink 0.806),
+`syn_3` (Rain 0.358 → 0.347), `val_3` (Fire 0.411 → 0.325). Reproducible
+gate command:
+
+```
+.venv/Scripts/python -I harness/gate79_report.py . \
+    scores_b32_cpu_reground.json scores_warmrej5_b32_warmrej5.json \
+    --variant sink_c1 --baseline scores_b32_cpu_reground.json
+```
+
+Harness validity control: the shipped five-label set re-scored through the
+spike machinery reproduces `scores_b32_cpu_reground.json` to max |delta|
+**0.000000**; QA independently re-ran the same control (0.000000).
+
+**Delivered bound (QA round 1, honest framing).** Issue #79's gate (strict
+decrease, no GT regression) is met — but the illustration-class photograph is
+the kill, plus the candle-lit `val_3` Fire FP; **menu/store/launcher-class
+imagery (`rog_0`, `sh_3`, `sh_0`, `bf_4`, `uni_1`, …) largely still fires** —
+the sink takes only 0.002–0.23 of their softmax, and every wording strong
+enough to compete with UI imagery regresses the Forest GT borderline (below).
+`sh_1` Forest moves 0.356 → 0.3532 under the mechanism — a real deterministic
+move, not a noise floor (same-harness reproducibility ≤0.001; D-004's ~0.03
+figure is *cross-implementation* drift, QA79-05) — leaving the GT Forest
+activation at a **+0.0032 margin** over enter. The fragility is inherited
+from D-004 (baseline margin +0.006, `sh_1` recorded as the fragile
+borderline); the mechanism consumes most of it. Do **not** cite D-009's 11/16
+as corroboration — same count, different removed-asset set, and QA's controls
+show generic dilution does not reproduce it (QA79-12); the one genuine
+cross-check is QA's `ctrl_neutral2` dilution control reproducing D-009's
+`sh_1` drop (Forest 0.338, below enter).
+
+**Rejected alternatives (measured, same session and gate shape).**
+
+1. **Enter-margin rule (top-1 − top-2 ≥ margin) — dead offline.** Warm FPs
+   carry large margins (`rog_0` 0.747, `sh_0` 0.680, `bf_4` 0.662) while GT
+   activations sit at thin ones (`sh_1` Forest margin 0.073, `uni_2` 0.140,
+   `rog_3` 0.005); no separating value exists.
+2. **Stabilizer hysteresis / vote retuning — structurally inert.** The gate
+   metric is static imagery: every window frame is identical, so no window or
+   vote configuration changes any counted score. (It would address live
+   oscillation, a different problem; Ruling-1 unanimity is a shipped
+   contract.)
+3. **Aggressive sink wordings — GT regression.** "game footage:
+   None/No scene/Nothing/not a scene" all drop Forest to 2/5 (dilution kills
+   `sh_1` 0.356); a UI-flavored "game footage: a menu, map or interface"
+   fires on AC renders' HUD elements (`bf_1` sink 0.637, `sh_4` 0.893 —
+   Ocean/Forest GT regress); the strongest non-template sink ("an
+   illustration, poster, menu, map or interface screen", 7/16 warm FP) still
+   kills `sh_1` (Forest 0.306/0.252). Sink strength trades directly against
+   `sh_1` survival; among the four measured c-series wordings the chosen one
+   is the **best warm-FP reduction among wordings that hold `sh_1`**
+   (QA79-14). QA's dilution controls show the wording is load-bearing:
+   generic dilution does not reproduce 11/16 with GT intact (`ctrl_neutral1/2`:
+   13/16 with Forest 2/5; `ctrl_scene6`: 11/16 but Forest 2/5 + Ocean 5/7) —
+   AC 1 alone cannot discriminate, AC 2 + AC 4 jointly can.
+4. **Definitional per-label wordings (D-004's written truth rules).**
+   `fire_def` raises warm Fire FP to 7/16; `rain_def` drops Rain to 1/2
+   (`syn_2` 0.493 → 0.321); `forest_def` regresses Ocean 5/7 and Snow 5/7;
+   `ocean_def` regresses Snow 5/7 and warm FP to 16/16; `snow_def` alone
+   passes (13/16) but needs a second per-label-prompt seam, and combined with
+   the sink it introduces a new spurious secondary — `bf_1` (true fire) gains
+   Snow 0.511, i.e. ColdMint fires on a burning render. Rejected on the AC-4
+   guard and seam cost.
+
+**Performance (NFR2, measured, CPU, n=20, same image).** One extra text
+prompt per inference (encoder batch 5→6): text-encode median unchanged at
+4.65 ms; full inference call 79.4 → 85.9 ms median — inside run-to-run
+spread, far under the 200 ms budget. No extra forward pass.
+
+**Escape hatch.** An owner who disagrees with the wording can edit
+`sink_labels`; the durable place is repo-level `config.yaml` — a
+settings-UI save whole-file-replaces `config.local.yaml` and drops hand-edited
+keys the UI does not manage (same exposure as `scene_mappings`). Sink
+dilution is global and uncapped: every added entry dilutes every scene score
+on every frame, with no runtime warning. Measured sensitivity (QA79-02): one
+unrelated prompt ("a photo of a rock") regressed the Forest GT borderline.
+**Re-run the gate after any `sink_labels` edit** (CONFIGURATION.md carries
+the warning).
+
+**Reopen if.** (1) Any change moves `sh_1` Forest below 0.35 (Forest GT
+regression — the +0.0032 margin is the binding constraint; check `sh_1`
+first). (2) `PROMPT_TEMPLATE`, `_preprocess`/`_MAX_SIDE`, `CLIP_MODEL_ID`,
+the enter threshold, or library membership changes without a gate re-run.
+(3) Any `sink_labels` edit without a gate re-run. (4) The owner rules
+menu/UI imagery must stop firing (this record documents the bound: the
+chosen wording does not deliver that). (5) Secondary-order flips under
+shared-scent mappings prove costly live — the decision engine sorts entered
+secondaries by diluted scores, so order can flip relative to baseline (same
+exposure as D-009's reopen condition 2).
+
+**Related:** D-001 (residual softmax mass mechanism), D-002 (calibrated
+template precedent on the same library), D-004 (enter threshold, `sh_1`
+fragility, baseline scores), D-009 (vocabulary gate — the sink is not a
+firing label and adds no scent), issue #79.
+
+---
+
 ## D-009 — Vocabulary expansion gated and deferred: Beach and Cave both fail the no-regression criterion; vocabulary stays at five (#63)
 
 **Date:** 2026-12-23. **Status:** decided by the owner (gate executed per the

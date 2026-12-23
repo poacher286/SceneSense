@@ -17,6 +17,10 @@ CLIP_MODEL_ID = "openai/clip-vit-base-patch32"
 # 3/5; the accepted trade is true Fire 5/6 -> 3/6 (sh_1 flips to Forest 0.356,
 # uni_2 to Rain 0.414; strong fires keep >= 0.744). Table: docs/DECISIONS.md.
 PROMPT_TEMPLATE = "game footage: {}"
+# Warm-rejection sink seam (D-010/#79): top-level `sink_labels` prompts join
+# the softmax competition but are dropped from the published score vector —
+# residual mass gets somewhere to go instead of inflating a scene label
+# (D-001). Sinks are used verbatim, never through PROMPT_TEMPLATE.
 SUPPORTED_AI_MODELS = ("clip",)
 _MAX_SIDE = 512  # downscale ceiling; the processor resizes to 224 anyway
 
@@ -55,7 +59,11 @@ class AIEngine:
                 f"(supported: {', '.join(SUPPORTED_AI_MODELS)})"
             )
         self.scene_labels = list(config.get("scene_labels") or [])
-        self._prompts = [PROMPT_TEMPLATE.format(label) for label in self.scene_labels]
+        self.sink_labels = list(config.get("sink_labels") or [])
+        self._prompts = (
+            [PROMPT_TEMPLATE.format(label) for label in self.scene_labels]
+            + self.sink_labels
+        )
 
         # Lazy-load latch state (D4): the model loads on first prediction and is
         # attempted at most once per run.
@@ -76,7 +84,11 @@ class AIEngine:
             self.logger.warning(
                 "AI Engine initialized with NO scene labels — predictions return None"
             )
-        ai_logger.info("AI Engine initialized with event bus")
+        # Sink count only (not text): operator signal that the mechanism is on.
+        ai_logger.info(
+            "AI Engine initialized with event bus (%d sink labels)",
+            len(self.sink_labels),
+        )
 
     def subscribe(self, event_name: str, callback):
         """Subscribe to SceneDetectedEvent output."""
@@ -195,7 +207,11 @@ class AIEngine:
         if hasattr(logits, "cpu"):  # seam: real torch tensor; fake bundles return numpy
             logits = logits.detach().cpu().numpy()
         probs = _softmax(np.asarray(logits, dtype=float))
-        return dict(zip(self.scene_labels, (float(p) for p in probs)))
+        # Sink prompts compete in the softmax but never publish (D-010/#79):
+        # dilution, not renormalization — scene scores keep their diluted
+        # values, so the published vector sums to < 1 when sinks are present.
+        n = len(self.scene_labels)
+        return dict(zip(self.scene_labels, (float(p) for p in probs[:n])))
 
     def on_frame_captured(self, frame):
         """Callback invoked when new frame captured."""

@@ -17,6 +17,21 @@ What actually ships today:
   construction — adding a mapping makes the label recognizable, no code change.
 - **Confidence:** softmax over HF `logits_per_image` (scaled by `logit_scale`
   ≈100); ambiguous frames fall below the stabilizer's 0.80 avg gate by design.
+- **Sink labels (D-010/#79):** top-level `sink_labels` config (default
+  `["a flat illustration or user interface"]`) — warm-rejection CLIP prompts
+  that join the softmax denominator but are **dropped from the published score
+  vector**. Used **verbatim**, never through `PROMPT_TEMPLATE` (a sink
+  describes non-scene imagery and must not be phrased as game footage). No
+  renormalization: the sink absorbs residual softmax mass and scene scores
+  keep their diluted values, so with sinks present `scores` sums to **< 1**
+  (1 minus the sink mass; measured: `forest.jpg` ≈0.19) — `sink_labels: []`
+  reproduces pre-#79 behavior exactly, sum-to-1 included. Stabilizer,
+  decision engine, cooldown, and secondary firing never see a sink key.
+  Escape hatch: edit `sink_labels` in repo-level `config.yaml` (the durable
+  place — a settings-UI save whole-file-replaces `config.local.yaml` and
+  drops hand-edited keys the UI does not manage). Dilution is global and
+  uncapped with no runtime warning: **re-run the #79 gate after any wording
+  edit** (measured sensitivity and the full rule live in CONFIGURATION.md).
 - **Tests:** fake model bundle via monkeypatched `_load_clip_model` — CI never
   imports torch or downloads weights.
 - **Smoke/calibration:** `scripts/ai_smoke.py` (display or `--image` mode) — all

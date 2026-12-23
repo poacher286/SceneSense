@@ -30,6 +30,7 @@ def build_engine():
     ai_config = {
         "ai_model": cfg.get("ai_model"),
         "scene_labels": sorted(cfg["decision"]["scene_mappings"].keys()),
+        "sink_labels": cfg["sink_labels"],  # match shipped wiring (QA79-07; D-010/#79)
     }
     gate = cfg["stabilizer"]["scene_enter_threshold"]
     return AIEngine(event_bus=None, config=ai_config), gate

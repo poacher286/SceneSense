@@ -225,6 +225,8 @@ Status:
 
 🟢 — real CLIP zero-shot shipped (SS-009): lazy ViT-B/32 load, config-derived vocabulary, latched degradation, smoke-calibrated prompts
 
+🟢 — Issue #79 (D-010): warm rejection via sink labels shipped — top-level `sink_labels` config prompts compete in the AI softmax but never publish; gate: warm any-label FP 14/16 → 11/16, Fire FP 2/16 → 1/16, GT identical. Measured bound: illustration-class photographs killed; menu/UI-class imagery largely still fires (stronger wording regresses Forest GT — D-010)
+
 ⚠️ — activation calibration: every known lever measured and ruled out on the 37-asset library — threshold, prompt, Fire-wording, vocabulary (D-001, D-002) and the GPU checkpoint swap (D-002 postscript: L/14-336 and L/14-224 calibrated on an RTX 5070 Ti; neither beats the shipped trade, Forest's miss is checkpoint-independent). Forest gap persists as a documented, accepted limitation — tracking issues #34/#41 closed 2026-12-15; the D-002 template is the best measured option, and further progress needs a new approach beyond this frontier (different model family, fine-tuning, or re-grounded truth — Phase 2 research territory; no open Phase 1 work)
 
 Tasks:

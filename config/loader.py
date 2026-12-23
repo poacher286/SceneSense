@@ -29,6 +29,10 @@ DEFAULT_CONFIG = {
         "heartbeat_seconds": 5,  # Idle heartbeat interval
     },
     "ai_model": "clip",
+    # Warm-rejection sink prompts (D-010/#79): compete in the AI softmax,
+    # never published. Wording is gate-measured — any edit invalidates the
+    # D-010 record; re-run the #79 gate after changing it.
+    "sink_labels": ["a flat illustration or user interface"],
     # Logging configuration
     "logging_config": {
         "level": "INFO",  # DEBUG | INFO | WARNING | ERROR | CRITICAL
@@ -80,13 +84,14 @@ def _env_file() -> Path:
 def _env_leaves():
     """Env var name -> (dotted path, default) for every scalar leaf of
     DEFAULT_CONFIG, excluding decision.scene_mappings (open scene vocabulary —
-    env names cannot be derived safely; mappings stay a YAML/UI concern)."""
+    env names cannot be derived safely; mappings stay a YAML/UI concern) and
+    sink_labels (list of prompts, same treatment — D-010/#79)."""
     leaves = {}
 
     def walk(prefix, data):
         for key, value in data.items():
             path = prefix + key
-            if path == "decision.scene_mappings":
+            if path in ("decision.scene_mappings", "sink_labels"):
                 continue
             if isinstance(value, dict):
                 walk(path + ".", value)
@@ -231,6 +236,22 @@ def _validate(config: dict) -> None:
     model = config["ai_model"]
     if not isinstance(model, str) or not model:
         raise ConfigError(f"ai_model: must be a non-empty string (got {model!r})")
+
+    sinks = config["sink_labels"]
+    if not isinstance(sinks, list):
+        raise ConfigError(f"sink_labels: must be a list of strings (got {sinks!r})")
+    seen_sinks = set()
+    for i, entry in enumerate(sinks):
+        # Refines the decision.scene_mappings scent pattern deliberately
+        # (QA79-09): CLIP normalizes whitespace, so "   " is a degenerate
+        # no-op prompt — a config mistake, not a wording.
+        if not isinstance(entry, str) or entry.strip() == "":
+            raise ConfigError(
+                f"sink_labels[{i}]: must be a non-empty string (got {entry!r})"
+            )
+        if entry in seen_sinks:
+            raise ConfigError(f"sink_labels: duplicate entry {entry!r}")
+        seen_sinks.add(entry)
 
     logging_config = config["logging_config"]
     if not isinstance(logging_config, dict):

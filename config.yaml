@@ -13,6 +13,7 @@ protocol:
   retries: 3                    # Same-id resends after the initial send
   heartbeat_seconds: 5          # Idle heartbeat interval
 ai_model: "clip"                 # AI model to use (CLIP, etc.)
+sink_labels: ["a flat illustration or user interface"]  # Warm-rejection sink prompts: compete in the AI softmax, never published (D-010/#79). Every edit dilutes scene scores — re-run the #79 gate afterwards; [] disables.
 
 logging_config:
   level: "INFO"                  # DEBUG | INFO | WARNING | ERROR | CRITICAL
