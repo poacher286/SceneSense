@@ -109,12 +109,13 @@ mirrors it exactly (a test enforces the sync). Load order — each layer optiona
 `DEFAULT_CONFIG` ← `config.yaml` (repo root) ← `config.local.yaml` (gitignored;
 written by the settings UI, `python -m app.ui`) ← `SCENESENSE_*` env overrides
 (e.g. `SCENESENSE_CAPTURE_FPS`; repo-root `.env` is read; `decision.scene_mappings`
-is excluded) → validation (`ConfigError` names the key path and reason).
+and `sink_labels` are excluded) → validation (`ConfigError` names the key path and reason).
 
 Files resolve relative to the repository root (never the CWD); missing files fall
 back to code defaults. Sections: `capture_fps`, `capture_max_side`, `monitor_index`,
 `serial_port`, `simulation`, `protocol` (timeout_ms/retries/heartbeat_seconds),
-`ai_model`, `logging_config`, `stabilizer` (buffer_size, enter/exit thresholds),
+`ai_model`, `sink_labels` (warm-rejection prompts, D-010), `logging_config`,
+`stabilizer` (buffer_size, enter/exit thresholds),
 `decision` (cooldown, intensity/duration defaults, `scene_mappings`). Full
 reference: `docs/implementation/CONFIGURATION.md`.
 
