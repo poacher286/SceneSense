@@ -307,10 +307,10 @@ deterministic, CI-runnable checks (fake mss, stubbed AI feed, simulated device):
 - Config is hermetic: patch `ConfigLoader.load`; the untracked `config.local.yaml` is
   never read.
 - **CI (Linux) is the authoritative runner.** A red wall-clock test is reported by name
-  with the measured number; the known intermittent
-  `tests/unit/stabilizer/test_scene_stabilizer.py::TestPerformance::test_process_latency`
-  baseline flake (also seen on this development box) is recorded context, not a
-  regression — one recorded re-run is permitted.
+  with the measured number. (The `TestPerformance::test_process_latency` baseline flake
+  this clause used to cover was root-caused and fixed 2026-12-23: `time.time()` phantom
+  samples replaced with a `perf_counter` best-of-round, bound unchanged. A red
+  wall-clock test is real signal now, not recorded context.)
 
 ---
 
@@ -667,10 +667,9 @@ A subset run is not a valid check against 87 — it reports the same files at a 
 total.
 
 Ratchet rule: when coverage improves, raise `--cov-fail-under` in the same PR. Never lower
-it to make a PR pass; if the job is red because of
-`tests/unit/stabilizer/test_scene_stabilizer.py::TestPerformance::test_process_latency`
-(known intermittent — the coverage tracer roughly triples its runtime), that is a flake,
-not a coverage regression: report it by name, one re-run is permitted and recorded.
+it to make a PR pass. (The `test_process_latency` flake exemption that used to live here
+was root-caused and fixed 2026-12-23 — re-verified green under the coverage tracer, the
+condition that used to trip it; a red coverage job is real signal now.)
 
 ---
 
