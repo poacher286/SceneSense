@@ -73,27 +73,33 @@ SceneSense
 
 Current Phase
 
-Phase 1
+Phase 2 scope dispositioned and closed (2026-12-23, D-008); Phase 3 not started
 
 Overall Progress
 
-Phase 1 software complete; ESP32 firmware + hardware pending (#20)
+Phase 1 software complete (2026-12-15 closeout); Phase 2 closed by owner disposition —
+the GPU path shipped, the rest deferred or parked, each with a recorded reopen condition
 
 Software
 
-Pipeline wired end-to-end: capture → AI → stabilizer → decision engine → bus (SS-007)
+Pipeline wired end-to-end: capture → AI → stabilizer → decision engine → bus → device
+controller (SS-007; SS-010 capture hardening; SS-011 active-scene set; SS-012 mixture
+semantics)
 
 Hardware
 
-Prototype Design
+Prototype designs documented; host-side serial merged (PR #37) and simulation-verified.
+Firmware + hardware validation pending (#20 — the only open issue)
 
 AI
 
-Real CLIP recognition shipped (SS-009)
+Real CLIP recognition shipped (SS-009); warm-rejection sink labels shipped (D-010/#79);
+vocabulary stays at five (D-009 — gate re-run 2026-12-23, verdict unchanged)
 
 Documentation
 
-In Progress
+Implementation docs current through SS-012 (2026-12-23); Phase-1 vision sections remain
+aspirational by design
 ```
 
 ---
@@ -102,7 +108,7 @@ In Progress
 
 | Milestone | Target |
 |-----------|--------|
-| Documentation Complete | ✅ |
+| Documentation Complete | 🟡 — implementation docs current through SS-012; diagrams, API / firmware reference and user-manual items remain (Documentation Tasks; Release Checklist item still open) |
 | Initial Application Skeleton | 🟢 — app boots & runs (SS-005) |
 | Screen Capture Working | 🟢 — real display verified 2026-12-10 |
 | AI Scene Recognition | 🟢 — real CLIP zero-shot (SS-009, 2026-12-12) |
@@ -800,7 +806,7 @@ By organizing work into clearly defined phases with priorities, success criteria
 | Phase | Focus | Status |
 |--------|-------|--------|
 | Phase 1 | Desktop MVP | 🟡 — software complete except ESP32 firmware (#20) |
-| Phase 2 | Smarter AI | 🟡 — first slice ran 2026-12-15 (spike measured, re-ground landed); no model adopted (D-004); fine-tuning studied 2026-12-16, deferred (D-005) |
+| Phase 2 | Smarter AI | 🟢 — scope closed 2026-12-23 by owner disposition (D-008), not by delivery: GPU path shipped (D-006/#61), model family + library expansion + fine-tuning deferred (D-004/D-005/D-008), dynamic capture FPS parked (D-008), vocabulary gate deferred (D-009) |
 | Phase 3 | Gameplay Events | ⚪ Planned |
 | Phase 4 | Production Hardware | ⚪ Planned |
 | Phase 5 | Console & TV Support | ⚪ Planned |
