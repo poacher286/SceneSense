@@ -32,8 +32,10 @@ mass to go.
 3. A candle-lit interior (`val_3`-class) stops firing Smoke (Fire 0.411 →
    0.325 measured); a true fire render still fires Smoke unchanged.
 4. An owner who disagrees with the sink wording can edit `sink_labels` in
-   `config.local.yaml` (or empty it) like any other config key; an empty list
-   restores exactly today's behavior.
+   `config.local.yaml` (or empty it); an empty list restores exactly today's
+   behavior. Caveat: a settings-UI save rewrites `config.local.yaml`
+   whole-file and drops hand-edited keys the UI does not manage (same
+   exposure as `scene_mappings` today) — re-check the key after any UI save.
 
 ## Functional requirements
 
@@ -55,12 +57,14 @@ mass to go.
   Goal-4 secondaries, `ignore_duplicates` and the per-scent cooldown are
   byte-identical in behavior (their inputs simply carry no sink keys).
 - FR5 — Config validation follows the loader patterns: `sink_labels` must be a
-  list of non-empty strings; duplicates rejected with a `ConfigError` naming
-  the key path. `sink_labels` is excluded from `SCENESENSE_*` env leaves
-  (same treatment as `decision.scene_mappings`: open/string lists stay a
-  YAML/UI concern). `DEFAULT_CONFIG` ↔ `config.yaml` drift test stays green.
+  list of non-empty strings (house pattern `isinstance(v, str) and v` — a
+  whitespace-only entry is a valid string and passes); duplicates rejected
+  with a `ConfigError` naming the key path. `sink_labels` is excluded from
+  `SCENESENSE_*` env leaves via the existing explicit path-skip convention
+  (same treatment as `decision.scene_mappings`). `DEFAULT_CONFIG` ↔
+  `config.yaml` drift test stays green.
 - FR6 — Bootstrap passes `sink_labels` through to the `AIEngine` config dict
-  alongside `scene_labels`.
+  alongside `scene_labels` (direct key access — `load()` guarantees it).
 
 ## Non-functional requirements
 

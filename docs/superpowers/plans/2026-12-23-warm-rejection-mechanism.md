@@ -17,7 +17,7 @@ decision engine, cooldown and Goal-4 secondary firing are untouched.
 
 | File | Change |
 |---|---|
-| `config/loader.py` | `DEFAULT_CONFIG["sink_labels"] = ["a flat illustration or user interface"]`; `_validate` checks list-of-non-empty-strings + no duplicates; `_env_leaves` skips list values (env-excluded like `decision.scene_mappings`) |
+| `config/loader.py` | `DEFAULT_CONFIG["sink_labels"] = ["a flat illustration or user interface"]`; `_validate` checks list-of-non-empty-strings (house pattern: reject non-str and `""`; whitespace-only passes) + no duplicates; `_env_leaves` adds `"sink_labels"` to the existing explicit path skip (env-excluded like `decision.scene_mappings`) |
 | `config.yaml` | add `sink_labels:` line mirroring the default (drift test) |
 | `app/ai/ai_engine.py` | `__init__` reads `config.get("sink_labels")`; `self._prompts` = scene prompts + sink prompts (verbatim); remember sink prompt count; `_classify` drops the trailing sink entries from the returned dict (softmax denominator unchanged — no renormalization); module comment cites D-010/#79 |
 | `app/bootstrap.py` | `initialize_ai` passes `"sink_labels": self.config.get("sink_labels", [])` in `ai_config` |
@@ -37,11 +37,13 @@ New modules: none.
 `AIEngine.__init__`:
 
 ```python
-self.sink_labels = [str(s) for s in (config.get("sink_labels") or [])]
+self.sink_labels = list(config.get("sink_labels") or [])
 self.scene_labels = list(config.get("scene_labels") or [])
 self._prompts = [PROMPT_TEMPLATE.format(l) for l in self.scene_labels] + self.sink_labels
-self._n_scene = len(self.scene_labels)
 ```
+
+(No `str()` coercion — the loader validates; no `_n_scene` counter — slice by
+`len(self.scene_labels)` directly. Dev review F-3/F-6.)
 
 `_classify` tail (only change):
 
@@ -49,7 +51,8 @@ self._n_scene = len(self.scene_labels)
 probs = _softmax(np.asarray(logits, dtype=float))
 # Sink prompts compete in the softmax but never publish (D-010/#79):
 # dilution, not renormalization — scene scores keep their diluted values.
-return dict(zip(self.scene_labels, (float(p) for p in probs[: self._n_scene])))
+n = len(self.scene_labels)
+return dict(zip(self.scene_labels, (float(p) for p in probs[:n])))
 ```
 
 Edge semantics pinned by tests: sink count 0 → identical behavior to today
@@ -60,13 +63,16 @@ the guard tests `scene_labels`, which is unaffected by sinks).
 Config validation (loader `_validate`, top-level, next to `ai_model`):
 
 - not a list → `ConfigError("sink_labels: must be a list ...")`
-- entry not a non-empty string (after no stripping? — keep it simple: reject
-  `""` and non-str; whitespace-only rejected too) → ConfigError naming index
+- entry not a string, or `""` → ConfigError naming the index (house pattern
+  `isinstance(v, str) and v`; whitespace-only entries pass — they are valid
+  prompt strings; pinned by a test)
 - duplicate entry → ConfigError naming the value
 
-Env exclusion: in `_env_leaves.walk`, skip values that are lists (docstring
-updated: lists are YAML/UI concerns, like `decision.scene_mappings`). This
-also future-proofs any list-valued default.
+Env exclusion: add `"sink_labels"` to the existing explicit path skip in
+`_env_leaves.walk` (docstring updated), matching the
+`decision.scene_mappings` convention — not a type-based list skip (Dev
+review F-2: no list defaults exist today; one explicit path is the house
+shape).
 
 ## Config changes
 
@@ -100,6 +106,10 @@ unchanged).
 
 ## Implementation sequence
 
+Bootstrap: `"sink_labels": self.config["sink_labels"]` — direct access;
+`load()` guarantees the key (Dev review F-4; the `or []` defense for partial
+dicts lives in the AIEngine line, where direct constructors need it).
+
 1. Dev: config loader + config.yaml + drift (tests for these are QA's).
 2. Dev: `AIEngine` seam + bootstrap pass-through.
 3. QA: unit + integration tests from the approved AC (may proceed in
@@ -111,7 +121,11 @@ unchanged).
 ## Rollback considerations
 
 Empty `sink_labels` in `config.local.yaml` disables the mechanism without a
-revert (behavior identical to pre-change). A code revert is a small diff:
+revert (behavior identical to pre-change) — caveat: a settings-UI save
+whole-file-replaces `config.local.yaml` and drops hand-edited keys the UI
+does not manage (pre-existing `save_overlay` behavior, same as
+`scene_mappings`; spec scenario 4 carries the same caveat). A code revert is
+a small diff:
 one loader key + validation, one AIEngine block, one bootstrap line, one
 config.yaml line. No migration, no persisted state.
 
