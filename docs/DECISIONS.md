@@ -5,6 +5,51 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-008 — Owner dispositions: model ceiling accepted; library expansion deferred; #64 Part B parked; #62 deferral ratified (#60, #62, #63, #64)
+
+**Date:** 2026-12-23. **Status:** decided by the owner (four dispositions in one session,
+2026-12-23); docs-only — no dependency change, no code, no library mutation.
+
+**Decision.** The remaining Phase 2 queue was dispositioned item by item; each ruling
+carries its own reopen condition.
+
+1. **Model family: the current ceiling is accepted.** ViT-B/32 (shipped) stays the
+   Phase 2 model. No dependency change is authorized to measure a family swap — no
+   transformers bump, no `sentencepiece`, no `open_clip_torch` in the shipped path.
+   The family lever therefore remains **unmeasured, not answered-negative** (D-004's
+   wording stands); what is decided is that buying the measurement is not worth a stack
+   change now. This satisfies #63's "sequenced after the model-family verdict" gate with
+   the verdict = stay. #63 stays open: its remaining blocker is the owner's
+   scent-assignment product decision, not the model.
+2. **Library expansion: deferred.** No game-footage renders exist to source (D-004
+   follow-up 2), and royalty-free photos are the wrong domain fit (follow-up 3 — the
+   light-painting lesson). The re-ground half of #60 stands as landed (D-004); the
+   expansion half and the non-scene-asset disposition (`rog_0`, `sh_3`, `val_4`) are
+   deferred together. The thin denominators (Fire 4, Rain 2) and the no-held-out-split
+   structural blocker (D-005) stand as the library's state until renders exist. #60
+   closes on this disposition.
+3. **#64 Part B (dynamic capture FPS): parked.** Part A shipped via #74/D-007; §5.1/§5.2
+   were dispositioned by the promotion. B's case now rests on wall-clock pressure plus
+   dxcam's ~2.1× CPU-per-frame trade (D-007) — no such pressure is demonstrated. Parked,
+   not cancelled: #64 closes with the reopen trigger below.
+4. **#62 (fine-tuning feasibility): deferral ratified.** D-005's assessment stands as the
+   decision material: NO-GO for now, deferred not rejected. Ruling 1 removes the "the
+   family decision might move the model" concern, but the data blocker is decisive on its
+   own — with expansion deferred (ruling 2) the library still cannot support a
+   falsifiable trial. #62 closes on the ratified deferral.
+
+**Reopen if.** (1) The owner authorizes a dependency investigation, or new evidence shows
+the shipped model is the recognition bottleneck. (2) The owner supplies game-footage
+renders — priority order unchanged: Fire, then Rain, then Forest. (3) Wall-clock pressure
+at the capture stage is demonstrated on a real install (e.g. grab time contending with
+the AI budget at the configured FPS). (4) The library supports a falsifiable trial and a
+recognition gap worth training on remains (D-005's gate, unchanged).
+
+**Related:** D-004 (follow-ups 1–3 dispositioned here), D-005 (#62 assessment), D-007
+(Part A shipped; Part B parked), issues #60, #62, #63, #64.
+
+---
+
 ## D-007 — Native capture: opt-in dxcam DXGI backend at the capture seam; mss stays the default (#74)
 
 **Date:** 2026-12-23. **Status:** decided by the owner (Windows-scoped opt-in shape,
@@ -318,6 +363,10 @@ verdict + the library denominators this builds on), D-002 (the trade; its postsc
 fine-tuning as Phase 2 research), D-001 (the softmax mechanism and the margins-not-crossings
 rule), scope doc `docs/development/PHASE2-SCOPE.md` §4.4.
 
+**Postscript (2026-12-23).** The owner ratified this deferral (D-008 ruling 4); issue #62
+closed on it. The "stays open, the decision is the owner's" note above is superseded by
+that ratification; the assessment itself stands as written.
+
 ---
 
 ## D-004 — Phase 2 first slice: re-ground lands; the model-family spike is NEGATIVE and half blocked (#59, #60)
@@ -616,6 +665,12 @@ lives under that directory too.
 **Related:** D-001 (margins-not-crossings rule; the `val_3`/`uni_1` calls), D-002 (the
 trade this run re-measures), issues #59 (spike) and #60 (re-ground), scope doc
 `docs/development/PHASE2-SCOPE.md` §4.1/§4.2.
+
+**Postscript (2026-12-23).** Owner follow-ups 1–3 are dispositioned by **D-008**: the
+family decision resolves as *current ceiling accepted* (no dependency change — the lever
+stays unmeasured, not answered-negative); the library expansion is *deferred* (no renders
+to source; reopen when the owner supplies game footage); the screen-assets/domain-fit
+point defers with the expansion. This record's measurements and rulings stand as written.
 
 ---
 

@@ -416,7 +416,9 @@ local-first privacy.
 > 2026-12-15: the model-family spike is measured NEGATIVE and the SigLIP2 half is
 > blocked on a dependency decision, and the re-ground pass landed — verdict in
 > `docs/DECISIONS.md` (D-004), tracking issues #59/#60. The §4.4 fine-tuning study also ran
-> (2026-12-16): NO-GO for now, verdict in D-005, issue #62.
+> (2026-12-16): NO-GO for now, verdict in D-005, issue #62. **Owner dispositions
+> 2026-12-23 (D-008): model ceiling accepted; library expansion deferred; #62 deferral
+> ratified; #64 Part B parked.**
 
 Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 
@@ -429,7 +431,8 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
 - **P1 — Re-ground + modestly expand the local calibration library** (local-only). The measurement
   foundation; D-001 flags n=6 Fire renders as overfitting-prone. **Re-ground ran 2026-12-15
   (D-004); the expansion half is blocked — no new renders exist locally, and the honest
-  Fire denominator is now 4, not 6.**
+  Fire denominator is now 4, not 6. Expansion **deferred by owner 2026-12-23 (D-008):**
+  reopen when game-footage renders exist; #60 closed on this disposition.**
 - **P1 — GPU inference as a supported, tested path** (+ torch dependency decision). Enabler for
   heavier models; CUDA already auto-detected in `ai_engine.py`; dependency needs owner sign-off.
   **Signed off 2026-12-18 — D-006 option C (opt-in `requirements-gpu.txt`); implemented:
@@ -440,15 +443,20 @@ Scoped tasks (priority · one-line rationale — full detail in the scope doc):
   library has Fire 4 / Rain 2 with no held-out split, so no trial would be falsifiable.
   If it reopens: CoOp-class prompt learning first (MIT reference, ~8K params, isolated venv,
   no `requirements.txt` change); a classifier head would need code outside the config-driven
-  label vocabulary. Issue #62 stays open — the go/no-go is the owner's.**
+  label vocabulary. Owner ratified the deferral 2026-12-23 (D-008); #62 closed —
+  reopen only if the library supports a falsifiable trial and a gap worth training on
+  remains.**
 - **P2 — Vocabulary / label expansion** beyond the 5 core scenes (more environments, weather,
   time-of-day). Config-driven, but quality-gated on the model verdict (D-001 softmax mechanism).
+  **Model verdict landed — ceiling accepted, ViT-B/32 stays (D-008); remains open on the
+  owner's scent-assignment decision for new labels (cartridge-cooldown constraint).**
 - **P3 — Native capture APIs + dynamic capture FPS** (evaluate only). Capture is not the
   bottleneck; AI inference is. **Scoped 2026-12-18 — post-SS-010 4K baseline measured
   (mss grab+copy p50 60.6 ms vs the <50 ms stage target; post-#61 capture is the largest
   single stage on GPU installs); evaluation plan, promotion gates, and owner decision
   points in `docs/development/ISSUE-64-SCOPE.md`.** Part A (native backend) shipped as
-  #74 (D-007): opt-in dxcam DXGI capture; Part B (dynamic FPS) pending owner.
+  #74 (D-007): opt-in dxcam DXGI capture; Part B (dynamic FPS) **parked by owner
+  2026-12-23 (D-008) — reopen on demonstrated wall-clock pressure; #64 closed.**
 
 Moved out of Phase 2 (see scope doc §3): user profiles and custom-scent-mapping UI → Phase 3
 (productization); transient event detection (explosion, vehicle, etc.) → Phase 3 (Gameplay
