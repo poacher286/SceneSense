@@ -168,7 +168,7 @@ class SceneStabilizer:
             "entered": list(event.entered),
             "exited": list(event.exited),
             "scores": event.scores,
-            "scene": primary,  # backward compat for the decision engine until T4
+            "scene": primary,  # read by bootstrap's stable-scene log line (_log_stable_scene)
             "confidence": event.scores.get(primary) if primary else None,
             "timestamp": event.timestamp,
             "dominance_shift": event.dominance_shift,

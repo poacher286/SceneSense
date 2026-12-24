@@ -11,8 +11,6 @@ from app.logger.crash_reporter import get_crash_reporter
 from app.logger.logger import Logger
 from config.loader import ConfigLoader
 
-# Optional stabilizer import (lazy-loaded, doesn't break if missing)
-
 
 class Bootstrap:
     def __init__(self, log_level: str | None = None):
