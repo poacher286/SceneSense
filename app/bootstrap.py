@@ -5,6 +5,7 @@ from app.ai.ai_engine import AIEngine
 from app.capture.capture import ScreenCapture
 from app.capture.frame_queue import LatestFrameSlot
 from app.capture.metrics import CaptureMetrics
+from app.device.protocol import FIRMWARE_MAX_DURATION_S
 from app.device.serial_controller import SerialController
 from app.events.event_bus import EventBus
 from app.logger.crash_reporter import crash_dir, get_crash_reporter
@@ -49,6 +50,7 @@ class Bootstrap:
         self.logger.info(
             "Configuration loaded"
         )  # D3: log after logger exists (was in load_configuration)
+        self._warn_device_bound_config()
 
         self.initialize_event_bus()
         self.initialize_crash_reporter()  # Initialize crash reporter after logger
@@ -127,6 +129,30 @@ class Bootstrap:
     def load_configuration(self):
 
         self.config = ConfigLoader().load()
+
+    def _warn_device_bound_config(self):
+        """Warn when configured durations exceed what the firmware accepts.
+
+        The loader cannot know the device bound (layering: config imports
+        nothing from app/); an over-cap duration would otherwise mean no
+        scent fires while boot looks healthy."""
+        decision = self.config["decision"]  # load() validated the shape
+        offenders = []
+        default_duration = decision["default_duration"]
+        if default_duration > FIRMWARE_MAX_DURATION_S:
+            offenders.append(f"decision.default_duration={default_duration}")
+        for scene, entry in decision["scene_mappings"].items():
+            duration = entry.get("duration")  # optional; falls back to the default
+            if duration is not None and duration > FIRMWARE_MAX_DURATION_S:
+                offenders.append(f"decision.scene_mappings.{scene}.duration={duration}")
+        if offenders:
+            self.logger.warning(
+                "configured duration(s) above the firmware cap "
+                "(MAX_DURATION_S=%d): the device nacks invalid_duration and "
+                "scents using these durations will never fire — %s",
+                FIRMWARE_MAX_DURATION_S,
+                ", ".join(offenders),
+            )
 
     def initialize_event_bus(self):
 

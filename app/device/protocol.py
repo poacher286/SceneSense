@@ -25,6 +25,11 @@ ERROR_CODES = frozenset(
     }
 )
 
+# Firmware activation cap (firmware/scenesense_esp32/config.h MAX_DURATION_S;
+# handleActivate nacks invalid_duration above it). Mirrored host-side so
+# startup can warn before any scent fires.
+FIRMWARE_MAX_DURATION_S = 10
+
 
 class MessageIds:
     """Monotonic message ids ("cmd-1", "cmd-2", ...). Thread-safe: CPython's
