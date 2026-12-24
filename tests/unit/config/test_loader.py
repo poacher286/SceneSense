@@ -57,6 +57,12 @@ def test_fps_default_is_10(tmp_path):
     assert ConfigLoader(config_path=tmp_path / "nope.yaml").load()["capture_fps"] == 10
 
 
+def test_serial_port_default_is_none():
+    # Owner ruling 2026-12-24: null default = device control disabled until a
+    # port is configured; the old "/dev/tty.usbserial" placeholder was dead on Windows.
+    assert DEFAULT_CONFIG["serial_port"] is None
+
+
 def test_load_is_cwd_independent(monkeypatch, tmp_path):
     # Trap: a cwd-based default would read this file; the real default path is repo-root-based.
     elsewhere = tmp_path / "cwd"

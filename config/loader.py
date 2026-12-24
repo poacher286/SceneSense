@@ -21,7 +21,7 @@ DEFAULT_CONFIG = {
     "capture_max_side": 1280,
     "capture_backend": "mss",  # Capture backend: mss (default) | dxcam (Windows-only opt-in, issue #74)
     "monitor_index": None,  # 0-based physical monitor index; None = primary (Auto)
-    "serial_port": "/dev/tty.usbserial",
+    "serial_port": None,  # USB port for ESP32; None = device control disabled
     "simulation": False,  # True = simulated device transport (no hardware)
     "protocol": {  # PROTOCOL.md v1.0 wire settings (issue #19)
         "timeout_ms": 1000,  # Per-attempt response wait
@@ -130,9 +130,10 @@ def _apply_env_overrides(config, env, logger):
                 raise ConfigError(
                     f"{name}: must be true/false/1/0 for '{path}' (got {raw!r})"
                 )
-        elif default is None or isinstance(default, int):
-            # None-defaulted leaves (today: monitor_index) are strict-decimal
-            # int per spec ruling — env can never set them to null.
+        elif isinstance(default, int) or (default is None and path == "monitor_index"):
+            # monitor_index is the only None-defaulted leaf that is int-typed
+            # (strict-decimal per spec ruling — env can never set it to null);
+            # serial_port is None-defaulted but string-typed: env stays verbatim.
             if not _INT_RE.fullmatch(raw):
                 raise ConfigError(
                     f"{name}: must be an integer for '{path}' (got {raw!r})"
