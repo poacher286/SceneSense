@@ -172,6 +172,18 @@ def test_invalid_payload_warns_and_never_raises(make_engine):
     assert e.spy.warnings
 
 
+def test_non_dict_scores_warns_without_state_change(make_engine):
+    # Scan batch 2 #5: scores reaches _presence_scale's scores.get() at
+    # emission time — a non-dict (e.g. a list) raised AttributeError AFTER
+    # _current_scene was mutated and SceneChangedEvent published, leaving
+    # half-applied state (scene changed, no scent) and no warning.
+    e = make_engine()
+    e.bus.publish("StableSceneDetectedEvent", {"primary": "Forest", "scores": [0.9]})
+    assert e.changes == []
+    assert e.scents == []
+    assert e.spy.warnings
+
+
 # --- Cycle B: cooldown, validation, defaults ---
 
 

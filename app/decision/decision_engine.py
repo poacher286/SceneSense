@@ -65,7 +65,7 @@ class DecisionEngine:
         primary = data["primary"]
         entered = data.get("entered") or []
         scores = data.get("scores") or {}
-        if not isinstance(entered, list):
+        if not isinstance(entered, list) or not isinstance(scores, dict):
             self.logger.warning(f"Ignoring stable scene with invalid payload: {data!r}")
             return
         ramp_start = self._ramp_start(data)
