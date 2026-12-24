@@ -23,6 +23,13 @@ What actually ships today — payload-contract additions on the shipped events:
   "duration", "timestamp"}` plus the optional SS-012 key `presence` (float
   0..1 — the presence scale at fire time). Deferred re-fires travel the same
   event on the same channel; SS-012 added no new event type.
+- **`SceneChangedEvent`** (decision engine → bus; v1's only subscriber is
+  bootstrap's placeholder — real consumer pending, UI #28): payload
+  `{"previous_scene", "current_scene", "timestamp"}`. `previous_scene` is
+  `null` on the first stabilized scene of a session and after a scene clear —
+  the clear itself (empty active set) publishes nothing per the SS-011 settled
+  decision (Ruling 2), so the next acquire republishes with `null`. Pinned
+  2026-12-24 (owner ruling): "changed from nothing" is intended behavior.
 
 **Everything below describes the Phase-1 vision** (event names like
 `ScentRequestedEvent`, the `FrameCapturedEvent`-to-bus capture handoff, queue

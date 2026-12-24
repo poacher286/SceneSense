@@ -828,6 +828,7 @@ By separating protocol definition from the underlying transport, SceneSense gain
 | `status_response` | ESP32 → Desktop | Current device information |
 | `heartbeat` | Desktop → ESP32 | Health check |
 | `heartbeat_response` | ESP32 → Desktop | Heartbeat acknowledgement |
+| `reset` | Desktop → ESP32 | Reset firmware |
 | `ack` | ESP32 → Desktop | Successful command execution |
 | `nack` | ESP32 → Desktop | Command rejected |
 
