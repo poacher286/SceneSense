@@ -281,6 +281,7 @@ class SerialController:
         cartridge, intensity, duration = command
         msg_id = self._ids.next()
         attempts = 1 + self._retries
+        dead_link = False
         for attempt in range(attempts):
             # Tier 2 teardown: same stop-event budget as _handshake — a stop
             # landing mid-cycle must not pay for another attempt (or the
@@ -301,6 +302,11 @@ class SerialController:
                 return False
             resp = self._wait_for(_ACK_NACK, self._timeout_s, msg_id)
             if resp is None:
+                if self._transport is None:
+                    # Link died mid-wait (_wait_for disconnected): burn no
+                    # more attempts on it — fall through to reconnect+resend.
+                    dead_link = True
+                    break
                 continue  # timeout: retry with the same id
             if resp.get("type") == "ack":
                 self._logger.info("activate %s acknowledged", msg_id)
@@ -309,9 +315,16 @@ class SerialController:
                 "device NACKed activate %s: %s", msg_id, nack_error_code(resp)
             )
             return False  # NACK is definitive: never retried
-        self._logger.warning(
-            "activate %s timed out after %d attempts; reconnecting", msg_id, attempts
-        )
+        if dead_link:
+            self._logger.warning(
+                "activate %s: device link lost mid-wait; reconnecting", msg_id
+            )
+        else:
+            self._logger.warning(
+                "activate %s timed out after %d attempts; reconnecting",
+                msg_id,
+                attempts,
+            )
         self._reconnect()
         if not self._connected:
             self._logger.warning(
@@ -357,6 +370,11 @@ class SerialController:
             self._logger.debug("heartbeat %s acknowledged", msg["id"])
 
     def _write(self, msg) -> bool:
+        if self._transport is None:
+            # Disconnected mid-cycle (e.g. _wait_for's read-error path):
+            # callers fall through to their reconnect paths instead of
+            # dereferencing None — AttributeError would escape _IO_ERRORS.
+            return False
         try:
             self._transport.write_line(to_wire(msg))
             return True

@@ -151,6 +151,10 @@ BAD_CASES = [
     ({"protocol": {"retries": -1}}, "retries"),
     ({"protocol": {"retries": True}}, "retries"),  # bool must not pass as int
     ({"protocol": {"heartbeat_seconds": 0}}, "heartbeat_seconds"),
+    # Scan T2-2: file_output was the only boot-consumed key _validate never
+    # checked; a bare/null value crashed startup with a raw TypeError.
+    ({"logging_config": {"level": "INFO", "file_output": None}}, "file_output"),
+    ({"logging_config": {"level": "INFO", "file_output": 123}}, "file_output"),
 ]
 
 

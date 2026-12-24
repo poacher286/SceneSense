@@ -40,9 +40,19 @@ class SettingsWindow(QWidget):
             config_error = str(e)
 
         # Serial port: editable so a port that is absent right now can be typed.
+        # A provider that raises (headless/RDP: pyserial does) degrades to an
+        # empty combo with a status note — the window never raises.
+        provider_notes = []
         self.port_combo = QComboBox(self)
         self.port_combo.setEditable(True)
-        for port in self.port_provider():
+        try:
+            ports = self.port_provider()
+        except Exception as exc:  # noqa: BLE001 — window never raises; see above
+            ports = []
+            provider_notes.append(
+                f"Serial port list unavailable ({exc}); type a port manually."
+            )
+        for port in ports:
             self.port_combo.addItem(port)
         port = config.get("serial_port")
         if port:
@@ -51,7 +61,13 @@ class SettingsWindow(QWidget):
         # Monitor: item 0 = Auto (primary); physical k sits at combo index k+1.
         self.monitor_combo = QComboBox(self)
         self.monitor_combo.addItem("Auto (primary)")
-        monitors = self.monitor_provider()
+        monitors_enumerated = False
+        try:
+            monitors = self.monitor_provider()
+            monitors_enumerated = True
+        except Exception as exc:  # noqa: BLE001 — window never raises; see above
+            monitors = []
+            provider_notes.append(f"Monitor list unavailable ({exc}).")
         for k, m in enumerate(monitors):
             self.monitor_combo.addItem(f"Monitor {k + 1} ({m['width']}x{m['height']})")
         saved_index = config.get("monitor_index")
@@ -81,8 +97,15 @@ class SettingsWindow(QWidget):
         self.status_label = QLabel("", self)
         if config_error:
             self.status_label.setText(f"Configuration error: {config_error}")
-        elif stale_note:
-            self.status_label.setText(stale_note)
+        else:
+            # The notes are orthogonal: show both. But a stale-index note is
+            # only truthful when monitors were enumerated — with the provider
+            # dead, "out of range" would be a lie, so it yields.
+            notes = list(provider_notes)
+            if stale_note and monitors_enumerated:
+                notes.append(stale_note)
+            if notes:
+                self.status_label.setText(" ".join(notes))
 
         layout = QVBoxLayout(self)
         for label_text, widget in (

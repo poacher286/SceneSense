@@ -270,6 +270,11 @@ def _validate(config: dict) -> None:
         raise ConfigError(
             f"logging_config.level: must be one of {sorted(_LOG_LEVELS)} (got {level!r})"
         )
+    file_output = logging_config["file_output"]
+    if not isinstance(file_output, str) or not file_output.strip():
+        raise ConfigError(
+            f"logging_config.file_output: must be a non-empty string (got {file_output!r})"
+        )
     stabilizer = config["stabilizer"]
     if not isinstance(stabilizer, dict):
         raise ConfigError(
