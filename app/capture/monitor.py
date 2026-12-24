@@ -4,16 +4,16 @@ from config.loader import ConfigError  # config imports nothing from app — no 
 
 
 class MonitorManager:
-    def __init__(self):
-
-        self.sct = MSS()
+    # Scan T3-10: no held MSS — each method opens and closes its own instance.
+    # The old never-closed one leaked per construction (every SettingsWindow).
 
     def get_primary_monitor(self):
 
         # monitors[0] = virtual monitor
         # monitors[1] = first physical monitor
 
-        return self.sct.monitors[1]
+        with MSS() as sct:
+            return sct.monitors[1]
 
     def get_monitor(self, index=None):
         """Physical-monitor selection for the monitor_index config key.
@@ -25,14 +25,17 @@ class MonitorManager:
         """
         if index is None:
             return self.get_primary_monitor()
-        physical = len(self.sct.monitors) - 1
+        with MSS() as sct:
+            monitors = sct.monitors
+        physical = len(monitors) - 1
         if index < 0 or index >= physical:
             raise ConfigError(
                 f"monitor_index: {index} out of range (this machine has "
                 f"{physical} physical monitor(s)); set monitor_index to null for primary"
             )
-        return self.sct.monitors[index + 1]
+        return monitors[index + 1]
 
     def list_monitors(self):
 
-        return self.sct.monitors
+        with MSS() as sct:
+            return sct.monitors

@@ -1,5 +1,9 @@
 """Unit tests for ScreenCapture (SS-005 T5/FR4)."""
 
+import re
+from pathlib import Path
+
+import numpy as np
 import pytest
 
 from app.capture.capture import ScreenCapture
@@ -85,6 +89,12 @@ def test_get_monitor_index_selects_physical_not_virtual(monkeypatch):
             {"left": 1920, "top": 0, "width": 2560, "height": 1440},  # [2] physical 1
         ]
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
     monkeypatch.setattr("app.capture.monitor.MSS", _ThreeMss)
     mm = MonitorManager()
     assert mm.get_monitor(0) == _ThreeMss.monitors[1]
@@ -104,6 +114,12 @@ def test_screen_capture_uses_monitor_index(monkeypatch):
             {"left": 0, "top": 0, "width": 1920, "height": 1080},
             {"left": 1920, "top": 0, "width": 2560, "height": 1440},
         ]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
 
     monkeypatch.setattr("app.capture.capture.MSS", _ThreeMss)
     monkeypatch.setattr("app.capture.monitor.MSS", _ThreeMss)
@@ -128,3 +144,48 @@ def test_initialize_capture_threads_monitor_index(monkeypatch):
     app._metrics = None
     app.initialize_capture()
     assert recorded["monitor_index"] == 1
+
+
+def test_save_debug_image_repo_root_unique_and_honest(tmp_path, monkeypatch, capsys):
+    # Scan T3-9: CWD-relative path vs the repo-root convention; second-resolution
+    # filenames overwrote each other at 10 fps; ignored imwrite return still
+    # printed "saved".
+    monkeypatch.setattr("app.capture.capture._REPO_ROOT", tmp_path)
+    capture = ScreenCapture()
+    image = np.zeros((8, 8, 4), dtype=np.uint8)
+
+    capture._save_debug_image(image)
+    out = capsys.readouterr().out
+    assert out.startswith(f"Debug image saved: {tmp_path}")
+    stem = Path(out.strip()[len("Debug image saved: ") :]).stem
+    assert re.fullmatch(r"\d{8}_\d{6}_\d{6}", stem)  # microsecond field
+    assert (tmp_path / "output" / "captures" / f"{stem}.png").exists()
+
+    monkeypatch.setattr("app.capture.capture.cv2.imwrite", lambda *a: False)
+    capture._save_debug_image(image)
+    out = capsys.readouterr().out
+    assert "FAILED to save" in out and "Debug image saved" not in out
+
+
+def test_monitor_manager_closes_each_mss_it_opens(monkeypatch):
+    # Scan T3-10: MonitorManager held a never-closed MSS — every SettingsWindow
+    # construction leaked one GDI-bearing instance.
+    class _CountingMss:
+        monitors = _FakeMss.monitors
+        instances = 0
+        closed = 0
+
+        def __init__(self):
+            _CountingMss.instances += 1
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            _CountingMss.closed += 1
+            return False
+
+    monkeypatch.setattr("app.capture.monitor.MSS", _CountingMss)
+    MonitorManager().get_monitor(None)
+    assert _CountingMss.instances >= 1
+    assert _CountingMss.instances == _CountingMss.closed

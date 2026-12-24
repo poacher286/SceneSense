@@ -52,6 +52,12 @@ class _FakeMss:
     def grab(self, monitor):
         return _FakeShot()
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
 
 def _patch_hermetic(monkeypatch):
     """Hermetic config + display seams. Shipped defaults overlaid with
