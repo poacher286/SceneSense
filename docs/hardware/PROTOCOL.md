@@ -114,7 +114,7 @@ General structure:
 
 ```json
 {
-  "id": "cmd-001",
+  "id": "cmd-1",
   "type": "activate",
   "payload": {},
   "timestamp": "2026-08-01T15:30:00Z"
@@ -127,6 +127,11 @@ Each message includes:
 - Message type
 - Payload
 - Timestamp
+
+The desktop assigns message ids from a monotonic counter in the `cmd-N`
+format (`cmd-1`, `cmd-2`, ...); the ESP32 echoes the id back on its
+response, and the desktop matches responses by id (except the handshake,
+which accepts any `hello_response` — matched by type only).
 
 ---
 
@@ -183,20 +188,24 @@ Desktop:
 
 ```json
 {
-  "id": "1",
+  "id": "cmd-1",
   "type": "hello",
   "payload": {
     "client": "SceneSense",
-    "version": "1.0.0"
+    "version": "1.0"
   }
 }
 ```
+
+(`payload.version` is the **protocol** version — `PROTOCOL_VERSION` in
+`app/device/protocol.py`. The `firmware` field in responses is the device's
+own firmware version, a different thing.)
 
 ESP32:
 
 ```json
 {
-  "id": "1",
+  "id": "cmd-1",
   "type": "hello_response",
   "payload": {
     "device": "ESP32",
@@ -216,7 +225,7 @@ Example:
 
 ```json
 {
-  "id": "42",
+  "id": "cmd-2",
   "type": "activate",
   "payload": {
     "cartridge": "pine",
@@ -240,7 +249,7 @@ Payload fields:
 
 ```json
 {
-  "id": "43",
+  "id": "cmd-3",
   "type": "stop"
 }
 ```
@@ -259,7 +268,7 @@ Desktop:
 
 ```json
 {
-  "id": "44",
+  "id": "cmd-4",
   "type": "status"
 }
 ```
@@ -268,7 +277,7 @@ ESP32:
 
 ```json
 {
-  "id": "44",
+  "id": "cmd-4",
   "type": "status_response",
   "payload": {
     "state": "ready",
@@ -286,7 +295,7 @@ Desktop:
 
 ```json
 {
-  "id": "50",
+  "id": "cmd-5",
   "type": "heartbeat"
 }
 ```
@@ -295,7 +304,7 @@ ESP32:
 
 ```json
 {
-  "id": "50",
+  "id": "cmd-5",
   "type": "heartbeat_response"
 }
 ```
@@ -316,7 +325,7 @@ Success:
 
 ```json
 {
-  "id": "42",
+  "id": "cmd-2",
   "type": "ack"
 }
 ```
@@ -325,7 +334,7 @@ Failure:
 
 ```json
 {
-  "id": "42",
+  "id": "cmd-2",
   "type": "nack",
   "payload": {
     "error": "invalid_cartridge"
@@ -452,13 +461,15 @@ Desktop
 
 # Versioning
 
-Every handshake includes protocol information.
-
-Example:
+Every handshake includes protocol information — the hello payload's
+`version` field carries it:
 
 ```json
 {
-  "protocol": "1.0"
+  "payload": {
+    "client": "SceneSense",
+    "version": "1.0"
+  }
 }
 ```
 
@@ -512,14 +523,15 @@ Example:
 ```yaml
 protocol:
 
-  version: 1.0
-
   timeout_ms: 1000
 
   retries: 3
 
   heartbeat_seconds: 5
 ```
+
+The protocol version itself is not configurable — it is the code constant
+`PROTOCOL_VERSION` in `app/device/protocol.py`.
 
 ---
 
@@ -687,7 +699,7 @@ Desktop:
 
 ```json
 {
-  "id": "1",
+  "id": "cmd-1",
   "type": "hello"
 }
 ```
@@ -696,7 +708,7 @@ ESP32:
 
 ```json
 {
-  "id": "1",
+  "id": "cmd-1",
   "type": "hello_response",
   "payload": {
     "status": "ready"
@@ -712,7 +724,7 @@ Desktop:
 
 ```json
 {
-  "id": "2",
+  "id": "cmd-2",
   "type": "activate",
   "payload": {
     "cartridge": "pine",
@@ -726,7 +738,7 @@ ESP32:
 
 ```json
 {
-  "id": "2",
+  "id": "cmd-2",
   "type": "ack"
 }
 ```
@@ -739,7 +751,7 @@ Desktop:
 
 ```json
 {
-  "id": "3",
+  "id": "cmd-3",
   "type": "heartbeat"
 }
 ```
@@ -748,7 +760,7 @@ ESP32:
 
 ```json
 {
-  "id": "3",
+  "id": "cmd-3",
   "type": "heartbeat_response"
 }
 ```

@@ -21,7 +21,10 @@ What actually ships today:
 - **Vocabulary:** `sorted(decision.scene_mappings keys)`, passed by bootstrap at
   construction — adding a mapping makes the label recognizable, no code change.
 - **Confidence:** softmax over HF `logits_per_image` (scaled by `logit_scale`
-  ≈100); ambiguous frames fall below the stabilizer's 0.80 avg gate by design.
+  ≈100); ambiguous frames fall below the stabilizer's per-label enter
+  threshold (default 0.35, unanimous across the window; SS-011) by design.
+  There is no avg-confidence gate — the old 0.80 avg gate was retired by the
+  SS-011 stabilizer redesign (see `SCENE_STABILIZER.md` Current State).
 - **Sink labels (D-010/#79):** top-level `sink_labels` config (default
   `["a flat illustration or user interface"]`) — warm-rejection CLIP prompts
   that join the softmax denominator but are **dropped from the published score
@@ -40,7 +43,8 @@ What actually ships today:
 - **Tests:** fake model bundle via monkeypatched `_load_clip_model` — CI never
   imports torch or downloads weights.
 - **Smoke/calibration:** `scripts/ai_smoke.py` (display or `--image` mode) — all
-  five scenes clear the 0.80 gate with the default template (Forest 0.994, Ocean
+  five scenes clear the stabilizer's enter-threshold gate (default 0.35; the
+  script reads `stabilizer.scene_enter_threshold`) with the default template (Forest 0.994, Ocean
   0.987, Rain 0.992, Snow 0.898, Fire 0.921; mean 0.96), ~90 ms/frame inference
   on CPU, one-time model load ~6–13 s cached (~33 s first-ever download).
 
@@ -454,19 +458,27 @@ The top prediction is published with its confidence score.
 
 ---
 
-# Prediction Object
+# Prediction Payload
 
-Example:
+`ScenePrediction` was a Phase 1 design object. It is retired
+(`app/domain/prediction.py` removed in #109) — predictions ship as plain
+bus-payload dicts instead.
+
+`AIEngine` publishes `SceneDetectedEvent` with:
 
 ```python
-@dataclass(frozen=True)
-class ScenePrediction:
-    scene: str
-    confidence: float
-    timestamp: datetime
+{
+    "scene": str,                  # top label of the frame
+    "confidence": float,           # its softmax score
+    "scores": dict[str, float],    # full per-label score vector
+    "timestamp": datetime,
+}
 ```
 
-This object is consumed by the Scene Stabilizer.
+The Scene Stabilizer consumes the `scores` vector and publishes
+`StableSceneDetectedEvent` (`primary`, `entered`, `exited`, `scores`,
+`scene`, `confidence`, `timestamp`, `dominance_shift`, `enter_threshold` —
+SS-011/SS-012).
 
 ---
 
@@ -475,22 +487,22 @@ This object is consumed by the Scene Stabilizer.
 The AI Engine publishes:
 
 ```
-SceneDetectedEvent
+SceneDetectedEvent (raw, per frame — dict payload, see Prediction Payload)
 ```
 
-Example:
+The stabilizer (fed by bootstrap's `SceneDetectedEvent` subscriber) then
+publishes:
 
-```python
-SceneDetectedEvent(
-    prediction=ScenePrediction(...)
-)
+```
+StableSceneDetectedEvent (set-change or dominance-drift)
 ```
 
 Subscribers:
 
-- Scene Stabilizer
-- Logger
-- Dashboard
+- Scene Stabilizer (via bootstrap, on `SceneDetectedEvent`)
+- Decision Engine (`StableSceneDetectedEvent`)
+- Logger (bootstrap's stable-scene log line, on `StableSceneDetectedEvent`)
+- Dashboard (`StableSceneDetectedEvent`)
 
 ---
 
@@ -566,29 +578,22 @@ This prevents capture from blocking during inference.
 
 # Configuration
 
-Example:
+The AI Engine reads top-level keys — there is no `ai:` section, and no
+`confidence_threshold` or `image_size` config exists:
 
 ```yaml
-ai:
+ai_model: clip
 
-  model: clip
+sink_labels:
 
-  image_size: 512
-
-  confidence_threshold: 0.80
-
-  device: auto
+  - "a flat illustration or user interface"
 ```
 
-Supported devices:
-
-```
-auto
-
-cpu
-
-gpu
-```
+`ai_model` selects the model family (`clip` today; the model id
+`openai/clip-vit-base-patch32` is a code constant). `sink_labels` are the
+warm-rejection prompts (D-010). Device selection (cuda when available, else
+cpu) and the downscale ceiling (`_MAX_SIDE = 512`) are code internals, not
+configuration. Full reference: `docs/implementation/CONFIGURATION.md`.
 
 ---
 
@@ -757,14 +762,14 @@ The AI Engine should always be:
 - Fast
 - Easy to benchmark
 
-All downstream modules should consume standardized `ScenePrediction` objects rather than model-specific outputs.
+All downstream modules should consume standardized payload dicts rather than model-specific outputs.
 
 ---
 
 # Sequence Diagram
 
 ```
-FrameCapturedEvent
+Frame captured (capture loop)
 
 ↓
 
@@ -780,11 +785,7 @@ Generate Confidence Scores
 
 ↓
 
-Create ScenePrediction
-
-↓
-
-Publish SceneDetectedEvent
+Publish SceneDetectedEvent (dict payload)
 ```
 
 ---
