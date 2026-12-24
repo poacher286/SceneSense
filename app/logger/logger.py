@@ -208,9 +208,6 @@ class ConsoleFormatter(logging.Formatter):
 class JsonFormatter(logging.Formatter):
     """JSON formatter for file output."""
 
-    def __init__(self, default_module: str = "scenesense"):
-        self.default_module = default_module
-
     def format(self, record: logging.LogRecord) -> str:
         log_data = {
             "time": getattr(record, "timestamp", datetime.now(UTC).isoformat()),
@@ -273,7 +270,7 @@ def setup_file_logging(file_output: str) -> _RotatingFileHandler | None:
         handler = _RotatingFileHandler(
             log_file, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
         )
-        handler.setFormatter(JsonFormatter("scenesense"))
+        handler.setFormatter(JsonFormatter())
         # No handler level: each logger's own level already gated the record;
         # a level here would silently drop records the source logger passed.
         root.addHandler(handler)

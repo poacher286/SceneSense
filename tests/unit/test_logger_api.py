@@ -75,7 +75,7 @@ def test_formatters_render_method_and_duration():
     logger.info("frame done", duration_ms=12.5, method="capture_once")
     record = capture.records[-1]
     assert "capture_once" in ConsoleFormatter().format(record)
-    payload = json.loads(JsonFormatter("test.render").format(record))
+    payload = json.loads(JsonFormatter().format(record))
     assert payload["method"] == "capture_once"
     assert payload["duration_ms"] == 12.5
 
@@ -89,7 +89,7 @@ def test_json_formatter_renders_exc_info():
     except ValueError:
         logger.error("failed", exc_info=True)  # noqa: G201 — pins the .error exc_info passthrough (_log path); .exception delegates to stdlib and would not pin it
     record = capture.records[-1]
-    payload = json.loads(JsonFormatter("test.jsonexc").format(record))
+    payload = json.loads(JsonFormatter().format(record))
     assert "ValueError: boom" in payload["stack_trace"]
 
 

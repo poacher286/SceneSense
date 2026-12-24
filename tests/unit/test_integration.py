@@ -48,7 +48,7 @@ class TestLoggingPipeline:
         """Verify JSON formatter produces valid structured logs."""
         from app.logger.logger import JsonFormatter
 
-        formatter = JsonFormatter("app.test")
+        formatter = JsonFormatter()
 
         class MockRecord:
             timestamp = "2026-11-15 10:00:00.000"

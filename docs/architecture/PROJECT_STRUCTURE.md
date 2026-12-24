@@ -6,6 +6,62 @@
 
 ---
 
+# Current State (2026-12-24)
+
+The shipped repository is a flat `app/` package at the repo root — there is no
+`src/` tree, no `models/` or `data/` directory, and none of the root files the
+tree below lists (LICENSE, CHANGELOG.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md,
+SECURITY.md, pyproject.toml, .env.example) exist.
+
+What actually ships (local/tooling dotfiles omitted):
+
+```text
+SceneSense/
+├── app/
+│   ├── main.py, bootstrap.py              # entry point + startup wiring
+│   ├── capture/                           # capture.py, frame.py, frame_queue.py,
+│   │                                      #   metrics.py, monitor.py
+│   ├── ai/ai_engine.py                    # CLIP zero-shot engine
+│   ├── stabilizer/scene_stabilizer.py
+│   ├── decision/decision_engine.py
+│   ├── device/                            # serial_controller.py, protocol.py,
+│   │                                      #   transport.py
+│   ├── events/                            # event_bus.py, events.py
+│   ├── domain/                            # prediction.py, scene.py
+│   ├── logger/                            # logger.py, crash_reporter.py
+│   ├── ui/                                # __main__.py, settings_window.py,
+│   │                                      #   ops_dashboard.py (PySide6)
+│   └── common/                            # empty stub package — no modules yet
+├── config/                                # loader.py — top-level package, DEFAULT_CONFIG
+├── config.yaml                            # shipped; mirrors defaults (test-enforced)
+├── config.local.yaml                      # gitignored; written by the settings UI
+├── firmware/scenesense_esp32/             # Arduino sketch (.ino/.cpp/.h) — issue #20
+├── scripts/                               # ai_smoke.py, gpu_benchmark.py
+├── assets/style.css                       # the only shipped asset
+├── tests/                                 # conftest.py, helpers.py, unit/, integration/
+├── docs/                                  # DECISIONS.md, adr/, architecture/, development/,
+│                                          #   hardware/, implementation/, research/,
+│                                          #   superpowers/, vision/, agent-workflow/
+├── logs/                                  # gitignored runtime output
+├── memory/                                # project convention notes (tracked)
+├── output/                                # generated-artifact folder (.gitkeep)
+├── requirements.txt                       # plus -gpu and -native variants
+└── Makefile, README.md, CLAUDE.md
+```
+
+Module responsibilities and the event flow live in `CLAUDE.md`; the
+configuration surface in the "# Configuration" section below and
+`docs/implementation/CONFIGURATION.md`; logging in `docs/implementation/LOGGING.md`.
+
+**Everything below describes the Phase-1 vision** — the `src/scenesense/`
+package layout, the `core/` DI container, per-module file splits
+(`common/logger.py`, `decision/scent_mapper.py`, `ui/dashboard.py`, …), the
+aspirational docs/tests/assets trees, and the nonexistent root files listed
+above. None of it is shipped; treat those sections as design history. The one
+exception is "# Configuration," which describes the real surface.
+
+---
+
 # Table of Contents
 
 1. Purpose
