@@ -395,6 +395,23 @@ The protocol guarantees:
 
 Commands are processed sequentially.
 
+Resend and dedupe interaction (pinned for issue #20 firmware validation):
+
+- The host retries an un-acked activate with the same id; the firmware
+  dedupes on `lastId` and acks without re-firing, so retries never diffuse
+  twice. `lastId` clears on every `hello` (the host restarts its id counter
+  per app launch) and on `reset`.
+- After a reconnect the host resends once with a fresh id, which the dedupe
+  deliberately does not match: if the lost-ack activate had already fired,
+  the scene diffuses again. Replacement semantics bound the damage — one
+  valve at a time, a new activate replaces any running one, and the host
+  gives up after the resend — so a scene change emits at most two runs,
+  never concurrent.
+- `READY`-only acceptance and the `busy` error code are advisory: the
+  firmware does not gate `activate` on device state and never sends `busy`.
+  An activate during a run replaces it; `status` reports `busy`/`ready`
+  from the controller.
+
 ---
 
 # Timeouts
