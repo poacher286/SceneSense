@@ -276,6 +276,41 @@ def test_save_overlay_invalid_value_raises_and_writes_nothing(tmp_path):
     assert not loader.local_path.exists()
 
 
+def test_save_overlay_saves_despite_corrupt_local(tmp_path):
+    # Scan batch 1 (2026-12-24) #1: save_overlay validated the merge over
+    # self.load() — which merges the very local file the method replaces
+    # wholesale. A corrupt local file (hand-editing it is a documented
+    # workflow) therefore re-raised on every Save: the UI could never write
+    # its own fix.
+    _write_local(tmp_path, data={"capture_fps": 200})  # invalid: > 60
+    loader = ConfigLoader(config_path=tmp_path / "config.yaml")
+    loader.save_overlay({"capture_fps": 15})
+    assert yaml.safe_load(loader.local_path.read_text(encoding="utf-8")) == {
+        "capture_fps": 15
+    }
+    assert loader.load()["capture_fps"] == 15
+
+
+def test_save_overlay_replace_failure_keeps_previous_overlay(tmp_path, monkeypatch):
+    # Scan batch 1 (2026-12-24) #4: write_text truncates before writing —
+    # a failed write loses the previous overlay, and a half-written YAML
+    # then fails every boot. The write goes through temp + os.replace; a
+    # failed replace must leave the previous file intact and no stray temp.
+    _write_local(tmp_path, data={"capture_fps": 12})
+    loader = ConfigLoader(config_path=tmp_path / "config.yaml")
+
+    def boom(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr("os.replace", boom)
+    with pytest.raises(OSError):
+        loader.save_overlay({"capture_fps": 15})
+    assert yaml.safe_load(loader.local_path.read_text(encoding="utf-8")) == {
+        "capture_fps": 12
+    }
+    assert not (tmp_path / "config.local.yaml.tmp").exists()
+
+
 def test_monitor_index_validation(tmp_path):
     _write_local(tmp_path, data={"monitor_index": 0})
     assert ConfigLoader(config_path=tmp_path / "nope.yaml").load()["monitor_index"] == 0
