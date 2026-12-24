@@ -28,6 +28,10 @@ What actually ships today:
   `message`, plus `method` / `duration_ms` extras and `exception_type` +
   `stack_trace` on exc_info records. **Rotation:** 10 MB per file, 5 backups
   (`app.log.1` … `app.log.5`).
+- **What reaches app.log:** every logger that propagates to root — including
+  third-party loggers (torch/transformers warnings at WARNING+). The exception:
+  `config.loader` warnings during `load_configuration()`, which run before the
+  file handler exists and stay console-only.
 
 **Everything below describes the Phase-1 vision** — per-module log files,
 daily rotation with compressed archives, correlation IDs, structlog, remote

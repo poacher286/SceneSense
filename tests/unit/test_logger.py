@@ -225,7 +225,7 @@ class TestJsonFormatter:
 
     def test_json_formatter_basic(self):
         """JSON formatter produces valid structured logs with required fields."""
-        formatter = JsonFormatter("app.test")
+        formatter = JsonFormatter()
 
         class MockRecord:
             timestamp = "2026-11-15T10:00:00.000"
@@ -251,7 +251,7 @@ class TestJsonFormatter:
 
     def test_json_formatter_with_method(self):
         """JSON formatter includes method name when present."""
-        formatter = JsonFormatter("app.test")
+        formatter = JsonFormatter()
 
         class MockRecord:
             timestamp = "2026-11-15T10:00:00.000"
@@ -274,7 +274,7 @@ class TestJsonFormatter:
 
     def test_json_formatter_with_duration(self):
         """JSON formatter includes duration when present."""
-        formatter = JsonFormatter("app.test")
+        formatter = JsonFormatter()
 
         class MockRecord:
             timestamp = "2026-11-15T10:00:00.000"
@@ -464,7 +464,7 @@ class TestLoggingIntegration:
             def getMessage(self):
                 return self._msg
 
-        formatter = JsonFormatter("app.test")
+        formatter = JsonFormatter()
         record = MockRecord()
         output = formatter.format(record)
 
