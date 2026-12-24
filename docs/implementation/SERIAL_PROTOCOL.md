@@ -6,6 +6,16 @@
 
 ---
 
+# Current State (2026-12-24)
+
+**This document describes the original comma-style serial design** — text
+commands and `WELCOME,1.0` / `WELCOME,2.0` version negotiation. None of it
+shipped. The binding wire contract is `docs/hardware/PROTOCOL.md` (JSON
+messages; see its message reference), the host implementation is `app/device/`,
+and the reference firmware lives in `firmware/scenesense_esp32/`.
+
+---
+
 # Table of Contents
 
 1. Purpose

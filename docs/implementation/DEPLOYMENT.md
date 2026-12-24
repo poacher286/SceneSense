@@ -270,7 +270,7 @@ these files without rebuilding the application. Full reference:
 1. Connect the ESP32 using USB.
 2. Ensure the device firmware is installed.
 3. Launch SceneSense.
-4. The Device Controller scans available ports.
+4. The Device Controller connects to the configured `serial_port`.
 5. A successful handshake places the device in the **Ready** state.
 
 Connection sequence:
@@ -280,7 +280,7 @@ USB Connected
 
 ↓
 
-Port Detected
+Port Configured
 
 ↓
 
