@@ -69,6 +69,9 @@ class Bootstrap:
         # on Windows the two clocks have different epochs and the first metrics
         # line fires at boot instead of after one interval (#69).
         self._last_metrics_emit = time.perf_counter()
+        # Window starts at the loop, not __init__: startup time (config load,
+        # AI model init) would otherwise deflate the first metrics line's fps.
+        self._metrics.reset_window()
         self._capture_thread = threading.Thread(
             target=self._capture_loop, name="capture", daemon=True
         )

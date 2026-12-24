@@ -3,13 +3,11 @@
 from app.device.protocol import (
     ERROR_CODES,
     MessageIds,
-    ack_matches,
     build_activate,
     build_heartbeat,
     build_hello,
     is_hello_ready,
     nack_error_code,
-    nack_matches,
     parse_message,
     to_wire,
 )
@@ -58,9 +56,6 @@ def test_response_helpers():
     assert not is_hello_ready(
         {"type": "hello_response", "payload": {"status": "booting"}}
     )
-    assert ack_matches({"type": "ack", "id": "cmd-1"}, "cmd-1")
-    assert not ack_matches({"type": "ack", "id": "cmd-1"}, "cmd-2")
-    assert nack_matches({"type": "nack", "id": "cmd-1"}, "cmd-1")
     assert nack_error_code({"type": "nack", "payload": {"error": "busy"}}) == "busy"
     assert nack_error_code({"type": "ack"}) is None
 

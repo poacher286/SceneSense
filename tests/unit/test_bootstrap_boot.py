@@ -723,6 +723,30 @@ def test_metrics_emit_resets_window(boot):
     assert s["ticks"] == 0 and s["drops"] == 0
 
 
+def test_first_metrics_window_starts_at_loop(monkeypatch):
+    # Scan batch 2 #10: CaptureMetrics is built in Bootstrap.__init__; config
+    # load + AI init elapse before the capture loop starts. start() must
+    # re-anchor the window — otherwise the first metrics line's fps divides
+    # all that startup time into the ticks. Simulate elapsed startup by
+    # rewinding _window_start, then check start() resets it.
+    monkeypatch.setattr("app.capture.capture.MSS", _FakeMss)
+    monkeypatch.setattr("app.capture.monitor.MSS", _FakeMss)
+    monkeypatch.setattr(
+        "app.ai.ai_engine.AIEngine.on_frame_captured", lambda self, frame: None
+    )
+    _quiet_console_handlers()
+    app = Bootstrap()
+    rewound = time.monotonic() - 60.0
+    app._metrics._window_start = rewound
+    app.start()
+    _quiet_console_handlers()
+    try:
+        # Reset at start(): the window begins at the loop, not 60 s ago.
+        assert app._metrics._window_start > rewound + 1.0
+    finally:
+        app.stop()
+
+
 def test_ai_keeps_up_at_configured_fps(boot, monkeypatch):
     # The <500 ms quorum criterion needs the AI consumer to keep pace with
     # capture at the configured fps: 3 votes at 10 fps = 0.3 s.

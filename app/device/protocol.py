@@ -93,22 +93,6 @@ def is_hello_ready(msg) -> bool:
     )
 
 
-def ack_matches(msg, message_id) -> bool:
-    return (
-        isinstance(msg, dict)
-        and msg.get("type") == "ack"
-        and msg.get("id") == message_id
-    )
-
-
-def nack_matches(msg, message_id) -> bool:
-    return (
-        isinstance(msg, dict)
-        and msg.get("type") == "nack"
-        and msg.get("id") == message_id
-    )
-
-
 def nack_error_code(msg) -> str | None:
     if not isinstance(msg, dict) or msg.get("type") != "nack":
         return None

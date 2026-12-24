@@ -50,7 +50,7 @@ def test_exc_info_is_forwarded():
     try:
         raise ValueError("boom")
     except ValueError:
-        logger.error("failed", exc_info=True)  # noqa: G201 — pins the .error exc_info passthrough (_log path); .exception delegates to stdlib and would not pin it
+        logger.error("failed", exc_info=True)  # noqa: G201 — pins the .error exc_info passthrough (_log path)
     assert capture.records[-1].exc_info is not None
 
 
@@ -70,6 +70,31 @@ def test_legacy_extra_dict_lands_on_record():
     assert capture.records[-1].extra == {"k": "v"}
 
 
+def test_critical_follows_d1_convention():
+    # Scan batch 2 #11: critical/exception named the parameter "message", so a
+    # flat message= extra raised TypeError (duplicate argument) instead of
+    # being dropped as a reserved key like every other level.
+    logger, capture = _logger_with_capture("test.logger.critd1")
+    logger.critical("fmt %s", "v", message="shadow")
+    record = capture.records[-1]
+    assert record.levelno == logging.CRITICAL
+    assert record.getMessage() == "fmt v"
+
+
+def test_exception_routes_through_log_with_exc_info():
+    # exception() bypassed _log: reserved-key extras went straight to stdlib
+    # and the parameter collided with flat message= extras.
+    logger, capture = _logger_with_capture("test.logger.excd1")
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        logger.exception("failed", message="shadow")
+    record = capture.records[-1]
+    assert record.levelno == logging.ERROR
+    assert record.getMessage() == "failed"
+    assert record.exc_info is not None
+
+
 def test_formatters_render_method_and_duration():
     logger, capture = _logger_with_capture("test.logger.render")
     logger.info("frame done", duration_ms=12.5, method="capture_once")
@@ -87,7 +112,7 @@ def test_json_formatter_renders_exc_info():
     try:
         raise ValueError("boom")
     except ValueError:
-        logger.error("failed", exc_info=True)  # noqa: G201 — pins the .error exc_info passthrough (_log path); .exception delegates to stdlib and would not pin it
+        logger.error("failed", exc_info=True)  # noqa: G201 — pins the .error exc_info passthrough (_log path)
     record = capture.records[-1]
     payload = json.loads(JsonFormatter().format(record))
     assert "ValueError: boom" in payload["stack_trace"]

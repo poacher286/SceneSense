@@ -1,13 +1,11 @@
 """Transport tests (issue #19): simulated canned device + injected-factory serial."""
 
 from app.device.protocol import (
-    ack_matches,
     build_activate,
     build_heartbeat,
     build_hello,
     is_hello_ready,
     nack_error_code,
-    nack_matches,
     parse_message,
     to_wire,
 )
@@ -25,7 +23,7 @@ def test_simulated_activate_returns_ack_same_id():
     t = SimulatedTransport()
     t.write_line(to_wire(build_activate("cmd-2", "pine", 35, 2.0)))
     resp = parse_message(t.read_line(0.2))
-    assert ack_matches(resp, "cmd-2")
+    assert resp == {"id": "cmd-2", "type": "ack"}
 
 
 def test_simulated_heartbeat_returns_heartbeat_response():
@@ -39,7 +37,7 @@ def test_simulated_transport_nacks_invalid_json():  # Review Focus #5
     t = SimulatedTransport()
     t.write_line("garbage{")
     resp = parse_message(t.read_line(0.2))
-    assert nack_matches(resp, resp["id"]) and nack_error_code(resp) == "invalid_json"
+    assert resp["type"] == "nack" and nack_error_code(resp) == "invalid_json"
 
 
 def test_simulated_read_line_timeout_returns_none():
@@ -96,3 +94,25 @@ def test_serial_transport_buffers_partial_lines():
     assert t.read_line(0.05) is None  # fragment buffered, nothing complete yet
     assert t.read_line(0.05) == '{"id":"cmd-1","type":"ack"}\n'
     assert t.read_line(0.05) is None  # exhausted
+
+
+def test_serial_transport_drops_overlong_newline_less_buffer():
+    # Scan batch 2 #8: readline() returns on TIMEOUT too, not just at the
+    # delimiter — newline-less noise from a stuck port would ratchet _buf
+    # forever. Protocol lines are short JSON; an overlong newline-less
+    # partial line is garbage — drop it so memory stays bounded.
+    class NoiseSerial:
+        def __init__(self, port, baudrate, timeout):
+            self.timeout = timeout
+            self.queue = [b"x" * 600] * 4 + [b"y\n"]
+
+        def readline(self):
+            return self.queue.pop(0) if self.queue else b""
+
+        def close(self):
+            pass
+
+    t = SerialTransport("COM3", serial_factory=NoiseSerial)
+    for _ in range(4):
+        assert t.read_line(0.05) is None  # noise fragments never form a line
+    assert t.read_line(0.05) == "y\n"  # buffer was dropped; next line is clean

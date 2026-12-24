@@ -101,9 +101,9 @@ class Logger:
         """Log ERROR level message."""
         self._log(logging.ERROR, msg, *args, **extra)
 
-    def critical(self, message: str, **extra):
+    def critical(self, msg: str, *args, **extra):
         """Log CRITICAL level message."""
-        self._log(logging.CRITICAL, message, **extra)
+        self._log(logging.CRITICAL, msg, *args, **extra)
 
     def _log(self, level_num: int, msg: str, *args, **extra):
         """Internal log method with timing and formatting."""
@@ -125,9 +125,10 @@ class Logger:
             extra=record_extra or None,
         )
 
-    def exception(self, message: str, **extra):
+    def exception(self, msg: str, *args, **extra):
         """Log exception with full stack trace."""
-        self.logger.exception(message, **extra)
+        extra["exc_info"] = True
+        self._log(logging.ERROR, msg, *args, **extra)
 
     def timeit(self, operation_name: str, level: int = logging.INFO):
         """Context manager for timing operations.

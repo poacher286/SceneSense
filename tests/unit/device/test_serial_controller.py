@@ -238,6 +238,17 @@ def test_malformed_event_warns_and_enqueues_nothing(make_controller):
     assert spy.warnings
 
 
+def test_unhashable_scent_warns_and_never_raises(make_controller):
+    # Scan batch 2 #7: SCENT_TO_CARTRIDGE.get() on a non-hashable scent
+    # raised TypeError on the AI thread — the "never raises" contract above
+    # on_scent_triggered. Direct call: bus dispatch is best-effort and would
+    # swallow the raise.
+    _, engine, spy = make_controller()
+    engine.on_scent_triggered(_scent(["Pine"]))  # must not raise
+    assert engine._queue.empty()
+    assert any("non-string scent" in w for w in spy.warnings)
+
+
 # --- Task 5: port thread (handshake gate, retries, heartbeat, lifecycle) ---
 
 

@@ -3,17 +3,33 @@ import sys
 from app.bootstrap import Bootstrap
 from config.loader import ConfigError
 
+# Mirrors initialize_logger's level_map keys (bootstrap.py); a level added
+# there but missing here would warn "unknown" and drop the CLI override.
+_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+
+
+def _parse_log_level(argv: list[str]) -> str | None:
+    """-l/--level value, or None to let initialize_logger fall back to
+    logging_config.level (CLI > config > default). enumerate, not index():
+    index() finds the FIRST occurrence. A flag-shaped value ("-l
+    --dashboard") is not a level — warn and defer. Unknown levels warn too:
+    initialize_logger would silently default them to INFO."""
+    level = None
+    for i, arg in enumerate(argv):
+        if arg not in ("-l", "--level"):
+            continue
+        value = argv[i + 1] if i + 1 < len(argv) else None
+        if value is None or value.startswith("-"):
+            print(f"warning: {arg} requires a level value", file=sys.stderr)
+        elif value.upper() not in _LEVELS:
+            print(f"warning: unknown log level {value!r}; ignoring", file=sys.stderr)
+        else:
+            level = value
+    return level
+
 
 def main():
-    # Parse log level from command line if provided; None lets
-    # initialize_logger fall back to logging_config.level (CLI > config > default).
-    log_level = None
-    for arg in sys.argv[1:]:
-        if arg in ("-l", "--level"):
-            idx = sys.argv.index(arg) + 1
-            if idx < len(sys.argv):
-                log_level = sys.argv[idx]
-
+    log_level = _parse_log_level(sys.argv[1:])
     app = Bootstrap(log_level=log_level)
     try:
         app.start()
