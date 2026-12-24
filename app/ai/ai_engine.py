@@ -38,7 +38,8 @@ class AIEngine:
     and stabilizes via SceneStabilizer to publish StableSceneDetectedEvent.
 
     Event flow:
-        FrameCaptured → AI Inference → SceneDetectedEvent(scene=..., confidence=..., scores=...)
+        frame (direct callback from the bootstrap ai loop, never on the bus)
+            → AI Inference → SceneDetectedEvent(scene=..., confidence=..., scores=...)
                                    ↓
                     [Scene Stabilizer subscribes]
                                    ↓
