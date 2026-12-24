@@ -6,6 +6,37 @@
 
 ---
 
+# Current State (2026-12-24)
+
+What actually ships today:
+
+- **`Logger` wrapper** (`app/logger/logger.py`) over stdlib `logging`. Each
+  module logger (`app.<pkg>.<module>`) gets one colorized console handler
+  (`ConsoleFormatter`); module loggers default to INFO, the bootstrap logger
+  takes `logging_config.level` (CLI `-l` overrides). Raising the level to
+  DEBUG therefore affects the bootstrap logger only — module loggers stay at
+  INFO.
+- **One shared file handler.** `setup_file_logging(file_output)` attaches a
+  single `_RotatingFileHandler` to the ROOT logger; every record reaches it by
+  propagation, so exactly one handler ever writes `<file_output>/app.log` —
+  no per-logger file handlers to race on rotation. Called by
+  `Bootstrap.initialize_logger` with `logging_config.file_output` (default
+  `logs/scenesense/`). Re-pointing replaces the previous handler instead of
+  silently keeping the old directory; a directory that cannot be created logs
+  ERROR and boot continues console-only.
+- **File content:** JSON lines (`JsonFormatter`) — `time`, `level`, `module`,
+  `message`, plus `method` / `duration_ms` extras and `exception_type` +
+  `stack_trace` on exc_info records. **Rotation:** 10 MB per file, 5 backups
+  (`app.log.1` … `app.log.5`).
+
+**Everything below describes the Phase-1 vision** — per-module log files,
+daily rotation with compressed archives, correlation IDs, structlog, remote
+logging. None of it is implemented. In particular the "Directory Structure"
+section's per-module `logs/*.log` layout never shipped; the shipped layout is
+the single `app.log` described above.
+
+---
+
 # Table of Contents
 
 1. Purpose
