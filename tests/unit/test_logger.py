@@ -357,6 +357,27 @@ class TestTimingContextManager:
         assert len(completed) == 1
         assert completed[0].levelno == logging.DEBUG
 
+    def test_timeit_failure_carries_traceback(self, caplog):
+        """T3: the failure line logged the exception type name as an extra no
+        formatter reads; exc_info must reach the record so JsonFormatter can
+        render exception_type + stack_trace."""
+        logger = Logger(level=logging.DEBUG)
+
+        with (
+            caplog.at_level(logging.DEBUG),
+            pytest.raises(ZeroDivisionError),
+            logger.timeit("failing_op"),
+        ):
+            raise ZeroDivisionError("boom")
+
+        failed = [r for r in caplog.records if "Operation failed" in r.getMessage()]
+        assert len(failed) == 1
+        # The record must carry the exception so JsonFormatter renders the
+        # traceback; today exc_info arrives as False → neither key exists.
+        parsed = json.loads(JsonFormatter().format(failed[0]))
+        assert parsed.get("exception_type") == "ZeroDivisionError"
+        assert "ZeroDivisionError" in parsed.get("stack_trace", "")
+
 
 class TestCrashReporter:
     """Test crash report generation functionality."""

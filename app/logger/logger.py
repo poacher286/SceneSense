@@ -181,7 +181,9 @@ class Logger:
                     self.error_func(
                         f"Operation failed: {self.name} after {duration_ms:.2f} ms",
                         method=operation_name,
-                        exc_type=exc_type.__name__,
+                        # exc_info reaches JsonFormatter's stack_trace; the
+                        # old exc_type extra was read by no formatter (T3).
+                        exc_info=(exc_type, exc_val, exc_tb),
                     )
                 return False
 
@@ -265,9 +267,3 @@ class _RotatingFileHandler(logging.handlers.RotatingFileHandler):
         super().__init__(
             filename, mode="a", maxBytes=maxBytes, backupCount=backupCount, **kwargs
         )
-
-
-# Convenience functions for direct logging calls
-def get_logger(name: str = "scenesense", level: int = logging.INFO) -> Logger:
-    """Get or create a logger instance."""
-    return Logger(name, level)
