@@ -6,7 +6,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from app.logger.logger import Logger
 
@@ -160,13 +160,8 @@ class EventBus:
 
         # Log event if DEBUG level enabled
         if self.logger.level <= logging.DEBUG:
-            method = (
-                getattr(self, "_last_method", "unknown")
-                if hasattr(self, "_last_method")
-                else "unknown"
-            )
             self.logger.debug(
-                f"Event '{event_name}' published to {len(subscribers)} subscriber(s) - {publish_time_ms:.3f}ms ({method})",
+                f"Event '{event_name}' published to {len(subscribers)} subscriber(s) - {publish_time_ms:.3f}ms",
                 extra={
                     "event_name": event_name,
                     "subscribers_count": len(subscribers),
@@ -188,7 +183,8 @@ class EventBus:
             highest_count_event = None
 
             for name, metrics in self._metrics.items():
-                events[name] = metrics
+                # Frozen copy: history entries must not alias live metrics
+                events[name] = replace(metrics)
                 total_events += metrics.publish_count
                 if len(name) > len(longest_name):
                     longest_name = name
@@ -250,7 +246,7 @@ class EventBus:
     def metrics(self) -> dict[str, EventMetrics]:
         """Get copy of current metrics dictionary."""
         with self._lock:
-            return dict(self._metrics) if hasattr(self, "_metrics") else {}
+            return dict(self._metrics)
 
 
 # Store in module level for easy access

@@ -112,6 +112,19 @@ def test_snapshot_reports_totals_and_highest():
     assert set(snap.events) == {"A", "B"}
 
 
+def test_snapshot_history_entries_do_not_alias_live_metrics():
+    # get_metrics_snapshot stored the live EventMetrics objects, so every
+    # history entry aliased current values and "history" could never show a
+    # trend. Entries must freeze at snapshot time.
+    bus = _bus()
+    bus.subscribe("A", lambda d: None)
+    bus.publish("A", {})
+    first = bus.get_metrics_snapshot()
+    bus.publish("A", {})
+    assert first.events["A"].publish_count == 1
+    assert bus.get_metrics_snapshot().events["A"].publish_count == 2
+
+
 def test_unsubscribe_removes_subscriber():
     bus = _bus()
     calls = []

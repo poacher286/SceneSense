@@ -11,8 +11,6 @@ from app.logger.crash_reporter import get_crash_reporter
 from app.logger.logger import Logger
 from config.loader import ConfigLoader
 
-# Optional stabilizer import (lazy-loaded, doesn't break if missing)
-
 
 class Bootstrap:
     def __init__(self, log_level: str | None = None):
@@ -113,35 +111,13 @@ class Bootstrap:
 
         level_num = level_map.get(effective_level.upper(), logging.INFO)
 
-        # Create Logger with the determined level
-        self.logger = Logger(level=level_num)
-
-        # Ensure log directory exists for file output
-        try:
-            import os
-
-            log_dir = self.config.get("logging_config", {}).get(
-                "file_output", "logs/scenesense"
-            )
-            os.makedirs(log_dir, exist_ok=True)
-            # Update logger's file handler path after directory creation
-            if self.logger.logger.handlers:
-                for handler in self.logger.logger.handlers:
-                    if hasattr(handler, "baseFilename"):
-                        try:
-                            from pathlib import Path
-
-                            new_path = Path(log_dir) / os.path.basename(
-                                handler.baseFilename
-                            )
-                            handler.baseFilename = str(new_path)
-                        except (OSError, ValueError):
-                            # Keep existing path if can't update it
-                            pass  # Log handled by outer except block
-        except OSError as e:
-            self.logger.error(
-                f"Failed to create or configure log directory {log_dir}: {e}"
-            )
+        # file_output routes the file handler at construction (T2-1: it used
+        # to mutate baseFilename after the stream opened, so records kept
+        # landing at the default path until rotation reopened the handler)
+        log_dir = self.config.get("logging_config", {}).get(
+            "file_output", "logs/scenesense"
+        )
+        self.logger = Logger(level=level_num, file_output=log_dir)
 
         self.logger.info("Logger initialized with level: %s", effective_level)
 

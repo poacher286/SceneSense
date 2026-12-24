@@ -53,17 +53,25 @@ class Logger:
     }
     RESET = colorama.Style.RESET_ALL
 
-    def __init__(self, name: str = "scenesense", level: int = logging.INFO):
+    def __init__(
+        self,
+        name: str = "scenesense",
+        level: int = logging.INFO,
+        file_output: str | None = None,
+    ):
         """
         Initialize the logger.
 
         Args:
             name: Logger name (module path)
             level: Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+            file_output: Directory for the rotating log file (default
+                "logs/scenesense"); routed at construction, T2-1.
         """
         # Store level and name BEFORE calling _setup_handlers
         self.name = name
         self.level = level
+        self.file_output = file_output or "logs/scenesense"
 
         self.logger = logging.getLogger(name)
         self.logger.setLevel(level)
@@ -83,7 +91,7 @@ class Logger:
 
         # File handler for rotating logs
         try:
-            log_file = "logs/scenesense/app.log"
+            log_file = os.path.join(self.file_output, "app.log")
             os.makedirs(os.path.dirname(log_file), exist_ok=True)
             file_handler = _RotatingFileHandler(
                 log_file, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
@@ -173,7 +181,9 @@ class Logger:
                     self.error_func(
                         f"Operation failed: {self.name} after {duration_ms:.2f} ms",
                         method=operation_name,
-                        exc_type=exc_type.__name__,
+                        # exc_info reaches JsonFormatter's stack_trace; the
+                        # old exc_type extra was read by no formatter (T3).
+                        exc_info=(exc_type, exc_val, exc_tb),
                     )
                 return False
 
@@ -257,9 +267,3 @@ class _RotatingFileHandler(logging.handlers.RotatingFileHandler):
         super().__init__(
             filename, mode="a", maxBytes=maxBytes, backupCount=backupCount, **kwargs
         )
-
-
-# Convenience functions for direct logging calls
-def get_logger(name: str = "scenesense", level: int = logging.INFO) -> Logger:
-    """Get or create a logger instance."""
-    return Logger(name, level)
