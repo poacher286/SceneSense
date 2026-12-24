@@ -61,7 +61,7 @@
 
 The Screen Capture module is the **entry point** of the SceneSense pipeline.
 
-Its responsibility is to continuously capture frames from the user's display and publish them to the Event Bus.
+Its responsibility is to continuously capture frames from the user's display and hand them to the AI pipeline.
 
 The Capture module **does not perform AI inference or make decisions**. Its only responsibility is to provide high-quality frames efficiently.
 
@@ -74,8 +74,19 @@ Capture
 
 ↓
 
-FrameCapturedEvent
+LatestFrameSlot
+
+↓
+
+AIEngine (direct call)
 ```
+
+**Superseded design note:** the design sections below describe the original
+`FrameCapturedEvent`-to-Event-Bus delivery. What ships instead: capture
+thread → `LatestFrameSlot` → ai thread → `AIEngine.on_frame_captured`
+(direct call). Frames never ride the event bus, and the `FrameCaptured`
+dataclass has been removed as dead code. The rest of this document (backend
+selection, failure recovery, testing) remains valid guidance.
 
 ---
 
@@ -110,7 +121,7 @@ The module must:
 
 | Requirement | Target |
 |-------------|--------|
-| Capture Rate | 5 FPS (default) |
+| Capture Rate | 10 FPS (default) |
 | Capture Latency | < 50 ms |
 | Memory Usage | < 100 MB |
 | CPU Usage | < 10% (typical desktop) |
