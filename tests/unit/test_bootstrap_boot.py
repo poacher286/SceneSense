@@ -774,3 +774,94 @@ def test_initialize_crash_reporter_precreates_at_repo_root_seam(tmp_path, monkey
     app.initialize_crash_reporter()
     assert (repo_root / "logs" / "crash_reports").is_dir()
     assert not (tmp_path / "logs").exists()  # CWD untouched
+
+
+# -- device-bound config bounds: the firmware duration cap --------------------
+
+
+class _WarningSpy:
+    """Records warning() calls; matches the house Logger's %s formatting."""
+
+    def __init__(self):
+        self.warnings = []
+
+    def warning(self, msg, *args):
+        self.warnings.append(msg % args if args else msg)
+
+
+def _app_with_config(config):
+    app = Bootstrap()
+    spy = _WarningSpy()
+    app.logger = spy
+    app.config = config
+    return app, spy
+
+
+def test_device_bound_config_warns_on_mapping_duration_over_cap():
+    # An over-cap duration passes loader validation (> 0) but the firmware
+    # nacks invalid_duration — without a startup warning, boot looks healthy
+    # while no scent ever fires.
+    app, spy = _app_with_config(
+        {
+            "decision": {
+                "default_duration": 2.5,
+                "scene_mappings": {"Rain": {"scent": "Petrichor", "duration": 15}},
+            }
+        }
+    )
+    app._warn_device_bound_config()
+    assert len(spy.warnings) == 1
+    assert "decision.scene_mappings.Rain.duration=15" in spy.warnings[0]
+    assert "MAX_DURATION_S=10" in spy.warnings[0]
+
+
+def test_device_bound_config_warns_on_default_duration_over_cap():
+    app, spy = _app_with_config(
+        {
+            "decision": {
+                "default_duration": 12,
+                # No per-mapping duration: the fallback is what fires.
+                "scene_mappings": {"Forest": {"scent": "Pine"}},
+            }
+        }
+    )
+    app._warn_device_bound_config()
+    assert len(spy.warnings) == 1
+    assert "decision.default_duration=12" in spy.warnings[0]
+
+
+def test_device_bound_config_at_cap_is_quiet():
+    # Firmware rejects durationS > MAX_DURATION_S, so exactly 10 is fine.
+    app, spy = _app_with_config(
+        {
+            "decision": {
+                "default_duration": 10,
+                "scene_mappings": {"Snow": {"scent": "ColdMint", "duration": 10}},
+            }
+        }
+    )
+    app._warn_device_bound_config()
+    assert spy.warnings == []
+
+
+def test_device_bound_config_shipped_defaults_are_quiet():
+    from config.loader import ConfigLoader
+
+    app, spy = _app_with_config(ConfigLoader().load())
+    app._warn_device_bound_config()
+    assert spy.warnings == []
+
+
+def test_start_warns_on_device_bound_config(boot, monkeypatch, caplog):
+    # Wiring: start() must call the check — a method nobody calls is dead code.
+    from config.loader import ConfigLoader
+
+    bad = ConfigLoader().load()
+    bad["decision"]["default_duration"] = 15
+    monkeypatch.setattr(ConfigLoader, "load", lambda self: bad)
+    with caplog.at_level(logging.WARNING):
+        boot()
+    assert any(
+        r.levelno >= logging.WARNING and "MAX_DURATION_S" in r.getMessage()
+        for r in caplog.records
+    )
