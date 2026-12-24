@@ -59,23 +59,6 @@ class CrashReporter:
             self.logger.warning(f"Failed to capture config snapshot: {e}")
             return {}
 
-    def _get_state_snapshot(self):
-        """Capture current application state snapshot."""
-        state = {
-            "thread_count": sum(1 for _ in sys._current_frames()),
-            "memory_info": getattr(sys, "getsizeof", None),
-        }
-
-        # Try to get memory usage if available (best-effort: absent on Windows)
-        with contextlib.suppress(Exception):
-            state["memory_kb"] = (
-                os.sysconf("SC_PAGE_SIZE") * os.memusage()
-                if hasattr(os, "memusage")
-                else None
-            )
-
-        return state
-
     def report_crash(
         self, exception: Exception | None = None, message: str = ""
     ) -> dict | None:
@@ -181,33 +164,3 @@ def get_crash_reporter(logger: Logger | None = None) -> CrashReporter:
     if _crash_reporter_instance is None:
         _crash_reporter_instance = CrashReporter(logger=logger)
     return _crash_reporter_instance
-
-
-def setup_crash_handler(
-    exception_handler: Exception | None = None, logger: Logger | None = None
-):
-    """
-    Set up a crash handler that generates reports and exits gracefully.
-
-    Args:
-        exception_handler: Custom exception to handle (optional)
-        logger: Logger instance to use (optional)
-    """
-    reporter = get_crash_reporter(logger=logger)
-    crash_info = reporter.report_exception(exception=exception_handler)
-
-    if crash_info:
-        print(f"\n{'=' * 60}")
-        print("CRASH DETECTED - Report generated")
-        print(f"{'=' * 60}")
-        print(f"Exception Type: {crash_info['exception_type']}")
-        print(f"Message: {crash_info['exception_message'][:100]}...")
-        print(
-            f"Report saved to: {Path('logs/crash_reports') / crash_info.get('_filename', 'N/A')!s}"
-        )
-        print(f"{'=' * 60}\n")
-
-    # Exit with error code for CI/pipeline detection
-    import sys
-
-    sys.exit(1) if exception_handler else None  # type: ignore[func-returns-value]
