@@ -74,8 +74,10 @@ class SceneStabilizer:
         """Feed one frame's per-label score vector (SS-011).
 
         Args:
-            scores: {label: probability} from AIEngine.predict_scene. None and
-                malformed feeds are skipped — they never advance the window.
+            scores: {label: probability} from AIEngine.predict_scene. None,
+                non-dict and empty feeds are skipped — they never advance the
+                window. Values are not type-checked here: garbage values
+                surface as TypeErrors downstream (the AI contract is floats).
 
         Returns:
             StableSceneDetectedEvent when the active set changes, or on a
