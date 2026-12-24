@@ -5,8 +5,9 @@ from config.loader import ConfigError
 
 
 def main():
-    # Parse log level from command line if provided
-    log_level = "INFO"  # default
+    # Parse log level from command line if provided; None lets
+    # initialize_logger fall back to logging_config.level (CLI > config > default).
+    log_level = None
     for arg in sys.argv[1:]:
         if arg in ("-l", "--level"):
             idx = sys.argv.index(arg) + 1

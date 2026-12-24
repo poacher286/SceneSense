@@ -412,6 +412,34 @@ def test_main_keyboard_interrupt_stops_cleanly(monkeypatch):
     assert created[0].stopped is True
 
 
+def test_main_defers_log_level_to_config_without_cli_flag(monkeypatch):
+    # Scan T1-1: main.py hardcoded "INFO", so initialize_logger's config
+    # branch (logging_config.level) was unreachable from python -m app.main
+    # — a documented knob, silently ignored.
+    import app.main
+
+    seen = []
+
+    class _App:
+        def __init__(self, log_level=None):
+            seen.append(log_level)
+
+        def start(self):
+            pass
+
+        def run_forever(self):
+            pass
+
+    monkeypatch.setattr("app.main.Bootstrap", _App)
+    monkeypatch.setattr(sys, "argv", ["main.py"])
+    app.main.main()
+    assert seen == [None]  # None = bootstrap falls back to logging_config.level
+
+    monkeypatch.setattr(sys, "argv", ["main.py", "-l", "DEBUG"])
+    app.main.main()
+    assert seen == [None, "DEBUG"]  # CLI flag still wins
+
+
 def test_run_forever_waits_in_slices_so_ctrl_c_is_deliverable(boot, monkeypatch):
     # Manual smoke 2026-12-10 (checklist item 3): Ctrl+C in a real terminal did
     # nothing and logs kept printing. On Windows, CPython raises
