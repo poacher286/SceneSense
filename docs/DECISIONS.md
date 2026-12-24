@@ -5,6 +5,42 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-015 — Settings-UI coverage is a deliberate 4-field subset; the rest of the config surface stays YAML/env-managed
+
+**Date:** 2026-12-24. **Status:** owner ruling ("intentional") on the
+settings-UI coverage question raised by the post-ship improvement scan; no
+issue exists — this entry and its PR are the tracking record (D-014 approach).
+
+**Decision.** The settings window (`python -m app.ui`) deliberately exposes
+exactly four fields — serial port, monitor, capture FPS, simulation mode —
+and `ConfigLoader.save_overlay` replaces the whole of `config.local.yaml`
+with exactly those keys. This is the documented minimal surface (TASKS.md
+#11 "Configuration UI (Minimal)"), **not** under-coverage to be fixed. The
+remaining config surface (`capture_max_side`, `capture_backend`, `protocol`,
+`ai_model`, `sink_labels`, `logging_config`, `stabilizer`, `decision`) is
+managed through `config.yaml` / `config.local.yaml` / `SCENESENSE_*` env
+overrides per CONFIGURATION.md.
+
+**Why.** The UI serves the deploy-time hardware/setup toggles people change
+per machine; everything else is a tuning or developer knob that already has
+validation, docs, and an env-override path. Whole-file replace is deliberate
+("never append — stale keys must not linger"; the UI is the local overlay's
+sole writer — `save_overlay` docstring). Disclosed consequence: manual
+`config.local.yaml` edits to non-UI keys are wiped on the next UI save —
+such keys belong in `config.yaml` or the environment instead.
+
+**Reopen if.** (1) The owner decides the UI should grow fields — the natural
+next candidates (custom scent-mapping UI, user profiles) were already moved
+to Phase 3 by the D-008 scope disposition; (2) whole-file replacement causes
+real data-loss complaints, at which point merge-write semantics become the
+question instead of coverage.
+
+**Related:** TASKS.md #11 (the 4-field scope), CONFIGURATION.md (load order,
+env overrides), `config/loader.py::save_overlay` (replace semantics), D-008
+(Phase 2 scope dispositions).
+
+---
+
 ## D-014 — GPU-path failure falls back to CPU once per run; recognition survives GPU glitches
 
 **Date:** 2026-12-23. **Status:** owner ruling via decision dialog (option B
