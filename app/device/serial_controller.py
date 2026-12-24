@@ -301,6 +301,10 @@ class SerialController:
                 return False
             resp = self._wait_for(_ACK_NACK, self._timeout_s, msg_id)
             if resp is None:
+                if self._transport is None:
+                    # Link died mid-wait (_wait_for disconnected): burn no
+                    # more attempts on it — fall through to reconnect+resend.
+                    break
                 continue  # timeout: retry with the same id
             if resp.get("type") == "ack":
                 self._logger.info("activate %s acknowledged", msg_id)
@@ -357,6 +361,11 @@ class SerialController:
             self._logger.debug("heartbeat %s acknowledged", msg["id"])
 
     def _write(self, msg) -> bool:
+        if self._transport is None:
+            # Disconnected mid-cycle (e.g. _wait_for's read-error path):
+            # callers fall through to their reconnect paths instead of
+            # dereferencing None — AttributeError would escape _IO_ERRORS.
+            return False
         try:
             self._transport.write_line(to_wire(msg))
             return True
