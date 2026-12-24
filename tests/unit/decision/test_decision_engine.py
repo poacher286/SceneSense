@@ -977,7 +977,10 @@ def test_beach_fire_dual_scent_fires_both(make_engine):
 def test_cave_rain_shared_petrichor_cooldown_and_refire(make_engine):
     # D-012: Cave shares Rain's Petrichor. The cooldown keys on SCENT, not
     # scene: Rain's fire anchors Petrichor, Cave's fire is suppressed and
-    # pends; once the cooldown lifts it re-fires through the direct channel.
+    # pends; the second event re-lists Cave in `entered`, so it re-fires
+    # through the entered-transition path, which consumes the pended entry.
+    # The direct channel (_reevaluate_pending, no re-listing) is covered by
+    # test_suppressed_secondary_pends_and_refires_later.
     # SS-012 mechanics under test — not reimplemented here.
     e = make_engine()
     e.bus.publish(
