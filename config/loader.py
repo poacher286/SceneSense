@@ -212,8 +212,10 @@ def _validate(config: dict) -> None:
         )
 
     port = config["serial_port"]
-    if port is not None and not isinstance(port, str):
-        raise ConfigError(f"serial_port: must be a string or null (got {port!r})")
+    if port is not None and (not isinstance(port, str) or not port.strip()):
+        raise ConfigError(
+            f"serial_port: must be a non-empty string or null (got {port!r})"
+        )
 
     simulation = config["simulation"]
     if not isinstance(simulation, bool):

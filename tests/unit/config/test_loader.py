@@ -85,6 +85,8 @@ BAD_CASES = [
     ({"capture_fps": "fast"}, "capture_fps"),
     ({"capture_fps": True}, "capture_fps"),  # bool must not pass as int
     ({"serial_port": 5}, "serial_port"),
+    ({"serial_port": ""}, "serial_port"),  # empty string is not a valid port
+    ({"serial_port": "   "}, "serial_port"),  # whitespace-only likewise
     ({"ai_model": ""}, "ai_model"),
     ({"logging_config": "loud"}, "logging_config"),  # section must be a mapping
     ({"logging_config": {"level": "VERBOSE"}}, "level"),
