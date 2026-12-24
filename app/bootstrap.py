@@ -341,9 +341,14 @@ class Bootstrap:
         """Grab + resize at capture_fps into the drop-oldest slot (SS-010)."""
         interval = 1.0 / max(1, self.config.get("capture_fps", 10))
         deadline = time.perf_counter() + interval
+        # Tier 2 anti-spam: a sustained capture failure (monitor gone, backend
+        # dead) would log at capture rate; log once per failure episode and
+        # re-arm on the next successful grab.
+        failure_logged = False
         while not self._stop_event.is_set():
             try:
                 frame = self.capture.capture_once()
+                failure_logged = False
                 # stop landing mid-grab can still stray; stop-aware put keeps
                 # a stopped pipeline from feeding the AI thread (SS-005 I-1).
                 if (
@@ -353,7 +358,9 @@ class Bootstrap:
                 ):
                     self._metrics.record_drop()
             except Exception:
-                self.logger.exception("Pipeline iteration failed")
+                if not failure_logged:
+                    failure_logged = True
+                    self.logger.exception("Pipeline iteration failed")
             self._metrics.record_loop()
             now = time.perf_counter()
             if now - self._last_metrics_emit >= self._metrics_interval:

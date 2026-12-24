@@ -399,6 +399,29 @@ def test_stop_is_idempotent_and_joins(make_controller_with_fake):
     assert fake.closes >= 1
 
 
+def test_handshake_honors_stop_event(make_controller_with_fake):
+    # Tier 2 teardown race: stop() joins the port thread with a 2 s budget,
+    # but the handshake retry loop can keep a full timeout cycle per attempt.
+    # A stop that lands before/during the loop must be honored between
+    # attempts — the wire stays silent.
+    _, engine, _, fake = make_controller_with_fake([])
+    engine._transport = fake  # materialized as _run would on first connect
+    engine._stop_event.set()
+    assert engine._handshake() is False
+    assert fake.written == []
+
+
+def test_send_command_honors_stop_event(make_controller_with_fake):
+    # Same race on the command path: with stop set, _send_command must not
+    # write, and must not run the reconnect+resend cycle that overruns
+    # stop()'s join budget.
+    _, engine, _, fake = make_controller_with_fake([])
+    engine._transport = fake
+    engine._stop_event.set()
+    assert engine._send_command(("pine", 35, 2.0)) is False
+    assert fake.written == []
+
+
 # --- connect-failure warning cadence (log hygiene) --------------------------
 
 

@@ -84,6 +84,10 @@ class AIEngine:
         self._predict_failed = (
             False  # log/report a predict-time failure once (D4 anti-spam)
         )
+        # Tier 2: preprocess (frame-class) and inference failures get SEPARATE
+        # one-shots — sharing one latch let a single bad frame silence a later
+        # sustained inference failure forever.
+        self._preprocess_failed = False
 
         if not self.scene_labels:
             self.logger.warning(
@@ -149,9 +153,10 @@ class AIEngine:
             # D4 anti-spam covers the predict path too: a deterministic failure
             # (e.g., an odd frame shape) would otherwise log + write a crash
             # report at capture rate. First occurrence only; later frames
-            # degrade silently to None.
-            if not self._predict_failed:
-                self._predict_failed = True
+            # degrade silently to None. Its own latch: inference failures
+            # below must not inherit this one (Tier 2).
+            if not self._preprocess_failed:
+                self._preprocess_failed = True
                 self.logger.error("AI prediction failed: %s", e)
                 self.crash_reporter.report_exception(e)
             return None
