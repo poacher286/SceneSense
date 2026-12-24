@@ -3,6 +3,8 @@ import sys
 from app.bootstrap import Bootstrap
 from config.loader import ConfigError
 
+# Mirrors initialize_logger's level_map keys (bootstrap.py); a level added
+# there but missing here would warn "unknown" and drop the CLI override.
 _LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
 
