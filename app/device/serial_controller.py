@@ -244,6 +244,10 @@ class SerialController:
     def _handshake(self) -> bool:
         attempts = 1 + self._retries
         for attempt in range(attempts):
+            # Tier 2 teardown: stop() joins the port thread with a 2 s budget;
+            # honoring the stop event between attempts keeps the cycle inside it.
+            if self._stop_event.is_set():
+                return False
             msg = build_hello(self._ids.next())
             self._logger.info(
                 "hello %s sent (handshake attempt %d/%d)",
@@ -272,6 +276,11 @@ class SerialController:
         msg_id = self._ids.next()
         attempts = 1 + self._retries
         for attempt in range(attempts):
+            # Tier 2 teardown: same stop-event budget as _handshake — a stop
+            # landing mid-cycle must not pay for another attempt (or the
+            # reconnect+resend below, which _handshake's guard now bounds).
+            if self._stop_event.is_set():
+                return False
             msg = build_activate(
                 msg_id, cartridge, intensity, duration
             )  # SAME id on retries

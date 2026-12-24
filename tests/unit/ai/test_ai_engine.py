@@ -271,6 +271,36 @@ def test_predict_failure_latches_logging(monkeypatch):
     assert len(reports) == 1
 
 
+def test_preprocess_latch_does_not_silence_inference_failure(monkeypatch):
+    # Tier 2 (shared latch): a frame-class preprocess failure and an inference
+    # failure must not share one one-shot. Today a single bad frame consumes
+    # _predict_failed, so a later sustained inference failure (model/device
+    # corruption) goes silent forever.
+    stub = _RecordingLogger()
+    ai = AIEngine(
+        None, config={"ai_model": "clip", "scene_labels": ["Forest"]}, logger=stub
+    )
+    reports = []
+    monkeypatch.setattr(
+        ai.crash_reporter, "report_exception", lambda e: reports.append(e)
+    )
+    _fake_bundle(monkeypatch, ai, [[0.0, 0.0]])
+    gray = np.zeros((4, 4), dtype=np.uint8)  # 2-D -> _preprocess raises
+    good = np.zeros((4, 4, 4), dtype=np.uint8)
+
+    assert ai.predict_scene(gray) is None  # preprocess failure -> log #1
+    assert ai.predict_scene(gray) is None  # its own latch: silent
+
+    def _boom(image):
+        raise RuntimeError("inference exploded")
+
+    monkeypatch.setattr(ai, "_classify", _boom)
+    assert ai.predict_scene(good) is None  # inference failure -> log #2
+    assert ai.predict_scene(good) is None  # its own latch: silent
+    assert len(stub.errors) == 2
+    assert len(reports) == 2
+
+
 def test_timeit_wraps_inference(monkeypatch):
     # D7: inference runs inside logger.timeit("ai_inference").
     stub = _StubLogger()

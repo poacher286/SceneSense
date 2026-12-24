@@ -282,6 +282,69 @@ def test_pipeline_survives_transient_capture_failure(boot, monkeypatch, caplog):
     app.stop()
 
 
+def test_sustained_capture_failure_logs_once(boot, monkeypatch, caplog):
+    # Tier 2 (mss spam): a capture that fails every tick (monitor unplugged,
+    # backend dead) must log the failure once per episode — not at capture
+    # rate. The first failure still logs (pinned above in the transient test).
+    from app.capture.capture import ScreenCapture
+
+    real_capture = ScreenCapture.capture_once
+    attempts = []
+
+    def failing_capture(self, *args, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            return real_capture(self, *args, **kwargs)  # Call 1 = boot diagnostics
+        raise OSError("monitor gone")
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", failing_capture)
+    with caplog.at_level(logging.ERROR):
+        app = boot()
+        time.sleep(0.6)
+    assert len(attempts) >= 3
+    assert app._capture_thread.is_alive()
+    failures = [
+        r for r in caplog.records if "Pipeline iteration failed" in r.getMessage()
+    ]
+    assert len(failures) == 1  # first failure logs; repeats stay silent
+    app.stop()
+
+
+def test_capture_failure_latch_resets_on_success(boot, monkeypatch, caplog):
+    # The latch is per-episode, not per-run: one transient failure must not
+    # silence a later sustained one.
+    from app.capture.capture import ScreenCapture
+
+    real_capture = ScreenCapture.capture_once
+    attempts = []
+
+    def scripted_capture(self, *args, **kwargs):
+        attempts.append(1)
+        n = len(attempts)
+        if n == 1:
+            return real_capture(self, *args, **kwargs)  # Call 1 = boot diagnostics
+        if n in (2, 3, 5):
+            raise OSError("blip")
+        return real_capture(self, *args, **kwargs)
+
+    monkeypatch.setattr(ScreenCapture, "capture_once", scripted_capture)
+    with caplog.at_level(logging.ERROR):
+        app = boot()
+        # Condition-wait for call 6 so call 5's log record has landed; the
+        # >= 5 floor below catches a machine too stalled to reach it.
+        deadline = time.monotonic() + 2.0
+        while len(attempts) < 6 and time.monotonic() < deadline:
+            time.sleep(0.02)
+    assert len(attempts) >= 5
+    failures = [
+        r for r in caplog.records if "Pipeline iteration failed" in r.getMessage()
+    ]
+    # Episode 1 (calls 2-3) logs once; call 4 succeeds and resets the latch;
+    # episode 2 (call 5) logs again. Unlatched code logs all three -> 3.
+    assert len(failures) == 2
+    app.stop()
+
+
 def test_stop_during_inflight_capture_skips_ai_feed(monkeypatch):
     # I-1: stop() landing while the pipeline is blocked in capture_once must
     # not let the in-flight iteration publish a stray detection. Patches are
