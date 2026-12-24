@@ -246,27 +246,21 @@ The application should verify the model before starting inference.
 
 # Configuration
 
-Default configuration files are located in:
+Configuration is loaded from the repository root (files resolve relative to
+the repository root, never the CWD):
 
 ```
-config/
+config.yaml            # shipped defaults; mirrors DEFAULT_CONFIG in code
 
-application.yaml
+config.local.yaml      # optional, gitignored; written by the settings UI
 
-capture.yaml
-
-ai.yaml
-
-decision.yaml
-
-scents.yaml
-
-device.yaml
-
-logging.yaml
+.env                   # optional; SCENESENSE_* environment variable overrides
 ```
 
-Users may modify these files without rebuilding the application.
+Load order: `DEFAULT_CONFIG` (code) ← `config.yaml` ← `config.local.yaml` ←
+`SCENESENSE_*` env overrides (env wins over everything). Users may modify
+these files without rebuilding the application. Full reference:
+`docs/implementation/CONFIGURATION.md`.
 
 ---
 
