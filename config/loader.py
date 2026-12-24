@@ -131,9 +131,10 @@ def _apply_env_overrides(config, env, logger):
                     f"{name}: must be true/false/1/0 for '{path}' (got {raw!r})"
                 )
         elif isinstance(default, int) or (default is None and path == "monitor_index"):
-            # monitor_index is the only None-defaulted leaf that is int-typed
-            # (strict-decimal per spec ruling — env can never set it to null);
-            # serial_port is None-defaulted but string-typed: env stays verbatim.
+            # shortcut: None-defaulted int coercion is hardcoded to
+            # monitor_index (serial_port is None-defaulted but string-typed —
+            # verbatim); add a per-key type map when a second None-defaulted
+            # int-typed key appears.
             if not _INT_RE.fullmatch(raw):
                 raise ConfigError(
                     f"{name}: must be an integer for '{path}' (got {raw!r})"
