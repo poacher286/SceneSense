@@ -6,6 +6,13 @@
 
 ---
 
+> **Superseded design note (2026-12-24):** the error events below
+> (`ConfigurationErrorEvent`, `CaptureErrorEvent`, `AIErrorEvent`,
+> `DeviceErrorEvent`, `RecoverySucceededEvent`) never shipped — no error events
+> ride the bus. The shipped device path ends at the wire: `SerialController`
+> logs failures and retries per `docs/hardware/PROTOCOL.md` (Reliability). See
+> `CLAUDE.md` (Event System) for the shipped chain.
+
 # Table of Contents
 
 1. Purpose

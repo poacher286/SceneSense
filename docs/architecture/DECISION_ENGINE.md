@@ -6,6 +6,13 @@
 
 ---
 
+> **Superseded design note (2026-12-24):** the event names and payload shapes
+> below are original design — `ScentRequestedEvent` never shipped. The shipped
+> decision engine publishes `SceneChangedEvent` and `ScentTriggered` (no
+> "Event" suffix); payload contracts live in
+> `docs/implementation/EVENT_PROCESSING.md` (Current State), the chain map in
+> `CLAUDE.md` (Event System).
+
 # Table of Contents
 
 1. Purpose

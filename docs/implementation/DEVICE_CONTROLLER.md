@@ -6,6 +6,27 @@
 
 ---
 
+# Current State (2026-12-24)
+
+What actually ships today (`app/device/serial_controller.py`):
+
+- **Lazy connect to the configured `serial_port`** — no port scanning or
+  device selection; reconnects after link loss.
+- **JSON handshake per `docs/hardware/PROTOCOL.md`**: `hello` →
+  `hello_response` (matched by type; `payload.status == "ready"`). There is no
+  `WELCOME` message.
+- **Reliability semantics** per PROTOCOL.md (Reliability): same-id retries
+  (firmware dedupes via `lastId`), one fresh-id resend after reconnect, and
+  replacement semantics that bound a scene change to at most two runs.
+- **Scent → cartridge mapping** (`SCENT_TO_CARTRIDGE`); an unmapped scent is
+  logged and dropped. An idle heartbeat keeps the link warm.
+
+**Everything below describes the Phase-1 design** — port scan/select discovery,
+the `WELCOME` message, and the connection-state machine are original design;
+the shipped controller is the list above.
+
+---
+
 # Table of Contents
 
 1. Purpose
