@@ -127,3 +127,39 @@ def test_empty_port_saves_as_none(qapp, tmp_path):
     w.save()
     saved = yaml.safe_load(w.loader.local_path.read_text(encoding="utf-8"))
     assert saved["serial_port"] is None
+
+
+def test_provider_failure_still_opens_window(qapp, tmp_path):
+    # Scan T2-3: a headless session makes MSS()/pyserial raise — and settings
+    # is exactly where one goes when capture/monitor is broken; the window
+    # must still open.
+    def _raise():
+        raise RuntimeError("no display")
+
+    w = SettingsWindow(
+        loader=ConfigLoader(config_path=tmp_path / "config.yaml"),
+        port_provider=_raise,
+        monitor_provider=_raise,
+    )
+    assert w.port_combo.count() == 0
+    assert w.monitor_combo.count() == 1  # "Auto (primary)" only
+    assert "unavailable" in w.status_label.text().lower()
+
+
+def test_provider_note_outranks_stale_monitor_note(qapp, tmp_path):
+    # With no monitors enumerated, a saved index can't be judged stale — the
+    # provider note must win the status line, not "out of range".
+    loader = ConfigLoader(config_path=tmp_path / "config.yaml")
+    loader.save_overlay({"monitor_index": 5})
+
+    def _raise():
+        raise RuntimeError("no display")
+
+    w = SettingsWindow(
+        loader=loader,
+        port_provider=lambda: ["COM3"],
+        monitor_provider=_raise,
+    )
+    text = w.status_label.text().lower()
+    assert "unavailable" in text
+    assert "out of range" not in text
