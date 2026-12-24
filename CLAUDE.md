@@ -76,7 +76,6 @@ Game Window → Screen Capture → AI Recognition → Scene Stabilization
 | `events` | Event bus for module communication | `event_bus.py`, `events.py` |
 | `ui` | Settings window + ops dashboard (PySide6) | `__main__.py`, `settings_window.py`, `ops_dashboard.py` |
 | `logger` | Logging utilities | `logger.py` |
-| `common` | Shared utilities, types, exceptions | *(TODO)* |
 
 ### Event System
 
