@@ -110,6 +110,8 @@ class SettingsWindow(QWidget):
     def save(self):
         index = self.monitor_combo.currentIndex() - 1
         port_text = self.port_combo.currentText().strip()
+        # Owner ruling D-015: the 4-field subset is deliberate; save_overlay
+        # replaces config.local.yaml with exactly these keys by design.
         updates = {
             "serial_port": port_text if port_text else None,
             "monitor_index": index if index >= 0 else None,
