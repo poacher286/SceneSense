@@ -13,6 +13,8 @@ import serial
 
 from app.device.protocol import parse_message, to_wire
 
+_MAX_PARTIAL_LINE = 1024  # protocol lines are short JSON; see read_line
+
 
 class SerialTransport:
     """Thin pyserial wrapper. serial_factory is injectable for tests; CI never
@@ -37,9 +39,14 @@ class SerialTransport:
         chunk = self._ser.readline()
         if chunk:
             self._buf += chunk.decode("utf-8", errors="replace")
+        if "\n" not in self._buf and len(self._buf) > _MAX_PARTIAL_LINE:
+            # readline() returns on TIMEOUT too, not just at the delimiter:
+            # newline-less noise from a stuck port would ratchet _buf forever.
+            # Protocol lines are short JSON — an overlong newline-less partial
+            # line is garbage; drop it whole.
+            self._buf = ""
         if "\n" in self._buf:
-            # readline stops at the delimiter, so the buffer holds at most one
-            # (partial or complete) line; return whole lines only, keep the rest.
+            # return whole lines only, keep the rest.
             end = self._buf.index("\n") + 1
             line, self._buf = self._buf[:end], self._buf[end:]
             return line

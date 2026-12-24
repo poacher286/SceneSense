@@ -100,6 +100,12 @@ class SerialController:
                 "ScentTriggered event missing required keys; ignored: %r", data
             )
             return
+        if not isinstance(data["scent"], str):
+            self._logger.warning(
+                "ScentTriggered event has non-string scent; ignored: %r",
+                data["scent"],
+            )
+            return
         cartridge = SCENT_TO_CARTRIDGE.get(data["scent"])
         if cartridge is None:
             self._logger.warning(
