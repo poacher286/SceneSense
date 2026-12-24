@@ -422,6 +422,64 @@ def test_send_command_honors_stop_event(make_controller_with_fake):
     assert fake.written == []
 
 
+class _CloseOnShutdownFake(FakeTransport):
+    """FakeTransport that really closes: is_open flips on close(), the way a
+    real transport does after a teardown."""
+
+    def __init__(self, script):
+        super().__init__(script)
+        self.open = True
+
+    def close(self):
+        super().close()
+        self.open = False
+
+    @property
+    def is_open(self):
+        return self.open
+
+
+def test_stop_releases_injected_transport_for_restart():
+    # Tier 3 item 9: stop() is a full teardown. A restarted controller must
+    # re-materialize from config instead of dead-ending forever on the closed
+    # injected transport ("transport is closed" warnings, no handshake).
+    bus = EventBus(_StubLogger())
+    spy = _RecordingStubLogger()
+    fake = _CloseOnShutdownFake([ready_hello("cmd-1"), ack("cmd-2")])
+    engine = SerialController(bus, config=_fast_cfg(), logger=spy, transport=fake)
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        assert _wait_until(lambda: any("acknowledged" in i for i in spy.infos))
+        engine.stop()
+        assert not fake.is_open  # stop closed the injected transport
+        spy.infos.clear()
+        engine.start()  # restart must not dead-end on the closed injection
+        bus.publish("ScentTriggered", _scent("Pine"))
+        assert _wait_until(
+            lambda: any("acknowledged" in i for i in spy.infos), timeout=2.0
+        )
+    finally:
+        engine.stop()
+
+
+def test_outage_attempt_details_stay_off_the_info_stream(make_controller_with_fake):
+    # Tier 3 item 11: with a command queued and the device silent, the port
+    # thread re-handshakes every _IDLE_POLL_S. Per-attempt "sent" lines are
+    # debug detail; INFO stays for milestones and failures stay throttled
+    # (HS-01 cadence) — otherwise an outage spams the INFO stream.
+    bus, engine, spy, _ = make_controller_with_fake([])
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        time.sleep(0.5)
+        assert not [i for i in spy.infos if "attempt" in i]
+        # The episode is still visible where it belongs: throttled warnings.
+        assert any("handshake attempt" in w for w in spy.warnings)
+    finally:
+        engine.stop()
+
+
 # --- connect-failure warning cadence (log hygiene) --------------------------
 
 

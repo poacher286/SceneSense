@@ -1,60 +1,15 @@
 """Boot-path tests for Bootstrap (SS-005 T7: FR1, NFR2, Q1 degraded boot)."""
 
 import logging
-import os
 import sys
 import threading
 import time
 from datetime import UTC, datetime
-from typing import ClassVar
 
-import numpy as np
 import pytest
 
 from app.bootstrap import Bootstrap
-
-# Session-wide null sink for console handlers (see _quiet_console_handlers).
-_NULL_STREAM = open(os.devnull, "w")  # noqa: SIM115 — session-lifetime sink; closing it would break handler parking
-
-
-def _quiet_console_handlers():
-    """Park every app console handler on the null sink.
-
-    Deviation from the brief's fixture: Logger caches one stdlib logger +
-    console handler per name forever, each built against the sys.stdout
-    snapshot taken at its creation; pytest's capture swaps sys.stdout per test
-    and closes the old stream, so a pipeline thread logging through the dead
-    stream makes the logging module dump tracebacks on stderr. The rotating
-    file handler (has baseFilename) is left alone."""
-    for stdlib_logger in list(logging.Logger.manager.loggerDict.values()):
-        if not isinstance(stdlib_logger, logging.Logger):
-            continue
-        for handler in stdlib_logger.handlers:
-            if isinstance(handler, logging.StreamHandler):
-                try:
-                    # setStream flushes the OLD stream first; a cached handler
-                    # whose stdout was already closed by pytest raises.
-                    handler.setStream(_NULL_STREAM)
-                except ValueError:
-                    pass
-
-
-class _FakeShot:
-    width = 1920
-    height = 1080
-
-    def __array__(self, dtype=None, *args, **kwargs):
-        return np.zeros((1080, 1920, 4), dtype=np.uint8)
-
-
-class _FakeMss:
-    monitors: ClassVar[list[dict[str, int]]] = [
-        {"left": 0, "top": 0, "width": 3840, "height": 2160},
-        {"left": 0, "top": 0, "width": 1920, "height": 1080},
-    ]
-
-    def grab(self, monitor):
-        return _FakeShot()
+from tests.helpers import _FakeMss, _FakeShot, _quiet_console_handlers
 
 
 @pytest.fixture
@@ -238,8 +193,9 @@ def test_capture_and_ai_threads_alive(boot):
 
 
 def test_pipeline_loop_captures_at_configured_fps(boot, monkeypatch):
-    # D6/NFR4: capture_fps=5 -> ~0.2s interval; patched BEFORE boot so the
-    # loop never sees the real capture_once.
+    # D6/NFR4: patched BEFORE boot so the loop never sees the real capture_once.
+    # Condition-wait instead of a fixed sleep: the >=3 floor must not ride on
+    # whatever scheduling margin a given capture_fps leaves (PR #96 flake class).
     from app.capture.capture import ScreenCapture
 
     calls = []
@@ -251,7 +207,9 @@ def test_pipeline_loop_captures_at_configured_fps(boot, monkeypatch):
 
     monkeypatch.setattr(ScreenCapture, "capture_once", counting_capture)
     app = boot()
-    time.sleep(0.5)
+    deadline = time.monotonic() + 2.0
+    while len(calls) < 3 and time.monotonic() < deadline:
+        time.sleep(0.02)
     app.stop()
     # `calls` includes the boot diagnostics capture (1); the loop must add >=2.
     assert len(calls) >= 3

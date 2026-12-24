@@ -33,7 +33,8 @@ void loop() {
     } else if (lineLen < MAX_LINE_LEN - 1) {
       lineBuf[lineLen++] = c;
     } else {
-      lineLen = 0;  // over-long line: reject and resync at the next newline
+      lineLen = 0;  // over-long line: reject now; buffering restarts at once,
+      // so the remainder is parsed (and nacked as invalid_json) at the newline
       protocol::lineOverflow();
     }
   }

@@ -122,6 +122,19 @@ def test_unsubscribe_removes_subscriber():
     assert calls == ["second"]
 
 
+def test_unsubscribe_decrements_subscribers_count():
+    # Tier 3 item 12: subscribers_count only ever went UP — metrics and the
+    # boot log must report current subscribers, not lifetime subscribes.
+    bus = _bus()
+    first_id = bus.subscribe("E", lambda d: None)
+    bus.subscribe("E", lambda d: None)
+    assert bus.get_metrics("E")["subscribers_count"] == 2
+    assert bus.unsubscribe("E", first_id) is True
+    assert bus.get_metrics("E")["subscribers_count"] == 1
+    assert bus.unsubscribe("E", first_id) is False  # stale id
+    assert bus.get_metrics("E")["subscribers_count"] == 1  # no double-decrement
+
+
 def test_clear_metrics_resets():
     bus = _bus()
     bus.subscribe("E", lambda d: None)

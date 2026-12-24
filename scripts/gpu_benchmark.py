@@ -41,6 +41,9 @@ def build_engine():
     ai_config = {
         "ai_model": cfg.get("ai_model"),
         "scene_labels": sorted(cfg["decision"]["scene_mappings"].keys()),
+        # D-010: mirror bootstrap.initialize_ai — the shipped path classifies
+        # against the sink prompts too; recorded latency must match it.
+        "sink_labels": cfg["sink_labels"],
     }
     return AIEngine(event_bus=None, config=ai_config)
 

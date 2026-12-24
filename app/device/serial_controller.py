@@ -164,6 +164,10 @@ class SerialController:
             with contextlib.suppress(_IO_ERRORS):
                 self._transport.close()
             self._transport = None
+        # Release the injected seam too: stop() is a full teardown, and a
+        # restarted controller must re-materialize from config instead of
+        # dead-ending on the closed injection.
+        self._injected_transport = None
         self._connected = False
 
     # -- port thread -----------------------------------------------------------
@@ -249,7 +253,9 @@ class SerialController:
             if self._stop_event.is_set():
                 return False
             msg = build_hello(self._ids.next())
-            self._logger.info(
+            # debug, not info: an outage re-runs this per poll cycle — INFO
+            # keeps milestones, warnings stay throttled (log-cadence hygiene).
+            self._logger.debug(
                 "hello %s sent (handshake attempt %d/%d)",
                 msg["id"],
                 attempt + 1,
@@ -284,7 +290,7 @@ class SerialController:
             msg = build_activate(
                 msg_id, cartridge, intensity, duration
             )  # SAME id on retries
-            self._logger.info(
+            self._logger.debug(  # per-attempt detail: debug, as in _handshake
                 "activate %s sent (cartridge %s, attempt %d/%d)",
                 msg_id,
                 cartridge,
