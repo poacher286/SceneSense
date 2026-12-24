@@ -50,7 +50,7 @@ class EventBus:
         self._subscribers: dict[str, list[Callable]] = {}
         self._metrics: dict[str, EventMetrics] = {}
         self.logger = logger or Logger("app.events.event_bus")
-        self._metrics_history: list[EventMetricsSnapshot] = deque(
+        self._metrics_history: deque[EventMetricsSnapshot] = deque(
             maxlen=100
         )  # Keep last 100 snapshots
 
