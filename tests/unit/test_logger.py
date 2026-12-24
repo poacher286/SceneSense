@@ -377,8 +377,8 @@ class TestCrashReporter:
         assert hasattr(reporter, "_crash_dir")
 
     def test_crash_dir_resolves_at_repo_root_not_cwd(self, tmp_path, monkeypatch):
-        """CLAUDE.md: runtime artifacts resolve relative to the repository
-        root, never the CWD — the crash dir must not follow the process CWD."""
+        """Crash artifacts resolve at the repository root regardless of the
+        process CWD — the app.capture.capture._REPO_ROOT convention."""
         monkeypatch.chdir(tmp_path)  # CWD deliberately not the repo root
         reporter = CrashReporter()
         repo_root = Path(__file__).resolve().parents[2]

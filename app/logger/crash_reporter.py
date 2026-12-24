@@ -11,9 +11,9 @@ from pathlib import Path
 # Import logger early to avoid circular dependencies
 from app.logger.logger import Logger
 
-# Runtime artifacts resolve against the repository root, never the CWD
-# (CLAUDE.md); same convention as app.capture.capture._REPO_ROOT. Single
-# seam shared with bootstrap's boot-time pre-create.
+# Runtime artifacts resolve against the repository root, never the CWD —
+# the app.capture.capture._REPO_ROOT convention. Single seam shared with
+# bootstrap's boot-time pre-create.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
