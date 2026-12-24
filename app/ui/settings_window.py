@@ -32,7 +32,12 @@ class SettingsWindow(QWidget):
         )
 
         self.setWindowTitle("SceneSense Settings")
-        config = self.loader.load()
+        config_error = None
+        try:
+            config = self.loader.load()
+        except ConfigError as e:
+            config = {}
+            config_error = str(e)
 
         # Serial port: editable so a port that is absent right now can be typed.
         self.port_combo = QComboBox(self)
@@ -64,7 +69,7 @@ class SettingsWindow(QWidget):
             )
 
         self.fps_spin = QSpinBox(self)
-        self.fps_spin.setRange(1, 240)
+        self.fps_spin.setRange(1, 60)
         self.fps_spin.setValue(config.get("capture_fps", 10))
 
         self.sim_check = QCheckBox("Simulation mode (no hardware)", self)
@@ -74,7 +79,9 @@ class SettingsWindow(QWidget):
         self.save_button.clicked.connect(self.save)
 
         self.status_label = QLabel("", self)
-        if stale_note:
+        if config_error:
+            self.status_label.setText(f"Configuration error: {config_error}")
+        elif stale_note:
             self.status_label.setText(stale_note)
 
         layout = QVBoxLayout(self)
@@ -102,8 +109,9 @@ class SettingsWindow(QWidget):
 
     def save(self):
         index = self.monitor_combo.currentIndex() - 1
+        port_text = self.port_combo.currentText().strip()
         updates = {
-            "serial_port": self.port_combo.currentText(),
+            "serial_port": port_text if port_text else None,
             "monitor_index": index if index >= 0 else None,
             "capture_fps": self.fps_spin.value(),
             "simulation": self.sim_check.isChecked(),

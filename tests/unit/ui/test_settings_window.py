@@ -97,3 +97,33 @@ def test_save_os_error_shows_message(qapp, tmp_path):
     w = _window(tmp_path, loader=_FailingLoader(config_path=tmp_path / "config.yaml"))
     w.save()
     assert "No space left" in w.status_label.text()
+
+
+def test_fps_spinbox_max_matches_loader(qapp, tmp_path):
+    # Loader validates capture_fps 1-60; spinbox must not allow values the
+    # loader will reject on next boot.
+    w = _window(tmp_path)
+    assert w.fps_spin.maximum() == 60
+
+
+def test_corrupt_config_shows_window_with_error(qapp, tmp_path):
+    # A corrupt config must not prevent the window from opening — the user
+    # should see the error and still be able to save valid settings.
+    class _CorruptLoader(ConfigLoader):
+        def load(self):
+            raise ConfigError("capture_fps: must be an integer 1-60 (got 200)")
+
+    w = _window(tmp_path, loader=_CorruptLoader(config_path=tmp_path / "config.yaml"))
+    assert "capture_fps" in w.status_label.text()
+    # Window should still be functional with defaults.
+    assert w.fps_spin.value() == 10
+
+
+def test_empty_port_saves_as_none(qapp, tmp_path):
+    # Empty serial_port text must save as None (not ""), since the loader
+    # rejects empty strings and "" silently disables the device.
+    w = _window(tmp_path)
+    w.port_combo.setCurrentText("")
+    w.save()
+    saved = yaml.safe_load(w.loader.local_path.read_text(encoding="utf-8"))
+    assert saved["serial_port"] is None
