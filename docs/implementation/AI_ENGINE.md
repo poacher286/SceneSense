@@ -501,7 +501,7 @@ Subscribers:
 
 - Scene Stabilizer (via bootstrap, on `SceneDetectedEvent`)
 - Decision Engine (`StableSceneDetectedEvent`)
-- Logger (`StableSceneDetectedEvent`)
+- Logger (bootstrap's stable-scene log line, on `StableSceneDetectedEvent`)
 - Dashboard (`StableSceneDetectedEvent`)
 
 ---

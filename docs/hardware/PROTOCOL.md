@@ -130,7 +130,8 @@ Each message includes:
 
 The desktop assigns message ids from a monotonic counter in the `cmd-N`
 format (`cmd-1`, `cmd-2`, ...); the ESP32 echoes the id back on its
-response, and the desktop matches responses by id.
+response, and the desktop matches responses by id (except the handshake,
+which accepts any `hello_response` — matched by type only).
 
 ---
 
