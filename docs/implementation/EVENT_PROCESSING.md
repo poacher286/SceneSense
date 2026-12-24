@@ -25,8 +25,8 @@ What actually ships today — payload-contract additions on the shipped events:
   event on the same channel; SS-012 added no new event type.
 
 **Everything below describes the Phase-1 vision** (event names like
-`ScentRequestedEvent`, queue and priority design); the shipped contracts are the
-ones above.
+`ScentRequestedEvent`, the `FrameCapturedEvent`-to-bus capture handoff, queue
+and priority design); the shipped contracts are the ones above.
 
 ---
 
