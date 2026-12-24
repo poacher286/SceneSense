@@ -179,10 +179,8 @@ SceneSense/
 │   └── test_data/
 │
 ├── config/
-│   ├── application.yaml
-│   ├── scents.yaml
-│   ├── logging.yaml
-│   └── models.yaml
+│   ├── __init__.py
+│   └── loader.py
 │
 ├── models/
 │   ├── clip/
@@ -324,16 +322,13 @@ This organization makes it easy to locate tests corresponding to a specific modu
 
 # Configuration
 
-All configuration files live in the top-level `config/` directory.
-
-Examples:
-
-- `application.yaml` — global application settings
-- `scents.yaml` — scene-to-scent mappings
-- `logging.yaml` — logging configuration
-- `models.yaml` — AI model settings
-
-No configuration should be hardcoded into the source code.
+Defaults live in code — `DEFAULT_CONFIG` in `config/loader.py`. The repo-root
+`config.yaml` (shipped; mirrors the defaults exactly, enforced by a test) and
+the gitignored `config.local.yaml` (machine-local; written by the settings UI,
+`python -m app.ui`) overlay them; `SCENESENSE_*` environment variables (and a
+repo-root `.env`) override both. Full reference: `docs/implementation/CONFIGURATION.md`
+— its "Current State" section describes shipped behavior; the vision-style
+per-module YAML files it also lists never shipped.
 
 ---
 

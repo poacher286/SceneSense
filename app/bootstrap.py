@@ -8,7 +8,7 @@ from app.capture.metrics import CaptureMetrics
 from app.device.serial_controller import SerialController
 from app.events.event_bus import EventBus
 from app.logger.crash_reporter import get_crash_reporter
-from app.logger.logger import Logger
+from app.logger.logger import Logger, setup_file_logging
 from config.loader import ConfigLoader
 
 
@@ -111,13 +111,13 @@ class Bootstrap:
 
         level_num = level_map.get(effective_level.upper(), logging.INFO)
 
-        # file_output routes the file handler at construction (T2-1: it used
-        # to mutate baseFilename after the stream opened, so records kept
-        # landing at the default path until rotation reopened the handler)
+        # file_output routes the single shared file handler; every logger's
+        # records reach it by propagation, so exactly one handler owns app.log
         log_dir = self.config.get("logging_config", {}).get(
             "file_output", "logs/scenesense"
         )
-        self.logger = Logger(level=level_num, file_output=log_dir)
+        self.logger = Logger(level=level_num)
+        setup_file_logging(log_dir)
 
         self.logger.info("Logger initialized with level: %s", effective_level)
 
