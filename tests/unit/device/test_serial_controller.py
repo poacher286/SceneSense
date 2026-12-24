@@ -326,6 +326,22 @@ class _ReadFailOnActivate(FakeTransport):
         return super().read_line(timeout)
 
 
+class _WriteFailOnFirstActivate(FakeTransport):
+    """First activate write raises OSError (USB brownout mid-write); every
+    later write behaves like the base fake."""
+
+    def __init__(self, script, auto=False):
+        super().__init__(script, auto=auto)
+        self._raised = False
+
+    def write_line(self, line):
+        msg = parse_message(line)
+        if not self._raised and msg.get("type") == "activate":
+            self._raised = True
+            raise OSError("usb glitch")
+        super().write_line(line)
+
+
 def test_write_with_no_transport_returns_false(make_controller):
     # Scan T2-1 (guard half): writing with no transport must return False —
     # the old code dereferenced None, raising an AttributeError that
@@ -362,6 +378,36 @@ def test_midloop_disconnect_reconnects_and_resends(make_controller_with_fake):
         assert fake.closes == 1  # one disconnect; the injected fake is reused
         assert not any("loop error" in w for w in spy.warnings)  # net never reached
         # PM minor 1: the episode is logged as a dead link, not a timeout.
+        assert any("link lost" in w for w in spy.warnings)
+        assert not any("timed out" in w for w in spy.warnings)
+        assert not any("giving up" in w for w in spy.warnings)  # resend was acked
+    finally:
+        engine.stop()
+
+
+def test_write_failure_reconnects_and_resends(make_controller_with_fake):
+    # Scan batch 1 (2026-12-24) #2: a write-side failure returned False
+    # outright — command dropped — while the symmetric read-side failure
+    # (test above) got reconnect + fresh-id resend. The engine had already
+    # latched the scene, so the miss was sticky. _write's own comment
+    # documents the contract: callers fall through to their reconnect paths.
+    bus = EventBus(_StubLogger())
+    spy = _RecordingStubLogger()
+    fake = _WriteFailOnFirstActivate(
+        [ready_hello("cmd-1"), ready_hello("cmd-3"), ack("cmd-4")], auto=True
+    )
+    engine = SerialController(bus, config=_fast_cfg(), logger=spy, transport=fake)
+    engine.start()
+    try:
+        bus.publish("ScentTriggered", _scent("Pine"))
+        assert _wait_until(lambda: any("resent activate" in i for i in spy.infos))
+        acts = [w for w in fake.written if w["type"] == "activate"]
+        # The failed attempt never reached the wire; the resend carries a
+        # fresh id (cmd-4: the reconnect handshake took cmd-3).
+        assert [a["id"] for a in acts] == ["cmd-4"]
+        assert len([w for w in fake.written if w["type"] == "hello"]) == 2
+        assert fake.closes == 1  # one disconnect; the injected fake is reused
+        assert not any("loop error" in w for w in spy.warnings)
         assert any("link lost" in w for w in spy.warnings)
         assert not any("timed out" in w for w in spy.warnings)
         assert not any("giving up" in w for w in spy.warnings)  # resend was acked

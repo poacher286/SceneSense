@@ -299,7 +299,13 @@ class SerialController:
                 attempts,
             )
             if not self._write(msg):
-                return False
+                # Write-side link failure (_write already disconnected):
+                # same reconnect+resend recovery as the read-side dead link
+                # below — _write's contract is that callers fall through to
+                # their reconnect paths. Dropping here would be sticky: the
+                # engine latched the scene before sending.
+                dead_link = True
+                break
             resp = self._wait_for(_ACK_NACK, self._timeout_s, msg_id)
             if resp is None:
                 if self._transport is None:
@@ -316,9 +322,9 @@ class SerialController:
             )
             return False  # NACK is definitive: never retried
         if dead_link:
-            self._logger.warning(
-                "activate %s: device link lost mid-wait; reconnecting", msg_id
-            )
+            # Covers both link-loss causes (write failed above; read died
+            # mid-wait); each names its own cause in the warning before.
+            self._logger.warning("activate %s: device link lost; reconnecting", msg_id)
         else:
             self._logger.warning(
                 "activate %s timed out after %d attempts; reconnecting",

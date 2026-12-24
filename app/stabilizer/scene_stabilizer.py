@@ -89,9 +89,12 @@ class SceneStabilizer:
         if len(self._window) < self.window_len:
             return None  # warmup: window filling
 
-        union = {l for frame in self._window for l in frame}  # Ruling 7
+        union = {l for frame in self._window for l in frame}
         entered, exited = set(), set()
-        for label in union:
+        # Ruling 7: an absent label scores 0.0 — iterate the union PLUS the
+        # active set, or an active label that stopped appearing in the feed
+        # never exits (and the set-change path below indexes avg for it).
+        for label in union | self._active:
             frames = [f.get(label, 0.0) for f in self._window]
             if label in self._active:
                 if all(s < self.exit_threshold for s in frames):
@@ -106,7 +109,9 @@ class SceneStabilizer:
                 for l in union
             }
             primary = (
-                max(self._active, key=lambda l: (avg[l], l)) if self._active else None
+                max(self._active, key=lambda l: (avg.get(l, 0.0), l))
+                if self._active
+                else None
             )
             event = StableSceneDetectedEvent(
                 primary=primary,

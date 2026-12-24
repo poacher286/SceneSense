@@ -426,11 +426,25 @@ class ConfigLoader:
 
     def save_overlay(self, updates: dict) -> None:
         """Write the machine-local overlay (settings UI is the sole writer):
-        validate the merged result first, then whole-file replace the local
-        file with `updates` (never append — stale keys must not linger)."""
-        merged = _deep_merge(self.load(), updates)
+        validate DEFAULT ← config.yaml ← updates ← env — the current local
+        file is replaced wholesale, so its contents must not be able to
+        block a save — then atomically whole-file replace it with `updates`
+        (never append — stale keys must not linger)."""
+        base = copy.deepcopy(DEFAULT_CONFIG)
+        if self.config_path.exists():
+            data = self._strip_unknown_keys(self._read_yaml(self.config_path))
+            base = _deep_merge(base, data)
+        merged = _deep_merge(base, updates)
         _validate(merged)
-        self.local_path.write_text(yaml.safe_dump(updates), encoding="utf-8")
+        _apply_env_overrides(merged, self._collect_env(), self.logger)
+        _validate(merged)
+        tmp = self.local_path.with_name(f"{self.local_path.name}.tmp")
+        tmp.write_text(yaml.safe_dump(updates), encoding="utf-8")
+        try:
+            os.replace(tmp, self.local_path)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
 
     def _read_yaml(self, path: Path) -> dict:
         try:
