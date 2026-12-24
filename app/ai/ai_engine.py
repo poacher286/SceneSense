@@ -94,14 +94,10 @@ class AIEngine:
                 "AI Engine initialized with NO scene labels — predictions return None"
             )
         # Sink count only (not text): operator signal that the mechanism is on.
-        ai_logger.info(
+        self.logger.info(
             "AI Engine initialized with event bus (%d sink labels)",
             len(self.sink_labels),
         )
-
-    def subscribe(self, event_name: str, callback):
-        """Subscribe to SceneDetectedEvent output."""
-        self.event_bus.subscribe(event_name, callback)
 
     def _preprocess(self, frame_data) -> np.ndarray:
         """BGRA→RGB (tolerates 3-channel, D3) + downscale to ≤512 px (only if larger).

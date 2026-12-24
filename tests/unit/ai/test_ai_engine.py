@@ -92,6 +92,26 @@ def test_unsupported_ai_model_rejected():
         AIEngine(None, config={"ai_model": "onnx", "scene_labels": ["Forest"]})
 
 
+def test_init_sink_count_line_uses_injected_logger():
+    # Scan T3-6: the line bypassed self.logger via the module-level ai_logger,
+    # so it ignored the injected logger's level (level: ERROR never applied).
+    class _InfoRec(_StubLogger):
+        def __init__(self):
+            super().__init__()
+            self.infos = []
+
+        def info(self, message, *args, **extra):
+            self.infos.append(message % args if args else message)
+
+    rec = _InfoRec()
+    AIEngine(
+        None,
+        config={"scene_labels": ["Forest"], "sink_labels": ["fire"]},
+        logger=rec,
+    )
+    assert any("1 sink labels" in i for i in rec.infos)
+
+
 def test_clip_config_accepted():
     ai = AIEngine(
         None, config={"ai_model": "clip", "scene_labels": ["Forest", "Ocean"]}
