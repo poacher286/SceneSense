@@ -28,8 +28,9 @@ def _quiet_console_handlers():
     built against the sys.stdout snapshot taken at its creation; pytest's
     capture swaps sys.stdout per test and closes the old stream, so a
     pipeline thread logging through the dead stream makes the logging module
-    dump tracebacks on stderr. The rotating file handler (has baseFilename)
-    is left alone."""
+    dump tracebacks on stderr. The shared rotating file handler
+    (setup_file_logging) lives on the root logger, which is not in
+    loggerDict — it is never parked."""
     for stdlib_logger in list(logging.Logger.manager.loggerDict.values()):
         if not isinstance(stdlib_logger, logging.Logger):
             continue

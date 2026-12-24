@@ -53,25 +53,17 @@ class Logger:
     }
     RESET = colorama.Style.RESET_ALL
 
-    def __init__(
-        self,
-        name: str = "scenesense",
-        level: int = logging.INFO,
-        file_output: str | None = None,
-    ):
+    def __init__(self, name: str = "scenesense", level: int = logging.INFO):
         """
         Initialize the logger.
 
         Args:
             name: Logger name (module path)
             level: Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
-            file_output: Directory for the rotating log file (default
-                "logs/scenesense"); routed at construction, T2-1.
         """
         # Store level and name BEFORE calling _setup_handlers
         self.name = name
         self.level = level
-        self.file_output = file_output or "logs/scenesense"
 
         self.logger = logging.getLogger(name)
         self.logger.setLevel(level)
@@ -81,30 +73,15 @@ class Logger:
             self._setup_handlers()
 
     def _setup_handlers(self):
-        """Set up console and file handlers."""
-        # Console handler with color formatter
+        """Console handler only — file logging is the single shared root
+        handler installed by setup_file_logging (consolidation: the old
+        per-logger file handlers all appended to one app.log and raced on
+        rotation)."""
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(self.level)
         console_formatter = ConsoleFormatter()
         console_handler.setFormatter(console_formatter)
         self.logger.addHandler(console_handler)
-
-        # File handler for rotating logs
-        try:
-            log_file = os.path.join(self.file_output, "app.log")
-            os.makedirs(os.path.dirname(log_file), exist_ok=True)
-            file_handler = _RotatingFileHandler(
-                log_file, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
-            )
-            file_handler.setLevel(self.level)  # B2: self.level is already an int
-            file_handler.setFormatter(JsonFormatter(self.name))
-            self.logger.addHandler(file_handler)
-        except OSError as e:
-            # If logs directory can't be created (permission/exists), continue with console only
-            self.logger.error(f"Cannot create log directory {log_file}: {e}")
-        except Exception as e:  # noqa: BLE001 — best-effort setup: any failure falls back to console-only logging; boot must not die
-            # Catch-all for unexpected errors during handler setup
-            self.logger.error(f"Unexpected error in _setup_handlers: {e}")
 
     # Parameter named msg (stdlib convention), not message: callers may pass
     # message= as a flat extra, which _log drops as a reserved key (D1).
@@ -267,3 +244,48 @@ class _RotatingFileHandler(logging.handlers.RotatingFileHandler):
         super().__init__(
             filename, mode="a", maxBytes=maxBytes, backupCount=backupCount, **kwargs
         )
+
+
+# The single shared rotating file handler, owned by setup_file_logging
+_file_handler: _RotatingFileHandler | None = None
+
+
+def setup_file_logging(file_output: str) -> _RotatingFileHandler | None:
+    """Attach the one shared rotating file handler to the ROOT logger.
+
+    Every logger's records reach it by propagation, so exactly one
+    RotatingFileHandler ever writes <file_output>/app.log — consolidation of
+    the old per-logger file handlers, which all appended to the same file
+    and raced on rotation. Called by Bootstrap.initialize_logger with
+    logging_config.file_output. Re-pointing replaces the previous handler
+    (never silently keeps the old directory). Returns the handler, or None
+    when the directory could not be set up — console logging continues.
+    """
+    global _file_handler
+    root = logging.getLogger()
+    if _file_handler is not None:
+        root.removeHandler(_file_handler)
+        _file_handler.close()
+        _file_handler = None
+    log_file = os.path.join(file_output, "app.log")
+    try:
+        os.makedirs(os.path.dirname(log_file), exist_ok=True)
+        handler = _RotatingFileHandler(
+            log_file, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8"
+        )
+        handler.setFormatter(JsonFormatter("scenesense"))
+        # No handler level: each logger's own level already gated the record;
+        # a level here would silently drop records the source logger passed.
+        root.addHandler(handler)
+        _file_handler = handler
+        return handler
+    except OSError as e:
+        # Same fallback as the old per-logger setup: boot continues console-only
+        logging.getLogger("scenesense").error(
+            f"Cannot create log directory {log_file}: {e}"
+        )
+    except Exception as e:  # noqa: BLE001 — best-effort setup: console-only fallback; boot must not die
+        logging.getLogger("scenesense").error(
+            f"Unexpected error in setup_file_logging: {e}"
+        )
+    return None
