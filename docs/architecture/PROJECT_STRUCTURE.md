@@ -27,7 +27,7 @@ SceneSense/
 │   ├── device/                            # serial_controller.py, protocol.py,
 │   │                                      #   transport.py
 │   ├── events/                            # event_bus.py, events.py
-│   ├── domain/                            # prediction.py, scene.py
+│   ├── domain/                            # scene.py
 │   ├── logger/                            # logger.py, crash_reporter.py
 │   ├── ui/                                # __main__.py, settings_window.py,
 │   │                                      #   ops_dashboard.py (PySide6)
