@@ -9,6 +9,9 @@ from mss import MSS
 from app.capture.frame import Frame
 from app.capture.monitor import MonitorManager
 
+# Repo root: debug output resolves against the repo, never the CWD (loader convention).
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
 
 class ScreenCapture:
     def __init__(
@@ -128,7 +131,8 @@ class ScreenCapture:
 
     def capture_once(self, save_debug_image: bool = False) -> Frame:
         """
-        Capture a single frame from the primary monitor.
+        Capture a single frame from the configured monitor (monitor_index;
+        primary by default).
 
         Args:
             save_debug_image: Save the captured frame as an image.
@@ -184,19 +188,20 @@ class ScreenCapture:
 
     def _save_debug_image(self, image: np.ndarray) -> None:
         """
-        Save a captured frame for debugging.
+        Save a captured frame for debugging (repo-root output/, gitignored).
         """
 
-        output_dir = Path("output/captures")
+        output_dir = _REPO_ROOT / "output" / "captures"
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        filename = datetime.now().strftime("%Y%m%d_%H%M%S.png")
+        # Scan T3-9: second-resolution filenames overwrote each other at 10 fps.
+        filename = datetime.now().strftime("%Y%m%d_%H%M%S_%f.png")
 
         output_file = output_dir / filename
 
-        cv2.imwrite(
+        saved = cv2.imwrite(
             str(output_file),
             cv2.cvtColor(image, cv2.COLOR_BGRA2BGR),
         )
 
-        print(f"Debug image saved: {output_file}")
+        print(f"Debug image {'saved' if saved else 'FAILED to save'}: {output_file}")

@@ -182,14 +182,10 @@ class Bootstrap:
         try:
             from app.stabilizer.scene_stabilizer import SceneStabilizer
 
-            config = self.config.get("stabilizer", {})
-            default_config = {
-                "buffer_size": 3,
-                "scene_enter_threshold": 0.35,
-                "scene_exit_threshold": 0.20,
-                "dominance_margin": 0.10,
-            }
-            stabilizer_config = {**default_config, **config}
+            # Scan T3-15: DEFAULT_CONFIG already merges every stabilizer key
+            # in (ConfigLoader.load validates before we get here); re-declaring
+            # them here was a second source of truth that could never contribute.
+            stabilizer_config = self.config.get("stabilizer", {})
 
             # Subscribe unconditionally so degraded boots (stabilizer=None)
             # ignore scene events instead of spamming "no subscribers" warnings.

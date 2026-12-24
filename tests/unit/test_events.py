@@ -26,10 +26,11 @@ def test_scent_triggered_fields():
 
 def test_bus_string_mapping_documented():
     # D2: the bus strings are the contract; dataclasses exist so imports resolve.
-    # "ScentTriggered" is subscribed by name in bootstrap.py:136.
+    # "ScentTriggered" is subscribed by name in SerialController; the decision
+    # engine publishes it.
     assert ScentTriggered.__name__ == "ScentTriggered"
     # SceneDetected is published under bus string "SceneDetectedEvent"
-    # (ai_engine.py:77); the dataclass name differs by design.
+    # (by AIEngine); the dataclass name differs by design.
     assert SceneDetected.__name__ == "SceneDetected"
 
 

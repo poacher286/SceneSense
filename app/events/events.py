@@ -38,8 +38,9 @@ class SceneChanged:
 
 @dataclass(slots=True)
 class ScentTriggered:
-    """Published on the bus as "ScentTriggered" (no "Event" suffix — pinned by
-    bootstrap.py:136 and SS-007 D2).
+    """Published on the bus as "ScentTriggered" (no "Event" suffix — the
+    decision engine publishes it and SerialController subscribes by name;
+    SS-007 D2).
 
     Bus payload dict: {"scene", "scent", "intensity", "duration", "timestamp"},
     plus an optional "presence" key (float 0..1 — presence scale at fire time,
