@@ -584,6 +584,9 @@ Values are strings; the loader coerces them using the type of the default value:
   from the environment; fractional values remain a YAML-only surface.
 - **float** → strict ASCII decimal, finite only (`nan`/`inf` rejected).
 - **str** → verbatim.
+- **None-defaulted leaves** follow the key, not the null: `monitor_index` is
+  int-only from the environment (null is a YAML-only surface), `serial_port`
+  is verbatim string.
 - **Empty value means unset** — `SCENESENSE_X=` (or a bare `SCENESENSE_X` line
   in `.env`) is skipped, never applied as `""`. To return `monitor_index` to
   Auto (null), unset the variable.

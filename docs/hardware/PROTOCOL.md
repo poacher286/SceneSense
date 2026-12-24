@@ -178,7 +178,7 @@ Supported Phase 1 commands:
 | stop | Stop active scent |
 | heartbeat | Device health check |
 | status | Request device status |
-| reset | Reset firmware |
+| reset | Reset firmware (v1: firmware-implemented; the host app never sends it) |
 
 ---
 
