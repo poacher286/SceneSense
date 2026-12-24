@@ -15,12 +15,12 @@ therefore proves which backend served each tick.
 """
 
 import sys
-from typing import ClassVar
 
 import numpy as np
 import pytest
 
 from app.capture.capture import ScreenCapture
+from tests.helpers import _FakeMss
 
 _DXCAM_PIXEL = 7
 
@@ -61,26 +61,6 @@ class _FakeMetrics:
 
     def record_resize(self, ms):
         self.resize_ms.append(ms)
-
-
-class _FakeShot:
-    """Mimics mss ScreenShot: numpy-convertible (zeros — mss provenance)."""
-
-    width = 1920
-    height = 1080
-
-    def __array__(self, dtype=None, *args, **kwargs):
-        return np.zeros((1080, 1920, 4), dtype=np.uint8)
-
-
-class _FakeMss:
-    monitors: ClassVar[list[dict[str, int]]] = [
-        {"left": 0, "top": 0, "width": 3840, "height": 2160},  # [0] all monitors
-        {"left": 0, "top": 0, "width": 1920, "height": 1080},  # [1] primary
-    ]
-
-    def grab(self, monitor):
-        return _FakeShot()
 
 
 @pytest.fixture(autouse=True)

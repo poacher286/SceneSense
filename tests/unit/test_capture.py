@@ -1,14 +1,12 @@
 """Unit tests for ScreenCapture (SS-005 T5/FR4)."""
 
-from typing import ClassVar
-
-import numpy as np
 import pytest
 
 from app.capture.capture import ScreenCapture
 from app.capture.frame import Frame
 from app.capture.monitor import MonitorManager
 from config.loader import ConfigError
+from tests.helpers import _FakeMss
 
 
 class _Recorder:
@@ -21,26 +19,6 @@ class _Recorder:
 
     def info(self, message, *args, **extra):
         self.info_calls.append((message, extra))
-
-
-class _FakeShot:
-    """Mimics mss ScreenShot: numpy-convertible with .width/.height."""
-
-    width = 1920
-    height = 1080
-
-    def __array__(self, dtype=None, *args, **kwargs):
-        return np.zeros((1080, 1920, 4), dtype=np.uint8)
-
-
-class _FakeMss:
-    monitors: ClassVar[list[dict[str, int]]] = [
-        {"left": 0, "top": 0, "width": 3840, "height": 2160},  # [0] = all monitors
-        {"left": 0, "top": 0, "width": 1920, "height": 1080},  # [1] = primary
-    ]
-
-    def grab(self, monitor):
-        return _FakeShot()
 
 
 @pytest.fixture(autouse=True)

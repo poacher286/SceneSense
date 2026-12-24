@@ -18,8 +18,6 @@ QA-06: tests/ and tests/unit/ lack __init__.py).
 """
 
 import copy
-import logging
-import os
 import threading
 import time
 from typing import ClassVar
@@ -32,34 +30,11 @@ from app.capture.frame import Frame
 from app.device.protocol import parse_message
 from app.device.transport import SimulatedTransport
 from config.loader import DEFAULT_CONFIG
-
-# Session-wide null sink for console handlers (see _quiet_console_handlers).
-_NULL_STREAM = open(os.devnull, "w")  # noqa: SIM115 — must outlive any with-block; the house pattern in tests/unit/test_bootstrap_boot.py keeps it session-wide
+from tests.helpers import _quiet_console_handlers
 
 
-def _quiet_console_handlers():
-    """Park every app console handler on the null sink (house pattern copied
-    from tests/unit/test_bootstrap_boot.py).
-
-    Logger caches one stdlib logger + console handler per name forever, each
-    built against the sys.stdout snapshot taken at its creation; pytest's
-    capture swaps sys.stdout per test and closes the old stream, so a
-    pipeline thread logging through the dead stream makes the logging module
-    dump tracebacks on stderr. The rotating file handler (has baseFilename)
-    is left alone."""
-    for stdlib_logger in list(logging.Logger.manager.loggerDict.values()):
-        if not isinstance(stdlib_logger, logging.Logger):
-            continue
-        for handler in stdlib_logger.handlers:
-            if isinstance(handler, logging.StreamHandler):
-                try:
-                    # setStream flushes the OLD stream first; a cached handler
-                    # whose stdout was already closed by pytest raises.
-                    handler.setStream(_NULL_STREAM)
-                except ValueError:
-                    pass
-
-
+# Deliberately 4x4 — the shared helpers' _FakeShot is 1920x1080; the perf
+# budgets measure small-frame cost.
 class _FakeShot:
     width = 4
     height = 4
