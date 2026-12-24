@@ -160,8 +160,8 @@ class EventBus:
 
         # Log event if DEBUG level enabled
         if self.logger.level <= logging.DEBUG:
-            # Scan T3-14: the extra={} dict was vestigial — nothing reads
-            # record.extra, and the message already carries every value.
+            # The extra={} dict was vestigial — nothing reads record.extra,
+            # and the message already carries every value.
             self.logger.debug(
                 f"Event '{event_name}' published to {len(subscribers)} subscriber(s) - {publish_time_ms:.3f}ms",
             )

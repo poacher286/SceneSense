@@ -186,9 +186,9 @@ class Bootstrap:
         try:
             from app.stabilizer.scene_stabilizer import SceneStabilizer
 
-            # Scan T3-15: DEFAULT_CONFIG already merges every stabilizer key
-            # in (ConfigLoader.load validates before we get here); re-declaring
-            # them here was a second source of truth that could never contribute.
+            # DEFAULT_CONFIG already merges every stabilizer key in
+            # (ConfigLoader.load validates before we get here); re-declaring
+            # them here would be a second source of truth that could never contribute.
             stabilizer_config = self.config.get("stabilizer", {})
 
             # Subscribe unconditionally so degraded boots (stabilizer=None)
