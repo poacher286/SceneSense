@@ -100,6 +100,9 @@ class EventBus:
             for index, (sid, callback) in enumerate(subscribers):
                 if sid == subscriber_id:
                     subscribers.pop(index)
+                    metrics = self._metrics.get(event_name)
+                    if metrics is not None:
+                        metrics.subscribers_count -= 1  # keep the count current
                     self.logger.debug(
                         f"Unsubscribed from '{event_name}' (removed {callback.__name__ if hasattr(callback, '__name__') else 'callback'})"
                     )

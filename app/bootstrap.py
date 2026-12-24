@@ -163,7 +163,8 @@ class Bootstrap:
             self.logger.error(f"Failed to subscribe SceneChangedEvent placeholder: {e}")
 
         self.logger.info(
-            "Event Bus initialized with %d subscribers", len(self.event_bus.metrics)
+            "Event Bus initialized with %d subscribers",
+            sum(m.subscribers_count for m in self.event_bus.metrics.values()),
         )
 
     def initialize_crash_reporter(self):
