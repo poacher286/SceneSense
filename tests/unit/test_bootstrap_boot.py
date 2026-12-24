@@ -5,10 +5,12 @@ import sys
 import threading
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from app.bootstrap import Bootstrap
+from app.logger.logger import Logger
 from tests.helpers import _FakeMss, _FakeShot, _quiet_console_handlers
 
 
@@ -760,3 +762,15 @@ def test_ai_keeps_up_at_configured_fps(boot, monkeypatch):
     time.sleep(1.0)
     app.stop()
     assert len(ai_calls) >= 8
+
+
+def test_initialize_crash_reporter_precreates_at_repo_root_seam(tmp_path, monkeypatch):
+    # One seam: bootstrap's boot-time pre-create must land where the
+    # CrashReporter writes — at the repository root, never the CWD.
+    repo_root = Path(__file__).resolve().parents[2]
+    monkeypatch.chdir(tmp_path)
+    app = Bootstrap(log_level="ERROR")
+    app.logger = Logger("app.bootstrap.test_crash_seam")
+    app.initialize_crash_reporter()
+    assert (repo_root / "logs" / "crash_reports").is_dir()
+    assert not (tmp_path / "logs").exists()  # CWD untouched

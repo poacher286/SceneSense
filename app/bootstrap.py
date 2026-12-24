@@ -7,7 +7,7 @@ from app.capture.frame_queue import LatestFrameSlot
 from app.capture.metrics import CaptureMetrics
 from app.device.serial_controller import SerialController
 from app.events.event_bus import EventBus
-from app.logger.crash_reporter import get_crash_reporter
+from app.logger.crash_reporter import crash_dir, get_crash_reporter
 from app.logger.logger import Logger, setup_file_logging
 from config.loader import ConfigLoader
 
@@ -153,12 +153,13 @@ class Bootstrap:
             # Wire crash reporter into modules
             self.crash_reporter = get_crash_reporter(logger=self.logger)
 
-            # Ensure crash directory exists (created lazily when needed)
+            # Ensure crash directory exists (created lazily when needed);
+            # same repo-root seam the CrashReporter writes through.
             import os
 
             try:
-                os.makedirs("logs/crash_reports", exist_ok=True)
-                self.logger.debug("Crash reports directory ready: logs/crash_reports")
+                os.makedirs(crash_dir(), exist_ok=True)
+                self.logger.debug(f"Crash reports directory ready: {crash_dir()}")
             except PermissionError as e:
                 self.logger.error(f"Cannot create crash reports directory: {e}")
 
