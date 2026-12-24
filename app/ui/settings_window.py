@@ -61,8 +61,10 @@ class SettingsWindow(QWidget):
         # Monitor: item 0 = Auto (primary); physical k sits at combo index k+1.
         self.monitor_combo = QComboBox(self)
         self.monitor_combo.addItem("Auto (primary)")
+        monitors_enumerated = False
         try:
             monitors = self.monitor_provider()
+            monitors_enumerated = True
         except Exception as exc:  # noqa: BLE001 — window never raises; see above
             monitors = []
             provider_notes.append(f"Monitor list unavailable ({exc}).")
@@ -95,12 +97,15 @@ class SettingsWindow(QWidget):
         self.status_label = QLabel("", self)
         if config_error:
             self.status_label.setText(f"Configuration error: {config_error}")
-        elif provider_notes:
-            # A failed provider list outranks the stale-index note: with no
-            # monitors enumerated, "out of range" would be a lie.
-            self.status_label.setText(" ".join(provider_notes))
-        elif stale_note:
-            self.status_label.setText(stale_note)
+        else:
+            # The notes are orthogonal: show both. But a stale-index note is
+            # only truthful when monitors were enumerated — with the provider
+            # dead, "out of range" would be a lie, so it yields.
+            notes = list(provider_notes)
+            if stale_note and monitors_enumerated:
+                notes.append(stale_note)
+            if notes:
+                self.status_label.setText(" ".join(notes))
 
         layout = QVBoxLayout(self)
         for label_text, widget in (

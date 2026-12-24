@@ -163,3 +163,23 @@ def test_provider_note_outranks_stale_monitor_note(qapp, tmp_path):
     text = w.status_label.text().lower()
     assert "unavailable" in text
     assert "out of range" not in text
+
+
+def test_port_failure_still_warns_about_stale_index(qapp, tmp_path):
+    # PM minor 2: the notes are orthogonal — a failed port provider says
+    # nothing about the monitor index, so the stale warning must still show
+    # (Save would otherwise reset it silently).
+    loader = ConfigLoader(config_path=tmp_path / "config.yaml")
+    loader.save_overlay({"monitor_index": 5})
+
+    def _raise():
+        raise RuntimeError("no serial backend")
+
+    w = SettingsWindow(
+        loader=loader,
+        port_provider=_raise,
+        monitor_provider=lambda: [{"width": 1920, "height": 1080}] * 2,
+    )
+    text = w.status_label.text().lower()
+    assert "unavailable" in text  # port note
+    assert "out of range" in text  # stale-index note: monitors enumerated fine
