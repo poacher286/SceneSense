@@ -117,8 +117,14 @@ static void handleActivate(const char *id, DynamicJsonDocument &doc) {
     return;
   }
 
-  strncpy(lastId, id, sizeof(lastId) - 1);
-  lastId[sizeof(lastId) - 1] = '\0';
+  // Store only ids that fit: truncating a >=64-char id would poison lastId,
+  // and a later short prefix id would then false-dedupe against the fragment.
+  // The dedupe check above already skips over-long ids — keep store symmetric
+  // (host ids are "cmd-N", so the contract never sees a long one in practice).
+  if (strlen(id) < sizeof(lastId)) {
+    strncpy(lastId, id, sizeof(lastId) - 1);
+    lastId[sizeof(lastId) - 1] = '\0';
+  }
   controller::start(idx, intensity, durationS);
   sendAck(id);  // diffusion runs in the background; ack stays < 50 ms
 }
