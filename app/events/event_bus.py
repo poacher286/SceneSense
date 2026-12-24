@@ -241,7 +241,9 @@ class EventBus:
 
     @property
     def metrics(self) -> dict[str, EventMetrics]:
-        """Get copy of current metrics dictionary."""
+        """Shallow copy of the metrics dict: the key set is snapshotted under
+        the lock, but the EventMetrics values are the live objects — callers
+        must treat them as read-only (no deep-freeze guarantee)."""
         with self._lock:
             return dict(self._metrics)
 
