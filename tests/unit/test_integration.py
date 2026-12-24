@@ -113,8 +113,8 @@ class TestBootstrapIntegration:
 
         assert "logging_config" in config
         assert "level" in config["logging_config"]
-        assert "console_format" in config["logging_config"]
         assert "file_output" in config["logging_config"]
+        assert "console_format" not in config["logging_config"]  # stripped
 
 
 class TestTimingIntegration:
@@ -131,11 +131,6 @@ class TestTimingIntegration:
             _ = sum(range(100))
 
         # Verify operation completed without error
-
-    def test_performance_profiling_config(self):
-        """Verify performance profiling setting exists in config."""
-        config = ConfigLoader().load()
-        assert config["logging_config"]["performance_profiling"] is True
 
 
 if __name__ == "__main__":

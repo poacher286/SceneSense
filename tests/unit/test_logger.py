@@ -488,11 +488,18 @@ class TestConfigIntegration:
 
         assert "logging_config" in config
         assert "level" in config["logging_config"]
-        assert "console_format" in config["logging_config"]
         assert "file_output" in config["logging_config"]
-        assert "file_name" in config["logging_config"]
-        assert "max_file_size_mb" in config["logging_config"]
-        assert "keep_last_files" in config["logging_config"]
+        # Stripped decorative keys: production code never read them (rotation
+        # size/count and filename are hardcoded in app/logger) — they must not
+        # creep back into the config surface.
+        for stripped in (
+            "console_format",
+            "file_name",
+            "max_file_size_mb",
+            "keep_last_files",
+            "performance_profiling",
+        ):
+            assert stripped not in config["logging_config"]
 
     def test_logging_levels_valid(self):
         """Verify all logging levels are valid options."""

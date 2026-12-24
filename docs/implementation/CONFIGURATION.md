@@ -580,7 +580,7 @@ Values are strings; the loader coerces them using the type of the default value:
   rejected — the environment vocabulary is exactly this set.
 - **int** → strict ASCII decimal (`20`, `-1`, `+3`). `1_0`, hex, full-width
   digits, and surrounding whitespace are rejected. Int-defaulted keys
-  (`protocol.timeout_ms`, `logging_config.max_file_size_mb`, …) are int-only
+  (`protocol.timeout_ms`, `stabilizer.buffer_size`, …) are int-only
   from the environment; fractional values remain a YAML-only surface.
 - **float** → strict ASCII decimal, finite only (`nan`/`inf` rejected).
 - **str** → verbatim.

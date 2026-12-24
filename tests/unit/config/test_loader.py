@@ -90,8 +90,6 @@ BAD_CASES = [
     ({"ai_model": ""}, "ai_model"),
     ({"logging_config": "loud"}, "logging_config"),  # section must be a mapping
     ({"logging_config": {"level": "VERBOSE"}}, "level"),
-    ({"logging_config": {"max_file_size_mb": 0}}, "max_file_size_mb"),
-    ({"logging_config": {"keep_last_files": 0}}, "keep_last_files"),
     ({"stabilizer": {"buffer_size": 1}}, "buffer_size"),
     ({"stabilizer": {"scene_enter_threshold": 1.5}}, "scene_enter_threshold"),
     ({"stabilizer": {"scene_exit_threshold": -0.1}}, "scene_exit_threshold"),
