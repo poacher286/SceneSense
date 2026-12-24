@@ -352,6 +352,22 @@ class TestPerformance:
         assert min(elapsed) < 0.001  # Should be sub-millisecond
 
 
+class TestPartialFeed:
+    def test_active_label_absent_from_window_exits(self):
+        # Scan batch 1 (2026-12-24) #3: the enter/exit loop iterated the
+        # window union only, so an active label that stopped appearing in
+        # the feed never exited (Ruling 7: absent = 0.0 -> below exit), and
+        # the next set-change tick indexed avg[l] for the zombie — KeyError
+        # that swallowed the event and diverged the decision engine replica.
+        st = _st()
+        frames = [_vec(Forest=0.9)] * 3 + [{"Rain": 0.9}] * 3
+        events = [e for e in (st.process(f) for f in frames) if e is not None]
+        assert [(e.entered, e.exited) for e in events] == [
+            (("Forest",), ()),
+            (("Rain",), ("Forest",)),
+        ]
+
+
 if __name__ == "__main__":
     import sys
 
