@@ -4,8 +4,9 @@ from config.loader import ConfigError  # config imports nothing from app — no 
 
 
 class MonitorManager:
-    # Scan T3-10: no held MSS — each method opens and closes its own instance.
-    # The old never-closed one leaked per construction (every SettingsWindow).
+    # No held MSS instance: every method opens and closes its own, because a
+    # held instance leaked one GDI-bearing MSS per MonitorManager construction
+    # (the Settings UI constructs one per window).
 
     def get_primary_monitor(self):
 

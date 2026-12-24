@@ -189,3 +189,27 @@ def test_monitor_manager_closes_each_mss_it_opens(monkeypatch):
     MonitorManager().get_monitor(None)
     assert _CountingMss.instances >= 1
     assert _CountingMss.instances == _CountingMss.closed
+
+
+def test_monitor_manager_list_monitors_opens_and_closes_its_own_mss(monkeypatch):
+    # The counting test above only drives get_monitor; list_monitors (the
+    # Settings UI monitor picker) must open and close its own MSS the same way.
+    class _CountingMss:
+        monitors = _FakeMss.monitors
+        instances = 0
+        closed = 0
+
+        def __init__(self):
+            _CountingMss.instances += 1
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            _CountingMss.closed += 1
+            return False
+
+    monkeypatch.setattr("app.capture.monitor.MSS", _CountingMss)
+    mm = MonitorManager()
+    assert mm.list_monitors() == _FakeMss.monitors
+    assert _CountingMss.instances == 1 == _CountingMss.closed
