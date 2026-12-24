@@ -17,12 +17,7 @@ sink_labels: ["a flat illustration or user interface"]  # Warm-rejection sink pr
 
 logging_config:
   level: "INFO"                  # DEBUG | INFO | WARNING | ERROR | CRITICAL
-  console_format: true
-  file_output: "logs/scenesense/"
-  file_name: "app.log"
-  max_file_size_mb: 10
-  keep_last_files: 5
-  performance_profiling: true
+  file_output: "logs/scenesense/"  # CWD-relative log directory
 
 stabilizer:
   buffer_size: 3                 # Rolling window length (per-label quorum)

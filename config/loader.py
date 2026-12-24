@@ -33,15 +33,13 @@ DEFAULT_CONFIG = {
     # never published. Wording is gate-measured — any edit invalidates the
     # D-010 record; re-run the #79 gate after changing it.
     "sink_labels": ["a flat illustration or user interface"],
-    # Logging configuration
+    # Logging configuration — only the keys the boot path actually reads
+    # (app/bootstrap.py); rotation size/count and the filename are hardcoded
+    # in app/logger/logger.py. Decorative keys that pretended otherwise were
+    # stripped (owner ruling 2026-12-24, #96).
     "logging_config": {
         "level": "INFO",  # DEBUG | INFO | WARNING | ERROR | CRITICAL
-        "console_format": True,  # Enable colorized console output
         "file_output": "logs/scenesense/",  # CWD-relative; absolute breaks non-Windows (CI: /logs denied)
-        "file_name": "app.log",  # Base log filename
-        "max_file_size_mb": 10,  # Rotate at this size (MB)
-        "keep_last_files": 5,  # Keep N rotated files
-        "performance_profiling": True,  # Enable timing hooks for critical operations
     },
     "stabilizer": {  # Per-label presence tracking (SS-011)
         "buffer_size": 3,  # Rolling window length (per-label quorum)
@@ -272,17 +270,6 @@ def _validate(config: dict) -> None:
         raise ConfigError(
             f"logging_config.level: must be one of {sorted(_LOG_LEVELS)} (got {level!r})"
         )
-    max_size = logging_config["max_file_size_mb"]
-    if not _is_number(max_size) or not max_size > 0:
-        raise ConfigError(
-            f"logging_config.max_file_size_mb: must be > 0 (got {max_size!r})"
-        )
-    keep = logging_config["keep_last_files"]
-    if not _is_int(keep) or keep < 1:
-        raise ConfigError(
-            f"logging_config.keep_last_files: must be an integer >= 1 (got {keep!r})"
-        )
-
     stabilizer = config["stabilizer"]
     if not isinstance(stabilizer, dict):
         raise ConfigError(
