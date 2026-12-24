@@ -281,6 +281,7 @@ class SerialController:
         cartridge, intensity, duration = command
         msg_id = self._ids.next()
         attempts = 1 + self._retries
+        dead_link = False
         for attempt in range(attempts):
             # Tier 2 teardown: same stop-event budget as _handshake — a stop
             # landing mid-cycle must not pay for another attempt (or the
@@ -304,6 +305,7 @@ class SerialController:
                 if self._transport is None:
                     # Link died mid-wait (_wait_for disconnected): burn no
                     # more attempts on it — fall through to reconnect+resend.
+                    dead_link = True
                     break
                 continue  # timeout: retry with the same id
             if resp.get("type") == "ack":
@@ -313,9 +315,16 @@ class SerialController:
                 "device NACKed activate %s: %s", msg_id, nack_error_code(resp)
             )
             return False  # NACK is definitive: never retried
-        self._logger.warning(
-            "activate %s timed out after %d attempts; reconnecting", msg_id, attempts
-        )
+        if dead_link:
+            self._logger.warning(
+                "activate %s: device link lost mid-wait; reconnecting", msg_id
+            )
+        else:
+            self._logger.warning(
+                "activate %s timed out after %d attempts; reconnecting",
+                msg_id,
+                attempts,
+            )
         self._reconnect()
         if not self._connected:
             self._logger.warning(

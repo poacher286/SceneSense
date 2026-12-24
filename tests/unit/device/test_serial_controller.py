@@ -339,15 +339,21 @@ def test_midloop_disconnect_reconnects_and_resends(make_controller_with_fake):
     # Scan T2-1: a USB glitch during the ack wait left _transport None; the
     # next attempt's _write raised AttributeError, _run's net ate it, and the
     # command was dropped — skipping the designed reconnect + fresh-id
-    # resend. With the fix: break to reconnect, resend on a fresh id.
+    # resend. With the fix: break to reconnect, resend on a fresh id, and
+    # the warning names the dead link, not "timed out".
+    # Script: initial hello, reconnect hello (cmd-3), then the ack the
+    # resend waits for — _wait_for drains mismatched lines, so every read
+    # before the ack must be served explicitly.
     bus = EventBus(_StubLogger())
     spy = _RecordingStubLogger()
-    fake = _ReadFailOnActivate([ready_hello("cmd-1")], auto=True)
+    fake = _ReadFailOnActivate(
+        [ready_hello("cmd-1"), ready_hello("cmd-3"), ack("cmd-4")], auto=True
+    )
     engine = SerialController(bus, config=_fast_cfg(), logger=spy, transport=fake)
     engine.start()
     try:
         bus.publish("ScentTriggered", _scent("Pine"))
-        assert _wait_until(lambda: any("after resend" in w for w in spy.warnings))
+        assert _wait_until(lambda: any("resent activate" in i for i in spy.infos))
         acts = [w for w in fake.written if w["type"] == "activate"]
         # Attempt wrote cmd-2; the resend carries a fresh id (cmd-4: the
         # reconnect handshake took cmd-3).
@@ -355,6 +361,10 @@ def test_midloop_disconnect_reconnects_and_resends(make_controller_with_fake):
         assert len([w for w in fake.written if w["type"] == "hello"]) == 2
         assert fake.closes == 1  # one disconnect; the injected fake is reused
         assert not any("loop error" in w for w in spy.warnings)  # net never reached
+        # PM minor 1: the episode is logged as a dead link, not a timeout.
+        assert any("link lost" in w for w in spy.warnings)
+        assert not any("timed out" in w for w in spy.warnings)
+        assert not any("giving up" in w for w in spy.warnings)  # resend was acked
     finally:
         engine.stop()
 
