@@ -288,7 +288,7 @@ HELLO
 
 ↓
 
-WELCOME
+hello_response
 
 ↓
 

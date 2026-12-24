@@ -6,6 +6,12 @@
 
 ---
 
+> **Superseded design note (2026-12-24):** frames never ride the event bus in
+> the shipped pipeline — capture hands the newest frame to the AI thread via a
+> `LatestFrameSlot` (direct callback). `FrameCaptured`/`FrameCapturedEvent`
+> references below describe the original design; `CLAUDE.md` (Event System /
+> Threading Model) describes what ships.
+
 # Table of Contents
 
 1. Introduction

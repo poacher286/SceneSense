@@ -74,7 +74,7 @@ Game Window → Screen Capture → AI Recognition → Scene Stabilization
 | `device` | Manages hardware communication via USB serial | `serial_controller.py`, `protocol.py`, `transport.py` |
 | `domain` | Shared scene types and pipeline events | `scene.py` |
 | `events` | Event bus for module communication | `event_bus.py`, `events.py` |
-| `ui` | Settings window (PySide6) | `__main__.py`, `settings_window.py` |
+| `ui` | Settings window + ops dashboard (PySide6) | `__main__.py`, `settings_window.py`, `ops_dashboard.py` |
 | `logger` | Logging utilities | `logger.py` |
 | `common` | Shared utilities, types, exceptions | *(TODO)* |
 

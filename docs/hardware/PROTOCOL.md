@@ -241,7 +241,7 @@ Payload fields:
 |--------|-------------|
 | cartridge | Cartridge name |
 | intensity | 0–100 (%) |
-| duration | Seconds |
+| duration | Seconds (0 < d ≤ 10) |
 
 ---
 
