@@ -11,8 +11,9 @@
 > decision rules and cooldown semantics below also predate SS-012 (e.g. the
 > "Cooldown active → Ignore" row does not describe the shipped
 > defer-don't-drop behavior); shipped semantics — priority ordering,
-> presence-scaled intensity, defer-don't-drop — live in
-> `docs/implementation/EVENT_PROCESSING.md` (Current State). The shipped
+> presence-scaled intensity, defer-don't-drop — live in the Current State
+> sections of `docs/implementation/DECISION_ENGINE.md` and
+> `docs/implementation/EVENT_PROCESSING.md`. The shipped
 > decision engine publishes `SceneChangedEvent` and `ScentTriggered` (no
 > "Event" suffix); payload contracts live in that same section, the chain map
 > in `CLAUDE.md` (Event System).
