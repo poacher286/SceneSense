@@ -6,7 +6,7 @@ capture_fps: 10                  # Frames per second for screen capture
 capture_max_side: 1280           # Downscale captured frames above this max side (256-3840)
 capture_backend: "mss"           # Capture backend: mss | dxcam (dxcam = Windows-only opt-in, primary monitor only; issue #74)
 monitor_index: null              # 0-based physical monitor index; null = primary (Auto)
-serial_port: "/dev/tty.usbserial"  # USB port for ESP32
+serial_port: null                # USB port for ESP32; null = device control disabled until set
 simulation: false               # true = simulated device transport (no hardware)
 protocol:
   timeout_ms: 1000              # Per-attempt response wait
