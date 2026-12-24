@@ -86,20 +86,30 @@ The event bus enables loose coupling between modules:
 - **Published via** `EventBus.publish(event, data)`
 - **Subscribed via** `event_bus.subscribe(event, callback)`
 
-Example event flow:
+Example event flow (bus strings — the dataclass names in `events.py` map to
+these per D2; `StableSceneDetectedEvent` lives in `app/domain/scene.py`):
 ```
-FrameCaptured → SceneDetected → SceneChanged → ScentTriggered → CommandSent
+SceneDetectedEvent → StableSceneDetectedEvent → SceneChangedEvent + ScentTriggered → SerialController
 ```
+Frames never ride the bus: the capture thread hands the newest frame to the
+ai thread through a `LatestFrameSlot` (direct `AIEngine.on_frame_captured`
+call). The device side ends at the wire — there is no `CommandSent` event.
 
 ### Threading Model
 
-The application uses multiple threads for parallel processing:
+`Bootstrap.start()` runs three daemon threads:
 
-- **Capture Thread**: Captures frames at configured FPS
-- **AI Thread**: Runs inference in background
-- **Decision Thread**: Processes scene transitions
-- **UI Thread**: Keeps dashboard responsive
-- **Serial Thread**: Handles USB communication
+- **capture**: Captures frames at the configured FPS into a `LatestFrameSlot`
+  (frames never ride the event bus)
+- **ai**: Pulls the newest frame and runs inference; the stabilizer and the
+  decision engine execute synchronously as EventBus subscribers on this
+  thread — there is no separate decision thread
+- **device-serial**: All wire I/O — lazy connect + handshake, same-id
+  retries, reconnect + fresh-id resend, idle heartbeat
+
+There is no UI thread: the ops dashboard (`--dashboard`) runs its Qt event
+loop on the main thread, and the settings window runs in a separate process
+(`python -m app.ui`).
 
 ### Configuration Structure
 
@@ -184,14 +194,16 @@ This centralized initialization ensures all dependencies are wired correctly bef
 1. Define new event type in `app/events/events.py` using dataclass decorator
 2. Publish via `event_bus.publish(EventType, data)` from any module
 3. Subscribe via `event_bus.subscribe(EventType, callback)` in listening modules
-4. Common event flow: `FrameCaptured → SceneDetected → SceneChanged → ScentTriggered → CommandSent`
+4. Common event flow (bus strings): `SceneDetectedEvent → StableSceneDetectedEvent → SceneChangedEvent + ScentTriggered`; frames bypass the bus via `LatestFrameSlot`
 5. Never pass large image buffers in events (use references or shared frame pool)
 
 ### Threading & Concurrency
 
-- **Capture Thread**: Runs `ScreenCapture.capture_once()` in loop at configured FPS
-- **AI Thread**: Processes frames asynchronously via event-driven approach
-- **Serial Thread**: Handles USB communication with retry logic
+- **capture**: Runs `ScreenCapture.capture_once()` in loop at configured FPS,
+  putting frames into a `LatestFrameSlot`
+- **ai**: Consumes the newest frame from the slot; stabilizer/decision-engine
+  subscribers run synchronously on this thread
+- **device-serial**: Handles USB communication with retry logic
 - All threads share immutable events via EventBus; avoid shared mutable state
 - Use `queue.Queue` for frame buffering if needed
 - Protect shared resources with `threading.Lock`

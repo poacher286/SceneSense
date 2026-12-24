@@ -1,7 +1,6 @@
 """Unit tests for event dataclasses (SS-005 T1/FR7)."""
 
 from app.events.events import (
-    FrameCaptured,
     SceneChanged,
     SceneDetected,
     ScentTriggered,
@@ -32,10 +31,6 @@ def test_bus_string_mapping_documented():
     # SceneDetected is published under bus string "SceneDetectedEvent"
     # (by AIEngine); the dataclass name differs by design.
     assert SceneDetected.__name__ == "SceneDetected"
-
-
-def test_frame_captured_still_importable():
-    assert FrameCaptured is not None
 
 
 def test_scent_triggered_has_intensity_duration_defaults():
