@@ -194,7 +194,7 @@ class ScreenCapture:
         output_dir = _REPO_ROOT / "output" / "captures"
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        # Scan T3-9: second-resolution filenames overwrote each other at 10 fps.
+        # Second-resolution filenames overwrote each other at 10 fps.
         filename = datetime.now().strftime("%Y%m%d_%H%M%S_%f.png")
 
         output_file = output_dir / filename

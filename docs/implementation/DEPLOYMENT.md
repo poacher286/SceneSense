@@ -157,15 +157,19 @@ Run SceneSense
 ```
 SceneSense/
 
-src/
+app/
 
 config/
 
 docs/
 
-tests/
+firmware/
 
 scripts/
+
+tests/
+
+config.yaml
 
 requirements.txt
 
@@ -224,9 +228,6 @@ Recommended core dependencies:
 - transformers
 - torch
 - pyyaml
-- pydantic
-- structlog
-- psutil
 
 ---
 
@@ -301,13 +302,7 @@ READY
 Development mode:
 
 ```bash
-python -m src.scenesense.main
-```
-
-or
-
-```bash
-python src/scenesense/main.py
+python -m app.main
 ```
 
 The application starts with configuration validation before initializing modules.
@@ -344,7 +339,7 @@ pyinstaller \
   --name SceneSense \
   --windowed \
   --onedir \
-  src/scenesense/main.py
+  app/main.py
 ```
 
 Generated output:
