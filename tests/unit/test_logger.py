@@ -539,7 +539,7 @@ class TestLoggerExceptionHandling:
         # Create logger with both handlers to verify both output
         logger = Logger(level=logging.DEBUG)
 
-        # The exception() method should call logger.exception() which handles both
+        # exception() routes through _log with exc_info (D1 convention).
         try:
             raise ValueError("Test exception for tracing")
         except Exception:
