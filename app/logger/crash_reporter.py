@@ -11,13 +11,23 @@ from pathlib import Path
 # Import logger early to avoid circular dependencies
 from app.logger.logger import Logger
 
+# Runtime artifacts resolve against the repository root, never the CWD —
+# the app.capture.capture._REPO_ROOT convention. Single seam shared with
+# bootstrap's boot-time pre-create.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def crash_dir() -> Path:
+    """Repo-root crash-report directory."""
+    return _REPO_ROOT / "logs" / "crash_reports"
+
 
 class CrashReporter:
     """Generates crash reports with full context for debugging."""
 
     def __init__(self, logger: Logger = None):
         self.logger = logger or Logger("app.logger.crash_reporter")
-        self._crash_dir = Path("logs/crash_reports")
+        self._crash_dir = crash_dir()
         # Don't auto-create directory; let user know if it fails
 
     @staticmethod

@@ -376,6 +376,14 @@ class TestCrashReporter:
         assert reporter is not None
         assert hasattr(reporter, "_crash_dir")
 
+    def test_crash_dir_resolves_at_repo_root_not_cwd(self, tmp_path, monkeypatch):
+        """Crash artifacts resolve at the repository root regardless of the
+        process CWD — the app.capture.capture._REPO_ROOT convention."""
+        monkeypatch.chdir(tmp_path)  # CWD deliberately not the repo root
+        reporter = CrashReporter()
+        repo_root = Path(__file__).resolve().parents[2]
+        assert reporter._crash_dir == repo_root / "logs" / "crash_reports"
+
     def test_get_platform_info(self):
         """Get platform information for crash reports."""
         reporter = CrashReporter()

@@ -121,7 +121,7 @@ class ScreenCapture:
         return np.array(self.sct.grab(self.monitor))
 
     def print_monitor_info(self):
-        print("\nPrimary Monitor")
+        print("\nConfigured Monitor")
         print("-" * 30)
         print(f"Left   : {self.monitor['left']}")
         print(f"Top    : {self.monitor['top']}")
