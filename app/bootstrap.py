@@ -371,10 +371,12 @@ class Bootstrap:
                 self._last_metrics_emit = now
             if now < deadline:
                 self._stop_event.wait(deadline - now)
-            now = time.perf_counter()
-            if now >= deadline:
-                # overrun: skip missed deadlines, never replay them as a burst
-                deadline = now + interval
+            else:
+                # overrun during work: skip missed deadlines (never replay
+                # them as a burst) and sleep the interval too, so a saturated
+                # capture never spins with zero pause between iterations.
+                self._stop_event.wait(interval)
+            deadline = time.perf_counter() + interval
 
     def _ai_loop(self) -> None:
         """Consume the newest frame; stale ones are dropped by the slot."""

@@ -8,6 +8,7 @@
 
 static char lineBuf[MAX_LINE_LEN];
 static size_t lineLen = 0;
+static bool lineOverflowed = false;
 static unsigned long lastLedMs = 0;
 static bool ledOn = false;
 
@@ -23,19 +24,26 @@ void loop() {
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
     if (c == '\n') {
-      if (lineLen > 0 && lineBuf[lineLen - 1] == '\r') {
-        lineLen--;  // tolerate \r\n from serial monitors
+      if (lineOverflowed) {
+        // over-long line: ONE nack for the whole line (PROTOCOL.md "one
+        // response per command") — the discarded tail is not re-parsed.
+        lineOverflowed = false;
+        lineLen = 0;
+        protocol::lineOverflow();
+      } else {
+        if (lineLen > 0 && lineBuf[lineLen - 1] == '\r') {
+          lineLen--;  // tolerate \r\n from serial monitors
+        }
+        if (lineLen > 0) {
+          protocol::handleLine(lineBuf, lineLen);
+        }
+        lineLen = 0;
       }
-      if (lineLen > 0) {
-        protocol::handleLine(lineBuf, lineLen);
-      }
-      lineLen = 0;
-    } else if (lineLen < MAX_LINE_LEN - 1) {
+    } else if (!lineOverflowed && lineLen < MAX_LINE_LEN - 1) {
       lineBuf[lineLen++] = c;
     } else {
-      lineLen = 0;  // over-long line: reject now; buffering restarts at once,
-      // so the remainder is parsed (and nacked as invalid_json) at the newline
-      protocol::lineOverflow();
+      lineOverflowed = true;  // discard until the newline; nack there, once
+      lineLen = 0;
     }
   }
   controller::tick();
