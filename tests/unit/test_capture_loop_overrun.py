@@ -66,6 +66,5 @@ def test_overrun_capture_loop_sleeps_floor_between_iterations(monkeypatch):
         f"overrun loop never slept between iterations: {stop.waits}"
     )
     assert all(w is not None and w >= _INTERVAL * 0.99 for w in stop.waits), (
-        f"overrun iterations must sleep at least the frame interval, "
-        f"got {stop.waits}"
+        f"overrun iterations must sleep at least the frame interval, got {stop.waits}"
     )
