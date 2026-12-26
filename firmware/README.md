@@ -6,10 +6,11 @@ Device-side firmware for the scent diffuser (issue #20). The wire contract is
 `{id, type, payload, timestamp}`, cartridge vocabulary `pine`, `cold_mint`,
 `petrichor`, `sea_breeze`, `smoke`, and the nine stable error codes.
 
-> **Status: compile-unverified.** This firmware has never been compiled — no
-> ESP32 toolchain exists on the machine where it was written — and has never
-> been run on hardware. Everything below is unexercised until the owner's
-> validation checklist (end of this file) is run against a real board.
+> **Status: compile-verified 2026-12-26, hardware-unexercised.** The sketch
+> compiles clean with zero errors and zero source changes (arduino-cli 1.6.1,
+> esp32 core 2.0.17, ArduinoJson 6.21.5 — see Toolchain notes below). It has
+> never been run on hardware; everything below is unexercised until the
+> owner's validation checklist (end of this file) is run against a real board.
 
 ## Layout
 
@@ -66,7 +67,9 @@ firmware responses are `\r\n`-terminated (`Serial.println` on ESP32); a serial
 terminal may show a trailing CR after the JSON — the host strips it, so this
 is cosmetic, not a mismatch.
 
-- [ ] **Compile**: step 3 above succeeds with zero errors.
+- [x] **Compile**: step 3 above succeeds with zero errors — **done 2026-12-26**
+      (arduino-cli 1.6.1 / esp32 core 2.0.17 / ArduinoJson 6.21.5; flash 21%,
+      RAM 6%; no source fixes required).
 - [ ] **Flash + boot**: board enumerates on USB; serial monitor at 115200 shows
       `[scenesense] firmware 1.0.0 ready`.
 - [ ] **Wiring sanity**: with no activation, all valve outputs read LOW and the
@@ -102,6 +105,27 @@ is cosmetic, not a mismatch.
 Known limits to watch during validation: the fan duty is linear in intensity
 (intensity 0 opens the valve with the fan stopped — no airflow, no scent);
 `reset` reboots the board (ack first, then `ESP.restart()`).
+
+## Compile-validation record (2026-12-26)
+
+First compile of this sketch, on the development machine (no board attached —
+compile only, no upload attempted):
+
+| Component | Version |
+|-----------|---------|
+| arduino-cli | 1.6.1 (winget `ArduinoSA.CLI`, MSI) |
+| esp32 core | **2.0.17** (the last 2.x line — 3.x removed `ledcSetup`, per step 1) |
+| ArduinoJson | **6.21.5** (last 6.x; library manager resolves `@6.21.5`) |
+| FQBN | `esp32:esp32:esp32` |
+
+Result: **zero errors, zero warnings of note, zero source changes.**
+`Sketch uses 278881 bytes (21%)` of flash; `Global variables use 22096 bytes
+(6%)` of RAM. The core-2.x/ArduinoJson-6.x warnings in step 1 were the only
+traps and neither fired. Two environment notes for reproducing: arduino-cli's
+default user directory must exist (create it or `arduino-cli config set
+directories.user <path>` before `lib install`), and the sketch compiles
+unmodified — if a future edit breaks the build, the step-1 causes are still
+the first suspects.
 
 ## Decisions and deviations (recorded in docs/DECISIONS.md D-013)
 

@@ -107,7 +107,9 @@ arduino-cli compile --fqbn esp32:esp32:esp32 firmware/scenesense_esp32
 arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM5 firmware/scenesense_esp32
 ```
 
-Status: firmware is **compile-unverified** — the first real compile happens at validation.
+Status: firmware is **compile-verified 2026-12-26** (arduino-cli 1.6.1, esp32
+core 2.0.17, ArduinoJson 6.21.5 — clean, zero source changes; record in
+`firmware/README.md`). Hardware validation still pending.
 
 ---
 
