@@ -27,7 +27,8 @@ What actually ships today:
   budget), `monitor_index: null` (0-based physical monitor; null = primary),
   `stabilizer.buffer_size: 3` with `scene_enter_threshold: 0.35` /
   `scene_exit_threshold: 0.20` (SS-011 per-label quorum + hysteresis; the SS-008 D6
-  `minimum_votes` gate was retired by that redesign).
+  `minimum_votes` gate was retired by that redesign; validated `> 0` — a 0 exit
+  threshold would make scenes un-exitable, since exit compares with strict `<`).
 - **Sink labels (#79, D-010):** `sink_labels` (top-level, list of strings,
   default `["a flat illustration or user interface"]`) — warm-rejection CLIP
   prompts that compete in the AI softmax but never appear in a published

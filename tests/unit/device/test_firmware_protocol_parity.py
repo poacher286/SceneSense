@@ -9,7 +9,11 @@ host wire layer they must mirror (app/device/, PR #37).
 import re
 from pathlib import Path
 
-from app.device.protocol import ERROR_CODES, PROTOCOL_VERSION
+from app.device.protocol import (
+    ERROR_CODES,
+    FIRMWARE_MAX_DURATION_S,
+    PROTOCOL_VERSION,
+)
 from app.device.serial_controller import SCENT_TO_CARTRIDGE
 
 FIRMWARE_DIR = Path(__file__).resolve().parents[3] / "firmware" / "scenesense_esp32"
@@ -53,3 +57,12 @@ def test_protocol_version_matches() -> None:
     match = re.search(r'#define\s+PROTOCOL_VERSION\s+"([^"]+)"', _read("config.h"))
     assert match is not None
     assert match.group(1) == PROTOCOL_VERSION
+
+
+def test_max_duration_matches_host() -> None:
+    # protocol.cpp nacks duration > MAX_DURATION_S; the host warns at boot for
+    # anything above FIRMWARE_MAX_DURATION_S. Equal today — pin so neither
+    # side can drift silently (the nack bound and the warn bound must agree).
+    match = re.search(r"#define\s+MAX_DURATION_S\s+(\d+)", _read("config.h"))
+    assert match is not None
+    assert int(match.group(1)) == FIRMWARE_MAX_DURATION_S

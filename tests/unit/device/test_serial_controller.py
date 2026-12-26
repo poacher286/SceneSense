@@ -285,6 +285,9 @@ def test_happy_path_handshake_then_activate(make_controller_with_fake):
             "intensity": 35,
             "duration": 2.0,
         }
+        # the firmware rejects non-integer intensity (protocol.cpp integer check) —
+        # equality alone would let 35.0 through
+        assert isinstance(activate["payload"]["intensity"], int)
         assert any("cmd-2" in i for i in spy.infos)
     finally:
         engine.stop()

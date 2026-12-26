@@ -99,6 +99,9 @@ BAD_CASES = [
     ({"stabilizer": {"buffer_size": 1}}, "buffer_size"),
     ({"stabilizer": {"scene_enter_threshold": 1.5}}, "scene_enter_threshold"),
     ({"stabilizer": {"scene_exit_threshold": -0.1}}, "scene_exit_threshold"),
+    # 0.0 passes 0..1 but makes exit impossible (strict `<`): a label that
+    # vanishes from the feed scores 0.0 forever and never exits.
+    ({"stabilizer": {"scene_exit_threshold": 0.0}}, "scene_exit_threshold"),
     (
         {"stabilizer": {"scene_enter_threshold": 0.2}},
         "scene_enter_threshold",

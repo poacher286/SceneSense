@@ -125,7 +125,8 @@ traps and neither fired. Two environment notes for reproducing: arduino-cli's
 default user directory must exist (create it or `arduino-cli config set
 directories.user <path>` before `lib install`), and the sketch compiles
 unmodified — if a future edit breaks the build, the step-1 causes are still
-the first suspects.
+the first suspects. (Recompiled clean the same day after the single-nack
+over-long-line fix in `scenesense_esp32.ino`; flash 278,909 bytes / 21%.)
 
 ## Decisions and deviations (recorded in docs/DECISIONS.md D-013)
 

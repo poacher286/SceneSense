@@ -293,9 +293,13 @@ def _validate(config: dict) -> None:
             f"stabilizer.scene_enter_threshold: must be a number 0..1 (got {enter!r})"
         )
     exit_ = stabilizer["scene_exit_threshold"]
-    if not _is_number(exit_) or not 0 <= exit_ <= 1:
+    # exclusive of 0: exit compares with strict `<`, so 0.0 makes exit
+    # impossible — a label that vanishes from the feed (scored 0.0) never
+    # leaves the active set.
+    if not _is_number(exit_) or not 0 < exit_ <= 1:
         raise ConfigError(
-            f"stabilizer.scene_exit_threshold: must be a number 0..1 (got {exit_!r})"
+            f"stabilizer.scene_exit_threshold: must be a number > 0 and <= 1 "
+            f"(got {exit_!r})"
         )
     if enter <= exit_:
         raise ConfigError(
