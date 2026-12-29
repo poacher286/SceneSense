@@ -5,6 +5,60 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-016 — Wokwi simulation shipped for the ESP32 firmware; `config.h` pin map stays canonical over the doc proposals; CI simulation gated on the owner token (#20)
+
+**Date:** 2026-12-29. **Status:** implemented and CI-verified (PRs #126, #127);
+hardware validation still owner-gated. Follow-up to D-013 (firmware delivered,
+compile-verified, never run on hardware).
+
+**Decision.** Three rulings from the Wokwi simulation work (brief:
+`docs/SceneSense_Wokwi_Claude_Implementation_Brief.md`, owner-supplied via
+ChatGPT plan):
+
+1. **`firmware/scenesense_esp32/config.h` is the canonical pin map** (pine=18,
+   cold_mint=5, petrichor=21, sea_breeze=19, smoke=22, fan PWM=23, LED=2),
+   pinned by `tests/unit/device/test_firmware_protocol_parity.py`. The
+   conflicting proposals — shopping-list §4 (valves 18/19/21/22/25, LED 26)
+   and brief §3.1 — were **flagged, not applied**. The inconsistency is
+   recorded in `simulation/wokwi/README.md` "Known issues"; whoever next edits
+   `docs/SceneSense_Hardware_Shopping_List.md` must reconcile it with
+   `config.h` (and re-run the parity test) before any pin change. The
+   GPIO2/GPIO5 strapping-pin judgment call stays a Gate 0/1 hardware item.
+2. **The simulation reuses the real firmware unmodified** — no
+   simulator-specific adapter. LED indicators stand in for the MOSFET/coil
+   loads (Wokwi has no scene-accurate solenoid/blower part); circuit notes
+   (low-side driver, flyback orientation, supply separation, fuse placement)
+   are documented in the sim README but are physical-build claims, not
+   simulated ones. A lit simulated LED is not evidence of electrical safety.
+3. **CI simulation is token-gated.** The `wokwi` job runs
+   `simulation/wokwi/scenario.yaml` (SIM-001..SIM-012, 115 steps) on every
+   PR using the `WOKWI_CLI_TOKEN` repo secret (owner-created 2026-12-29);
+   it skips on fork PRs (no secrets there) and is additive to branch
+   protection. The scenario API is alpha — a red `wokwi` job after a CLI
+   upgrade is API drift first, firmware bug second.
+
+**Evidence.** First scenario execution passed in CI on PR #127 (run
+52546165060, wokwi-cli 0.29.1, "Scenario completed successfully"); re-run
+green on the docs commit (run 52547100163). Firmware compile gate
+(arduino-cli 1.6.1 / esp32 core 2.0.17 / ArduinoJson 6.21.5, checksum-verified)
+green since PR #126. PM whole-branch review of #126: merge-ready-with-nits;
+the one Important finding (SIM-012 dedupe-check timing could not
+discriminate a re-fire) fixed in 6a3143e before merge.
+
+**Reopen if.** (1) The owner rules the shopping-list §4 pin map correct —
+then firmware, parity test, diagram, and docs change together; (2) the
+physical bench contradicts anything the simulation asserted (that is a
+firmware bug, not a simulation-scope question); (3) Wokwi drops/changes the
+alpha scenario API — fall back to the documented manual mode (test-plan
+mode B) or retire the CI job.
+
+**Related:** D-013 (firmware decisions), issue #20 (the only open issue —
+hardware validation), `simulation/wokwi/README.md` + `test-plan.md`,
+`docs/SceneSense_Hardware_Shopping_List.md` §7 Gates 0–4 (the owner's
+acceptance sequence; the simulation is a pre-bench smoke test only).
+
+---
+
 ## D-015 — Settings-UI coverage is a deliberate 4-field subset; the rest of the config surface stays YAML/env-managed
 
 **Date:** 2026-12-24. **Status:** owner ruling ("intentional") on the
