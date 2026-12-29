@@ -3,35 +3,43 @@
   "author": "SceneSense",
   "editor": "wokwi",
   "parts": [
-    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 80, "left": 0, "attrs": {} },
 
-    { "type": "wokwi-resistor", "id": "r_pine", "top": 40, "left": 300, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led_pine", "top": 30, "left": 450, "attrs": { "color": "green" } },
-    { "type": "wokwi-text", "id": "t_pine", "top": 40, "left": 560, "attrs": { "text": ["VALVE pine (GPIO18)"] } },
+    { "type": "wokwi-text", "id": "t_title", "top": 0, "left": 240, "attrs": { "text": ["SceneSense ESP32 scent diffuser — hardware architecture", "Wokwi simulates GPIO logic + serial protocol only (see annotations below)"] } },
 
-    { "type": "wokwi-resistor", "id": "r_cm", "top": 100, "left": 300, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led_cm", "top": 90, "left": 450, "attrs": { "color": "cyan" } },
-    { "type": "wokwi-text", "id": "t_cm", "top": 100, "left": 560, "attrs": { "text": ["VALVE cold_mint (GPIO5)"] } },
+    { "type": "wokwi-resistor", "id": "r_pine", "top": 100, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_pine", "top": 90, "left": 470, "attrs": { "color": "green" } },
+    { "type": "wokwi-text", "id": "t_pine", "top": 100, "left": 580, "attrs": { "text": ["VALVE 1 — pine — GPIO18"] } },
 
-    { "type": "wokwi-resistor", "id": "r_pet", "top": 160, "left": 300, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led_pet", "top": 150, "left": 450, "attrs": { "color": "purple" } },
-    { "type": "wokwi-text", "id": "t_pet", "top": 160, "left": 560, "attrs": { "text": ["VALVE petrichor (GPIO21)"] } },
+    { "type": "wokwi-resistor", "id": "r_cm", "top": 170, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_cm", "top": 160, "left": 470, "attrs": { "color": "cyan" } },
+    { "type": "wokwi-text", "id": "t_cm", "top": 170, "left": 580, "attrs": { "text": ["VALVE 2 — cold_mint — GPIO5 (strapping pin — verify on real board)"] } },
 
-    { "type": "wokwi-resistor", "id": "r_sb", "top": 220, "left": 300, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led_sb", "top": 210, "left": 450, "attrs": { "color": "blue" } },
-    { "type": "wokwi-text", "id": "t_sb", "top": 220, "left": 560, "attrs": { "text": ["VALVE sea_breeze (GPIO19)"] } },
+    { "type": "wokwi-resistor", "id": "r_pet", "top": 240, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_pet", "top": 230, "left": 470, "attrs": { "color": "purple" } },
+    { "type": "wokwi-text", "id": "t_pet", "top": 240, "left": 580, "attrs": { "text": ["VALVE 3 — petrichor — GPIO21"] } },
 
-    { "type": "wokwi-resistor", "id": "r_smoke", "top": 280, "left": 300, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led_smoke", "top": 270, "left": 450, "attrs": { "color": "white" } },
-    { "type": "wokwi-text", "id": "t_smoke", "top": 280, "left": 560, "attrs": { "text": ["VALVE smoke (GPIO22)"] } },
+    { "type": "wokwi-resistor", "id": "r_sb", "top": 310, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_sb", "top": 300, "left": 470, "attrs": { "color": "blue" } },
+    { "type": "wokwi-text", "id": "t_sb", "top": 310, "left": 580, "attrs": { "text": ["VALVE 4 — sea_breeze — GPIO19"] } },
 
-    { "type": "wokwi-resistor", "id": "r_fan", "top": 340, "left": 300, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led_fan", "top": 330, "left": 450, "attrs": { "color": "orange" } },
-    { "type": "wokwi-text", "id": "t_fan", "top": 340, "left": 560, "attrs": { "text": ["FAN PWM (GPIO23) 5kHz 8-bit duty"] } },
+    { "type": "wokwi-resistor", "id": "r_smoke", "top": 380, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_smoke", "top": 370, "left": 470, "attrs": { "color": "white" } },
+    { "type": "wokwi-text", "id": "t_smoke", "top": 380, "left": 580, "attrs": { "text": ["VALVE 5 — smoke — GPIO22"] } },
 
-    { "type": "wokwi-resistor", "id": "r_status", "top": 400, "left": 300, "attrs": { "value": "220" } },
-    { "type": "wokwi-led", "id": "led_status", "top": 390, "left": 450, "attrs": { "color": "red" } },
-    { "type": "wokwi-text", "id": "t_status", "top": 400, "left": 560, "attrs": { "text": ["STATUS LED (GPIO2) solid=ready 4Hz=diffusing"] } }
+    { "type": "wokwi-resistor", "id": "r_fan", "top": 450, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_fan", "top": 440, "left": 470, "attrs": { "color": "orange" } },
+    { "type": "wokwi-text", "id": "t_fan", "top": 450, "left": 580, "attrs": { "text": ["FAN — GPIO23 — LEDC PWM 5 kHz, 8-bit (duty = intensity %)"] } },
+
+    { "type": "wokwi-resistor", "id": "r_status", "top": 520, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_status", "top": 510, "left": 470, "attrs": { "color": "red" } },
+    { "type": "wokwi-text", "id": "t_status", "top": 520, "left": 580, "attrs": { "text": ["STATUS — GPIO2 — solid = ready, ~4 Hz blink = diffusing"] } },
+
+    { "type": "wokwi-text", "id": "t_driver", "top": 610, "left": 240, "attrs": { "text": [ "PER-CHANNEL PHYSICAL DRIVER — not simulatable (Wokwi has no MOSFET/diode parts):", "GPIO → 100-220 Ω series resistor → AO3400A MOSFET gate, + 100 kΩ gate pull-down to GND", "+12 V (fused) → valve/blower coil → MOSFET drain; source → GND; 1N4007 flyback across each", "coil (cathode/band to +12 V, anode to drain node). The LED above each channel is an", "'output energized' indicator only — never evidence of electrical safety." ] } },
+
+    { "type": "wokwi-text", "id": "t_power", "top": 710, "left": 240, "attrs": { "text": [ "POWER — ESP32: PC USB (5 V) only. Valves + blower: separate regulated 12 V / 3 A rail with", "inline fuse (value chosen after measuring loads) + 470-1000 µF/25 V bulk + 100 nF bypass.", "No power-source part exists in Wokwi, so the 12 V rail is not drawn. MANDATORY common", "ground for the non-isolated drivers: ESP32 GND ↔ 12 V (−). Never feed 12 V to ESP32", "3V3/5V/VIN/GPIO; no solderless breadboard for actuator current." ] } },
+
+    { "type": "wokwi-text", "id": "t_air", "top": 800, "left": 240, "attrs": { "text": [ "AIR PATH: intake → 12 V centrifugal blower (GPIO23 PWM) → scent cartridge → selected", "normally-closed valve (one valve at a time — firmware replace semantics) → mixing", "chamber → outlet. Airflow/noise/scent behavior require the physical bench (Gates 0-4)." ] } }
   ],
   "connections": [
     ["esp:D18", "r_pine:1", "green", []],
