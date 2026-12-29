@@ -1,0 +1,1994 @@
+{
+ "format": "velxio-project",
+ "version": 1,
+ "exportedAt": "2026-12-29T00:00:00.000Z",
+ "name": "SceneSense full-scale simulation",
+ "boards": [
+  {
+   "id": "esp32",
+   "boardKind": "esp32",
+   "x": 50,
+   "y": 50,
+   "activeFileGroupId": "group-esp32",
+   "languageMode": "arduino",
+   "serialBaudRate": 0
+  }
+ ],
+ "fileGroups": {
+  "group-esp32": [
+   {
+    "name": "sketch.ino",
+    "content": "// SceneSense ESP32 diffuser firmware (issue #20).\n// Wire contract: docs/hardware/PROTOCOL.md (binding) as pinned by the merged\n// host (app/device/). Arduino framework, ArduinoJson 6.x — see firmware/README.md.\n\n#include \"config.h\"\n#include \"controller.h\"\n#include \"protocol.h\"\n\nstatic char lineBuf[MAX_LINE_LEN];\nstatic size_t lineLen = 0;\nstatic bool lineOverflowed = false;\nstatic unsigned long lastLedMs = 0;\nstatic bool ledOn = false;\n\nstatic void updateLed();\n\nvoid setup() {\n  Serial.begin(BAUD_RATE);\n  controller::begin();\n  Serial.print(F(\"[scenesense] firmware \" FW_VERSION \" ready\\n\"));\n}\n\nvoid loop() {\n  while (Serial.available() > 0) {\n    char c = (char)Serial.read();\n    if (c == '\\n') {\n      if (lineOverflowed) {\n        // over-long line: ONE nack for the whole line (PROTOCOL.md \"one\n        // response per command\") — the discarded tail is not re-parsed.\n        lineOverflowed = false;\n        lineLen = 0;\n        protocol::lineOverflow();\n      } else {\n        if (lineLen > 0 && lineBuf[lineLen - 1] == '\\r') {\n          lineLen--;  // tolerate \\r\\n from serial monitors\n        }\n        if (lineLen > 0) {\n          protocol::handleLine(lineBuf, lineLen);\n        }\n        lineLen = 0;\n      }\n    } else if (!lineOverflowed && lineLen < MAX_LINE_LEN - 1) {\n      lineBuf[lineLen++] = c;\n    } else {\n      lineOverflowed = true;  // discard until the newline; nack there, once\n      lineLen = 0;\n    }\n  }\n  controller::tick();\n  updateLed();\n}\n\n// LED (ESP32.md, simplified): solid = ready, ~4 Hz blink = diffusing.\nstatic void updateLed() {\n  unsigned long now = millis();\n  if (!controller::running()) {\n    digitalWrite(PIN_STATUS_LED, HIGH);\n    ledOn = false;\n    lastLedMs = now;\n    return;\n  }\n  if (now - lastLedMs >= 125) {\n    ledOn = !ledOn;\n    digitalWrite(PIN_STATUS_LED, ledOn ? HIGH : LOW);\n    lastLedMs = now;\n  }\n}"
+   },
+   {
+    "name": "config.h",
+    "content": "#pragma once\n\n#include <stdint.h>  // uint8_t: keep this header self-sufficient (M-3)\n\n// SceneSense ESP32 firmware constants (issue #20).\n// Binding contract: docs/hardware/PROTOCOL.md + the merged host wire layer\n// (app/device/protocol.py, PR #37). tests/unit/device/test_firmware_protocol_parity.py\n// pins the tables below to the host constants.\n\n#define FW_VERSION \"1.0.0\"\n#define PROTOCOL_VERSION \"1.0\"\n\n#define BAUD_RATE 115200\n\n// Longest serial line accepted; longer lines are rejected (invalid_json).\n#define MAX_LINE_LEN 512\n\n// Maximum continuous diffusion (docs/hardware/ESP32.md, \"Maximum Runtime\").\n#define MAX_DURATION_S 10\n\n// Pin assignments (docs/hardware/ESP32.md). ESP32.md documents four valves for\n// five cartridges; cold_mint gets GPIO5 (not a strapping/flash pin) — a\n// judgment call to verify against the actual board before first flash.\n// GPIO2 (status LED) is likewise the doc's choice; verify on the board.\n#define PIN_VALVE_PINE 18\n#define PIN_VALVE_SEA_BREEZE 19\n#define PIN_VALVE_PETRIHOR 21\n#define PIN_VALVE_SMOKE 22\n#define PIN_VALVE_COLD_MINT 5\n#define PIN_FAN_PWM 23\n#define PIN_STATUS_LED 2\n\n// LEDC fan PWM: 5 kHz, 8-bit resolution (duty 0-255).\n#define FAN_PWM_FREQ_HZ 5000\n#define FAN_PWM_RES_BITS 8\n\n// Stable error codes (docs/hardware/PROTOCOL.md). Do not extend.\n#define ERR_INVALID_JSON \"invalid_json\"\n#define ERR_INVALID_COMMAND \"invalid_command\"\n#define ERR_INVALID_PAYLOAD \"invalid_payload\"\n#define ERR_INVALID_CARTRIDGE \"invalid_cartridge\"\n#define ERR_INVALID_DURATION \"invalid_duration\"\n#define ERR_INVALID_INTENSITY \"invalid_intensity\"\n#define ERR_BUSY \"busy\"\n#define ERR_TIMEOUT \"timeout\"\n#define ERR_INTERNAL_ERROR \"internal_error\"\n\n// Single source of truth: names and valve pins share one index order.\nstatic const char *const CARTRIDGE_NAMES[] = {\n    \"pine\", \"cold_mint\", \"petrichor\", \"sea_breeze\", \"smoke\"};\nstatic const uint8_t CARTRIDGE_VALVE_PINS[] = {PIN_VALVE_PINE,\n                                               PIN_VALVE_COLD_MINT,\n                                               PIN_VALVE_PETRIHOR,\n                                               PIN_VALVE_SEA_BREEZE,\n                                               PIN_VALVE_SMOKE};\nstatic const int CARTRIDGE_COUNT = 5;"
+   },
+   {
+    "name": "controller.h",
+    "content": "#pragma once\n\n#include <Arduino.h>\n\n// Hardware actuation: one valve per cartridge, one PWM fan, non-blocking\n// diffusion timer. All functions are safe to call from loop() context only.\nnamespace controller {\n\nvoid begin();  // GPIO + LEDC setup; safe startup state (all outputs off).\nvoid start(int cartridgeIdx, int intensityPercent, float durationS);\nvoid stop();  // Immediately close all valves, fan off, cancel timer.\nvoid tick();  // Ends a running diffusion once its deadline passes.\nbool running();\nunsigned long uptimeS();\n\n}  // namespace controller"
+   },
+   {
+    "name": "controller.cpp",
+    "content": "#include \"controller.h\"\n\n#include \"config.h\"\n\nstatic const uint8_t FAN_CHANNEL = 0;\nstatic bool active = false;\nstatic unsigned long endMs = 0;\n\n// SIM SHIM (simulation copy only - repo firmware targets arduino-esp32 core\n// 2.x): version-conditional LEDC so this file also builds on core 3.x, which\n// removed the channel-based API (ledcSetup/ledcAttachPin/ledcWrite(ch,..)).\n#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3\nstatic void fanAttach() { ledcAttach(PIN_FAN_PWM, FAN_PWM_FREQ_HZ, FAN_PWM_RES_BITS); }\nstatic void fanDuty(uint32_t duty) { ledcWrite(PIN_FAN_PWM, duty); }\n#else\nstatic void fanAttach() {\n  ledcSetup(FAN_CHANNEL, FAN_PWM_FREQ_HZ, FAN_PWM_RES_BITS);\n  ledcAttachPin(PIN_FAN_PWM, FAN_CHANNEL);\n}\nstatic void fanDuty(uint32_t duty) { ledcWrite(FAN_CHANNEL, duty); }\n#endif\n\nvoid controller::begin() {\n  for (int i = 0; i < CARTRIDGE_COUNT; i++) {\n    pinMode(CARTRIDGE_VALVE_PINS[i], OUTPUT);\n    digitalWrite(CARTRIDGE_VALVE_PINS[i], LOW);  // safe startup: valves closed\n  }\n  pinMode(PIN_STATUS_LED, OUTPUT);\n  digitalWrite(PIN_STATUS_LED, HIGH);\n  fanAttach();\n  fanDuty(0);\n}\n\nvoid controller::start(int cartridgeIdx, int intensityPercent,\n                       float durationS) {\n  stop();  // replace semantics: one valve at a time (DIFFUSER.md Phase 1)\n  digitalWrite(CARTRIDGE_VALVE_PINS[cartridgeIdx], HIGH);\n  fanDuty((uint32_t)intensityPercent * 255 / 100);\n  unsigned long ms = (unsigned long)(durationS * 1000.0f + 0.5f);\n  unsigned long cap = (unsigned long)MAX_DURATION_S * 1000UL;\n  endMs = millis() + (ms > cap ? cap : ms);  // validation caps too; belt-and-braces\n  active = true;\n}\n\nvoid controller::stop() {\n  for (int i = 0; i < CARTRIDGE_COUNT; i++) {\n    digitalWrite(CARTRIDGE_VALVE_PINS[i], LOW);\n  }\n  fanDuty(0);\n  active = false;\n}\n\nvoid controller::tick() {\n  if (active && (long)(millis() - endMs) >= 0) {\n    stop();\n  }\n}\n\nbool controller::running() { return active; }\n\nunsigned long controller::uptimeS() { return millis() / 1000UL; }"
+   },
+   {
+    "name": "protocol.h",
+    "content": "#pragma once\n\n#include <Arduino.h>\n\n// Newline-delimited JSON protocol (docs/hardware/PROTOCOL.md). Each call\n// writes exactly one response line to Serial.\nnamespace protocol {\n\nvoid handleLine(const char *line, size_t len);\nvoid lineOverflow();  // over-long line: nack invalid_json, resync at next \\n\n\n}  // namespace protocol"
+   },
+   {
+    "name": "protocol.cpp",
+    "content": "#include \"protocol.h\"\n\n#include <ArduinoJson.h>\n\n#include \"config.h\"\n#include \"controller.h\"\n\n// Last successfully-activated id, for dedupe (see handleActivate). Cleared on\n// every hello/reset: the host restarts its id counter per app launch\n// (SerialController.start builds a fresh MessageIds), so a stale id from a\n// previous session would swallow that session's first activate.\nstatic char lastId[64] = \"\";\n\nstatic void sendJson(DynamicJsonDocument &doc) {\n  String out;\n  serializeJson(doc, out);  // compact by default\n  Serial.println(out);\n}\n\nstatic void sendNack(const char *id, const char *error) {\n  DynamicJsonDocument doc(256);\n  if (id != nullptr) {\n    doc[\"id\"] = id;\n  }\n  doc[\"type\"] = \"nack\";\n  doc[\"payload\"][\"error\"] = error;\n  sendJson(doc);\n}\n\nstatic void sendAck(const char *id) {\n  DynamicJsonDocument doc(128);\n  doc[\"id\"] = id;\n  doc[\"type\"] = \"ack\";\n  sendJson(doc);\n}\n\nstatic int cartridgeIndexOf(const char *name) {\n  for (int i = 0; i < CARTRIDGE_COUNT; i++) {\n    if (strcmp(name, CARTRIDGE_NAMES[i]) == 0) {\n      return i;\n    }\n  }\n  return -1;\n}\n\nstatic void handleHello(const char *id) {\n  lastId[0] = '\\0';  // new host session: its ids restart at cmd-1\n  DynamicJsonDocument doc(256);\n  doc[\"id\"] = id;\n  doc[\"type\"] = \"hello_response\";\n  doc[\"payload\"][\"device\"] = \"ESP32\";\n  doc[\"payload\"][\"firmware\"] = FW_VERSION;\n  // setup() has completed by the time any line can be parsed, so the device\n  // is always \"ready\" here (the booting window is not observable over serial).\n  doc[\"payload\"][\"status\"] = \"ready\";\n  sendJson(doc);\n}\n\nstatic void handleStatus(const char *id) {\n  DynamicJsonDocument doc(256);\n  doc[\"id\"] = id;\n  doc[\"type\"] = \"status_response\";\n  doc[\"payload\"][\"state\"] = controller::running() ? \"busy\" : \"ready\";\n  doc[\"payload\"][\"uptime\"] = controller::uptimeS();\n  doc[\"payload\"][\"firmware\"] = FW_VERSION;\n  sendJson(doc);\n}\n\nstatic void handleActivate(const char *id, DynamicJsonDocument &doc) {\n  // Host retries an activate that got no ack with the SAME id\n  // (serial_controller._send_command). Ack the duplicate without re-firing so\n  // one scene change never diffuses twice (issue #20: dedupe by id).\n  if (lastId[0] != '\\0' && strlen(id) < sizeof(lastId) &&\n      strcmp(id, lastId) == 0) {\n    sendAck(id);\n    return;\n  }\n\n  if (!doc[\"payload\"].is<JsonObject>()) {\n    sendNack(id, ERR_INVALID_PAYLOAD);\n    return;\n  }\n  JsonObject payload = doc[\"payload\"].as<JsonObject>();\n\n  if (!payload[\"cartridge\"].is<const char *>()) {\n    sendNack(id, ERR_INVALID_PAYLOAD);\n    return;\n  }\n  int idx = cartridgeIndexOf(payload[\"cartridge\"].as<const char *>());\n  if (idx < 0) {\n    sendNack(id, ERR_INVALID_CARTRIDGE);\n    return;\n  }\n\n  if (!payload[\"intensity\"].is<float>()) {\n    sendNack(id, ERR_INVALID_PAYLOAD);\n    return;\n  }\n  float intensityF = payload[\"intensity\"].as<float>();\n  if (intensityF != (int)intensityF) {\n    sendNack(id, ERR_INVALID_INTENSITY);\n    return;\n  }\n  int intensity = (int)intensityF;\n  if (intensity < 0 || intensity > 100) {\n    sendNack(id, ERR_INVALID_INTENSITY);\n    return;\n  }\n\n  if (!payload[\"duration\"].is<float>()) {\n    sendNack(id, ERR_INVALID_PAYLOAD);\n    return;\n  }\n  float durationS = payload[\"duration\"].as<float>();\n  if (durationS <= 0.0f || durationS > (float)MAX_DURATION_S) {\n    sendNack(id, ERR_INVALID_DURATION);\n    return;\n  }\n\n  // Store only ids that fit: truncating a >=64-char id would poison lastId,\n  // and a later short prefix id would then false-dedupe against the fragment.\n  // The dedupe check above already skips over-long ids — keep store symmetric\n  // (host ids are \"cmd-N\", so the contract never sees a long one in practice).\n  if (strlen(id) < sizeof(lastId)) {\n    strncpy(lastId, id, sizeof(lastId) - 1);\n    lastId[sizeof(lastId) - 1] = '\\0';\n  }\n  controller::start(idx, intensity, durationS);\n  sendAck(id);  // diffusion runs in the background; ack stays < 50 ms\n}\n\nvoid protocol::handleLine(const char *line, size_t len) {\n  DynamicJsonDocument doc(1024);\n  DeserializationError err = deserializeJson(doc, line, len);\n  if (err != DeserializationError::Ok || !doc.is<JsonObject>()) {\n    sendNack(nullptr, ERR_INVALID_JSON);\n    return;\n  }\n  const char *id = doc[\"id\"].is<const char *>() ? doc[\"id\"].as<const char *>()\n                                                : nullptr;\n  const char *type =\n      doc[\"type\"].is<const char *>() ? doc[\"type\"].as<const char *>() : nullptr;\n  if (id == nullptr || type == nullptr) {\n    sendNack(id, ERR_INVALID_PAYLOAD);\n    return;\n  }\n\n  if (strcmp(type, \"hello\") == 0) {\n    handleHello(id);\n  } else if (strcmp(type, \"heartbeat\") == 0) {\n    DynamicJsonDocument hb(128);\n    hb[\"id\"] = id;\n    hb[\"type\"] = \"heartbeat_response\";\n    sendJson(hb);  // silent at log level: ~17k lines/day at the 5 s cadence\n  } else if (strcmp(type, \"activate\") == 0) {\n    handleActivate(id, doc);\n  } else if (strcmp(type, \"stop\") == 0) {\n    controller::stop();\n    sendAck(id);\n  } else if (strcmp(type, \"status\") == 0) {\n    handleStatus(id);\n  } else if (strcmp(type, \"reset\") == 0) {\n    sendAck(id);\n    lastId[0] = '\\0';  // belt-and-braces: a reboot clears it anyway\n    delay(10);  // let the ack reach the host before the reboot\n    ESP.restart();\n  } else {\n    sendNack(id, ERR_INVALID_COMMAND);\n  }\n}\n\nvoid protocol::lineOverflow() {\n  sendNack(nullptr, ERR_INVALID_JSON);\n}"
+   }
+  ]
+ },
+ "components": [
+  {
+   "id": "psu",
+   "metadataId": "power-supply",
+   "x": 430,
+   "y": 60,
+   "properties": {
+    "mode": "dc",
+    "voltage": 12,
+    "frequency": 50,
+    "currentLimit": 1
+   }
+  },
+  {
+   "id": "cbulk",
+   "metadataId": "cap-elec-470u",
+   "x": 560,
+   "y": 60,
+   "properties": {
+    "value": "470u",
+    "voltage": "25"
+   }
+  },
+  {
+   "id": "ccer",
+   "metadataId": "cap-100n",
+   "x": 650,
+   "y": 140,
+   "properties": {
+    "value": "100n"
+   }
+  },
+  {
+   "id": "pine_rg",
+   "metadataId": "resistor",
+   "x": 430,
+   "y": 300,
+   "properties": {
+    "value": "220",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "pine_rp",
+   "metadataId": "resistor",
+   "x": 520,
+   "y": 370,
+   "properties": {
+    "value": "100000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "pine_q",
+   "metadataId": "mosfet-2n7000",
+   "x": 610,
+   "y": 300,
+   "properties": {}
+  },
+  {
+   "id": "pine_cr",
+   "metadataId": "resistor",
+   "x": 720,
+   "y": 270,
+   "properties": {
+    "value": "100",
+    "power": "2"
+   }
+  },
+  {
+   "id": "pine_cl",
+   "metadataId": "inductor",
+   "x": 820,
+   "y": 270,
+   "properties": {
+    "value": "100m"
+   }
+  },
+  {
+   "id": "pine_d",
+   "metadataId": "diode-1n4007",
+   "x": 920,
+   "y": 210,
+   "properties": {}
+  },
+  {
+   "id": "pine_il",
+   "metadataId": "led",
+   "x": 1000,
+   "y": 210,
+   "properties": {
+    "color": "green"
+   }
+  },
+  {
+   "id": "pine_ri",
+   "metadataId": "resistor",
+   "x": 1080,
+   "y": 270,
+   "properties": {
+    "value": "1000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "cm_rg",
+   "metadataId": "resistor",
+   "x": 430,
+   "y": 540,
+   "properties": {
+    "value": "220",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "cm_rp",
+   "metadataId": "resistor",
+   "x": 520,
+   "y": 610,
+   "properties": {
+    "value": "100000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "cm_q",
+   "metadataId": "mosfet-2n7000",
+   "x": 610,
+   "y": 540,
+   "properties": {}
+  },
+  {
+   "id": "cm_cr",
+   "metadataId": "resistor",
+   "x": 720,
+   "y": 510,
+   "properties": {
+    "value": "100",
+    "power": "2"
+   }
+  },
+  {
+   "id": "cm_cl",
+   "metadataId": "inductor",
+   "x": 820,
+   "y": 510,
+   "properties": {
+    "value": "100m"
+   }
+  },
+  {
+   "id": "cm_d",
+   "metadataId": "diode-1n4007",
+   "x": 920,
+   "y": 450,
+   "properties": {}
+  },
+  {
+   "id": "cm_il",
+   "metadataId": "led",
+   "x": 1000,
+   "y": 450,
+   "properties": {
+    "color": "blue"
+   }
+  },
+  {
+   "id": "cm_ri",
+   "metadataId": "resistor",
+   "x": 1080,
+   "y": 510,
+   "properties": {
+    "value": "1000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "pet_rg",
+   "metadataId": "resistor",
+   "x": 430,
+   "y": 780,
+   "properties": {
+    "value": "220",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "pet_rp",
+   "metadataId": "resistor",
+   "x": 520,
+   "y": 850,
+   "properties": {
+    "value": "100000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "pet_q",
+   "metadataId": "mosfet-2n7000",
+   "x": 610,
+   "y": 780,
+   "properties": {}
+  },
+  {
+   "id": "pet_cr",
+   "metadataId": "resistor",
+   "x": 720,
+   "y": 750,
+   "properties": {
+    "value": "100",
+    "power": "2"
+   }
+  },
+  {
+   "id": "pet_cl",
+   "metadataId": "inductor",
+   "x": 820,
+   "y": 750,
+   "properties": {
+    "value": "100m"
+   }
+  },
+  {
+   "id": "pet_d",
+   "metadataId": "diode-1n4007",
+   "x": 920,
+   "y": 690,
+   "properties": {}
+  },
+  {
+   "id": "pet_il",
+   "metadataId": "led",
+   "x": 1000,
+   "y": 690,
+   "properties": {
+    "color": "purple"
+   }
+  },
+  {
+   "id": "pet_ri",
+   "metadataId": "resistor",
+   "x": 1080,
+   "y": 750,
+   "properties": {
+    "value": "1000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "sb_rg",
+   "metadataId": "resistor",
+   "x": 430,
+   "y": 1020,
+   "properties": {
+    "value": "220",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "sb_rp",
+   "metadataId": "resistor",
+   "x": 520,
+   "y": 1090,
+   "properties": {
+    "value": "100000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "sb_q",
+   "metadataId": "mosfet-2n7000",
+   "x": 610,
+   "y": 1020,
+   "properties": {}
+  },
+  {
+   "id": "sb_cr",
+   "metadataId": "resistor",
+   "x": 720,
+   "y": 990,
+   "properties": {
+    "value": "100",
+    "power": "2"
+   }
+  },
+  {
+   "id": "sb_cl",
+   "metadataId": "inductor",
+   "x": 820,
+   "y": 990,
+   "properties": {
+    "value": "100m"
+   }
+  },
+  {
+   "id": "sb_d",
+   "metadataId": "diode-1n4007",
+   "x": 920,
+   "y": 930,
+   "properties": {}
+  },
+  {
+   "id": "sb_il",
+   "metadataId": "led",
+   "x": 1000,
+   "y": 930,
+   "properties": {
+    "color": "white"
+   }
+  },
+  {
+   "id": "sb_ri",
+   "metadataId": "resistor",
+   "x": 1080,
+   "y": 990,
+   "properties": {
+    "value": "1000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "smoke_rg",
+   "metadataId": "resistor",
+   "x": 430,
+   "y": 1260,
+   "properties": {
+    "value": "220",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "smoke_rp",
+   "metadataId": "resistor",
+   "x": 520,
+   "y": 1330,
+   "properties": {
+    "value": "100000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "smoke_q",
+   "metadataId": "mosfet-2n7000",
+   "x": 610,
+   "y": 1260,
+   "properties": {}
+  },
+  {
+   "id": "smoke_cr",
+   "metadataId": "resistor",
+   "x": 720,
+   "y": 1230,
+   "properties": {
+    "value": "100",
+    "power": "2"
+   }
+  },
+  {
+   "id": "smoke_cl",
+   "metadataId": "inductor",
+   "x": 820,
+   "y": 1230,
+   "properties": {
+    "value": "100m"
+   }
+  },
+  {
+   "id": "smoke_d",
+   "metadataId": "diode-1n4007",
+   "x": 920,
+   "y": 1170,
+   "properties": {}
+  },
+  {
+   "id": "smoke_il",
+   "metadataId": "led",
+   "x": 1000,
+   "y": 1170,
+   "properties": {
+    "color": "yellow"
+   }
+  },
+  {
+   "id": "smoke_ri",
+   "metadataId": "resistor",
+   "x": 1080,
+   "y": 1230,
+   "properties": {
+    "value": "1000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "fan_rg",
+   "metadataId": "resistor",
+   "x": 430,
+   "y": 1500,
+   "properties": {
+    "value": "220",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "fan_rp",
+   "metadataId": "resistor",
+   "x": 520,
+   "y": 1570,
+   "properties": {
+    "value": "100000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "fan_q",
+   "metadataId": "mosfet-2n7000",
+   "x": 610,
+   "y": 1500,
+   "properties": {}
+  },
+  {
+   "id": "fan_cr",
+   "metadataId": "resistor",
+   "x": 720,
+   "y": 1470,
+   "properties": {
+    "value": "68",
+    "power": "5"
+   }
+  },
+  {
+   "id": "fan_cl",
+   "metadataId": "inductor",
+   "x": 820,
+   "y": 1470,
+   "properties": {
+    "value": "100m"
+   }
+  },
+  {
+   "id": "fan_d",
+   "metadataId": "diode-1n4007",
+   "x": 920,
+   "y": 1410,
+   "properties": {}
+  },
+  {
+   "id": "fan_il",
+   "metadataId": "led",
+   "x": 1000,
+   "y": 1410,
+   "properties": {
+    "color": "orange"
+   }
+  },
+  {
+   "id": "fan_ri",
+   "metadataId": "resistor",
+   "x": 1080,
+   "y": 1470,
+   "properties": {
+    "value": "1000",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "rs",
+   "metadataId": "resistor",
+   "x": 430,
+   "y": 1740,
+   "properties": {
+    "value": "220",
+    "power": "0.25"
+   }
+  },
+  {
+   "id": "ls",
+   "metadataId": "led",
+   "x": 530,
+   "y": 1740,
+   "properties": {
+    "color": "red"
+   }
+  }
+ ],
+ "wires": [
+  {
+   "id": "w001",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "18",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "pine_rg",
+    "pinName": "1",
+    "x": 430,
+    "y": 300
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w002",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_rg",
+    "pinName": "2",
+    "x": 430,
+    "y": 300
+   },
+   "end": {
+    "componentId": "pine_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 300
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w003",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_rp",
+    "pinName": "1",
+    "x": 520,
+    "y": 370
+   },
+   "end": {
+    "componentId": "pine_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 300
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w004",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_cr",
+    "pinName": "2",
+    "x": 720,
+    "y": 270
+   },
+   "end": {
+    "componentId": "pine_cl",
+    "pinName": "1",
+    "x": 820,
+    "y": 270
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w005",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 270
+   },
+   "end": {
+    "componentId": "pine_q",
+    "pinName": "D",
+    "x": 610,
+    "y": 300
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w006",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 270
+   },
+   "end": {
+    "componentId": "pine_d",
+    "pinName": "A",
+    "x": 920,
+    "y": 210
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w007",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_il",
+    "pinName": "C",
+    "x": 1000,
+    "y": 210
+   },
+   "end": {
+    "componentId": "pine_ri",
+    "pinName": "1",
+    "x": 1080,
+    "y": 270
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w008",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_ri",
+    "pinName": "2",
+    "x": 1080,
+    "y": 270
+   },
+   "end": {
+    "componentId": "pine_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 270
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w009",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "5",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "cm_rg",
+    "pinName": "1",
+    "x": 430,
+    "y": 540
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w010",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_rg",
+    "pinName": "2",
+    "x": 430,
+    "y": 540
+   },
+   "end": {
+    "componentId": "cm_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 540
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w011",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_rp",
+    "pinName": "1",
+    "x": 520,
+    "y": 610
+   },
+   "end": {
+    "componentId": "cm_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 540
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w012",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_cr",
+    "pinName": "2",
+    "x": 720,
+    "y": 510
+   },
+   "end": {
+    "componentId": "cm_cl",
+    "pinName": "1",
+    "x": 820,
+    "y": 510
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w013",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 510
+   },
+   "end": {
+    "componentId": "cm_q",
+    "pinName": "D",
+    "x": 610,
+    "y": 540
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w014",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 510
+   },
+   "end": {
+    "componentId": "cm_d",
+    "pinName": "A",
+    "x": 920,
+    "y": 450
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w015",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_il",
+    "pinName": "C",
+    "x": 1000,
+    "y": 450
+   },
+   "end": {
+    "componentId": "cm_ri",
+    "pinName": "1",
+    "x": 1080,
+    "y": 510
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w016",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_ri",
+    "pinName": "2",
+    "x": 1080,
+    "y": 510
+   },
+   "end": {
+    "componentId": "cm_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 510
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w017",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "21",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "pet_rg",
+    "pinName": "1",
+    "x": 430,
+    "y": 780
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w018",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_rg",
+    "pinName": "2",
+    "x": 430,
+    "y": 780
+   },
+   "end": {
+    "componentId": "pet_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 780
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w019",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_rp",
+    "pinName": "1",
+    "x": 520,
+    "y": 850
+   },
+   "end": {
+    "componentId": "pet_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 780
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w020",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_cr",
+    "pinName": "2",
+    "x": 720,
+    "y": 750
+   },
+   "end": {
+    "componentId": "pet_cl",
+    "pinName": "1",
+    "x": 820,
+    "y": 750
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w021",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 750
+   },
+   "end": {
+    "componentId": "pet_q",
+    "pinName": "D",
+    "x": 610,
+    "y": 780
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w022",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 750
+   },
+   "end": {
+    "componentId": "pet_d",
+    "pinName": "A",
+    "x": 920,
+    "y": 690
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w023",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_il",
+    "pinName": "C",
+    "x": 1000,
+    "y": 690
+   },
+   "end": {
+    "componentId": "pet_ri",
+    "pinName": "1",
+    "x": 1080,
+    "y": 750
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w024",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_ri",
+    "pinName": "2",
+    "x": 1080,
+    "y": 750
+   },
+   "end": {
+    "componentId": "pet_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 750
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w025",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "19",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "sb_rg",
+    "pinName": "1",
+    "x": 430,
+    "y": 1020
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w026",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_rg",
+    "pinName": "2",
+    "x": 430,
+    "y": 1020
+   },
+   "end": {
+    "componentId": "sb_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 1020
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w027",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_rp",
+    "pinName": "1",
+    "x": 520,
+    "y": 1090
+   },
+   "end": {
+    "componentId": "sb_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 1020
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w028",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_cr",
+    "pinName": "2",
+    "x": 720,
+    "y": 990
+   },
+   "end": {
+    "componentId": "sb_cl",
+    "pinName": "1",
+    "x": 820,
+    "y": 990
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w029",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 990
+   },
+   "end": {
+    "componentId": "sb_q",
+    "pinName": "D",
+    "x": 610,
+    "y": 1020
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w030",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 990
+   },
+   "end": {
+    "componentId": "sb_d",
+    "pinName": "A",
+    "x": 920,
+    "y": 930
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w031",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_il",
+    "pinName": "C",
+    "x": 1000,
+    "y": 930
+   },
+   "end": {
+    "componentId": "sb_ri",
+    "pinName": "1",
+    "x": 1080,
+    "y": 990
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w032",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_ri",
+    "pinName": "2",
+    "x": 1080,
+    "y": 990
+   },
+   "end": {
+    "componentId": "sb_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 990
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w033",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "22",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "smoke_rg",
+    "pinName": "1",
+    "x": 430,
+    "y": 1260
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w034",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_rg",
+    "pinName": "2",
+    "x": 430,
+    "y": 1260
+   },
+   "end": {
+    "componentId": "smoke_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 1260
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w035",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_rp",
+    "pinName": "1",
+    "x": 520,
+    "y": 1330
+   },
+   "end": {
+    "componentId": "smoke_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 1260
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w036",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_cr",
+    "pinName": "2",
+    "x": 720,
+    "y": 1230
+   },
+   "end": {
+    "componentId": "smoke_cl",
+    "pinName": "1",
+    "x": 820,
+    "y": 1230
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w037",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 1230
+   },
+   "end": {
+    "componentId": "smoke_q",
+    "pinName": "D",
+    "x": 610,
+    "y": 1260
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w038",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 1230
+   },
+   "end": {
+    "componentId": "smoke_d",
+    "pinName": "A",
+    "x": 920,
+    "y": 1170
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w039",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_il",
+    "pinName": "C",
+    "x": 1000,
+    "y": 1170
+   },
+   "end": {
+    "componentId": "smoke_ri",
+    "pinName": "1",
+    "x": 1080,
+    "y": 1230
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w040",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_ri",
+    "pinName": "2",
+    "x": 1080,
+    "y": 1230
+   },
+   "end": {
+    "componentId": "smoke_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 1230
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w041",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "23",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "fan_rg",
+    "pinName": "1",
+    "x": 430,
+    "y": 1500
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w042",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_rg",
+    "pinName": "2",
+    "x": 430,
+    "y": 1500
+   },
+   "end": {
+    "componentId": "fan_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 1500
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w043",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_rp",
+    "pinName": "1",
+    "x": 520,
+    "y": 1570
+   },
+   "end": {
+    "componentId": "fan_q",
+    "pinName": "G",
+    "x": 610,
+    "y": 1500
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w044",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_cr",
+    "pinName": "2",
+    "x": 720,
+    "y": 1470
+   },
+   "end": {
+    "componentId": "fan_cl",
+    "pinName": "1",
+    "x": 820,
+    "y": 1470
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w045",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 1470
+   },
+   "end": {
+    "componentId": "fan_q",
+    "pinName": "D",
+    "x": 610,
+    "y": 1500
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w046",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 1470
+   },
+   "end": {
+    "componentId": "fan_d",
+    "pinName": "A",
+    "x": 920,
+    "y": 1410
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w047",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_il",
+    "pinName": "C",
+    "x": 1000,
+    "y": 1410
+   },
+   "end": {
+    "componentId": "fan_ri",
+    "pinName": "1",
+    "x": 1080,
+    "y": 1470
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w048",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_ri",
+    "pinName": "2",
+    "x": 1080,
+    "y": 1470
+   },
+   "end": {
+    "componentId": "fan_cl",
+    "pinName": "2",
+    "x": 820,
+    "y": 1470
+   },
+   "color": "#f39c12"
+  },
+  {
+   "id": "w049",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "2",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "rs",
+    "pinName": "1",
+    "x": 430,
+    "y": 1740
+   },
+   "color": "#27ae60"
+  },
+  {
+   "id": "w050",
+   "waypoints": [],
+   "start": {
+    "componentId": "rs",
+    "pinName": "2",
+    "x": 430,
+    "y": 1740
+   },
+   "end": {
+    "componentId": "ls",
+    "pinName": "A",
+    "x": 530,
+    "y": 1740
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w051",
+   "waypoints": [],
+   "start": {
+    "componentId": "psu",
+    "pinName": "GND",
+    "x": 430,
+    "y": 60
+   },
+   "end": {
+    "componentId": "esp32",
+    "pinName": "GND",
+    "x": 50,
+    "y": 50
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w052",
+   "waypoints": [],
+   "start": {
+    "componentId": "esp32",
+    "pinName": "GND",
+    "x": 50,
+    "y": 50
+   },
+   "end": {
+    "componentId": "cbulk",
+    "pinName": "−",
+    "x": 560,
+    "y": 60
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w053",
+   "waypoints": [],
+   "start": {
+    "componentId": "cbulk",
+    "pinName": "−",
+    "x": 560,
+    "y": 60
+   },
+   "end": {
+    "componentId": "ccer",
+    "pinName": "2",
+    "x": 650,
+    "y": 140
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w054",
+   "waypoints": [],
+   "start": {
+    "componentId": "ccer",
+    "pinName": "2",
+    "x": 650,
+    "y": 140
+   },
+   "end": {
+    "componentId": "pine_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 370
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w055",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 370
+   },
+   "end": {
+    "componentId": "pine_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 300
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w056",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 300
+   },
+   "end": {
+    "componentId": "cm_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 610
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w057",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 610
+   },
+   "end": {
+    "componentId": "cm_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 540
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w058",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 540
+   },
+   "end": {
+    "componentId": "pet_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 850
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w059",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 850
+   },
+   "end": {
+    "componentId": "pet_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 780
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w060",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 780
+   },
+   "end": {
+    "componentId": "sb_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 1090
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w061",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 1090
+   },
+   "end": {
+    "componentId": "sb_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 1020
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w062",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 1020
+   },
+   "end": {
+    "componentId": "smoke_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 1330
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w063",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 1330
+   },
+   "end": {
+    "componentId": "smoke_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 1260
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w064",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 1260
+   },
+   "end": {
+    "componentId": "fan_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 1570
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w065",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_rp",
+    "pinName": "2",
+    "x": 520,
+    "y": 1570
+   },
+   "end": {
+    "componentId": "fan_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 1500
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w066",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_q",
+    "pinName": "S",
+    "x": 610,
+    "y": 1500
+   },
+   "end": {
+    "componentId": "ls",
+    "pinName": "C",
+    "x": 530,
+    "y": 1740
+   },
+   "color": "#2c3e50"
+  },
+  {
+   "id": "w067",
+   "waypoints": [],
+   "start": {
+    "componentId": "psu",
+    "pinName": "SIG",
+    "x": 430,
+    "y": 60
+   },
+   "end": {
+    "componentId": "cbulk",
+    "pinName": "+",
+    "x": 560,
+    "y": 60
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w068",
+   "waypoints": [],
+   "start": {
+    "componentId": "cbulk",
+    "pinName": "+",
+    "x": 560,
+    "y": 60
+   },
+   "end": {
+    "componentId": "ccer",
+    "pinName": "1",
+    "x": 650,
+    "y": 140
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w069",
+   "waypoints": [],
+   "start": {
+    "componentId": "ccer",
+    "pinName": "1",
+    "x": 650,
+    "y": 140
+   },
+   "end": {
+    "componentId": "pine_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 270
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w070",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 270
+   },
+   "end": {
+    "componentId": "pine_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 210
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w071",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 210
+   },
+   "end": {
+    "componentId": "pine_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 210
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w072",
+   "waypoints": [],
+   "start": {
+    "componentId": "pine_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 210
+   },
+   "end": {
+    "componentId": "cm_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 510
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w073",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 510
+   },
+   "end": {
+    "componentId": "cm_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 450
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w074",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 450
+   },
+   "end": {
+    "componentId": "cm_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 450
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w075",
+   "waypoints": [],
+   "start": {
+    "componentId": "cm_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 450
+   },
+   "end": {
+    "componentId": "pet_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 750
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w076",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 750
+   },
+   "end": {
+    "componentId": "pet_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 690
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w077",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 690
+   },
+   "end": {
+    "componentId": "pet_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 690
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w078",
+   "waypoints": [],
+   "start": {
+    "componentId": "pet_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 690
+   },
+   "end": {
+    "componentId": "sb_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 990
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w079",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 990
+   },
+   "end": {
+    "componentId": "sb_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 930
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w080",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 930
+   },
+   "end": {
+    "componentId": "sb_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 930
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w081",
+   "waypoints": [],
+   "start": {
+    "componentId": "sb_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 930
+   },
+   "end": {
+    "componentId": "smoke_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 1230
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w082",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 1230
+   },
+   "end": {
+    "componentId": "smoke_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 1170
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w083",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 1170
+   },
+   "end": {
+    "componentId": "smoke_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 1170
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w084",
+   "waypoints": [],
+   "start": {
+    "componentId": "smoke_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 1170
+   },
+   "end": {
+    "componentId": "fan_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 1470
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w085",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_cr",
+    "pinName": "1",
+    "x": 720,
+    "y": 1470
+   },
+   "end": {
+    "componentId": "fan_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 1410
+   },
+   "color": "#e74c3c"
+  },
+  {
+   "id": "w086",
+   "waypoints": [],
+   "start": {
+    "componentId": "fan_d",
+    "pinName": "C",
+    "x": 920,
+    "y": 1410
+   },
+   "end": {
+    "componentId": "fan_il",
+    "pinName": "A",
+    "x": 1000,
+    "y": 1410
+   },
+   "color": "#e74c3c"
+  }
+ ],
+ "activeBoardId": "esp32"
+}
