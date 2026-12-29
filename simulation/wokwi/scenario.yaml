@@ -1,0 +1,204 @@
+# SceneSense ESP32 Wokwi automation scenario — SIM-001..SIM-012 in one run.
+#
+# STATUS: UNVERIFIED. Requires WOKWI_CLI_TOKEN (Wokci cloud simulation API)
+# and the Wokwi CLI; the scenario API is alpha per
+# https://docs.wokwi.com/wokwi-ci/automation-scenarios and may change.
+# Run with (from this directory, firmware built first):
+#   wokwi-cli . --scenario scenario.yaml --timeout 90000
+#
+# Caveats for the first real run (see test-plan.md):
+# - expect-pin "name" uses the diagram pin labels (D18, D5, ...); if the CLI
+#   rejects them, retry with raw GPIO numbers ("18", "5", ...).
+# - The dedupe step (SIM-012) relies on simulated millis() timing; margins
+#   are ~0.2-0.3 s of simulated time.
+# - write-serial feeds the simulated UART input; if the firmware shows no
+#   reaction, check the CLI version's serial-input direction support.
+
+name: 'SceneSense ESP32 protocol validation (SIM-001..SIM-012)'
+version: 1
+author: 'SceneSense'
+
+steps:
+  # ---- SIM-001: boot and safe state ------------------------------------
+  - wait-serial: '[scenesense] firmware 1.0.0 ready'
+  # all five valve pins LOW, status LED HIGH (solid = ready)
+  - expect-pin: { part-id: esp, name: D18, value: 0 }   # pine
+  - expect-pin: { part-id: esp, name: D5, value: 0 }    # cold_mint
+  - expect-pin: { part-id: esp, name: D21, value: 0 }   # petrichor
+  - expect-pin: { part-id: esp, name: D19, value: 0 }   # sea_breeze
+  - expect-pin: { part-id: esp, name: D22, value: 0 }   # smoke
+  - expect-pin: { part-id: esp, name: D2, value: 1 }    # status LED solid
+
+  # ---- SIM-002: serial handshake (hello / heartbeat / status) -----------
+  - write-serial: |
+      {"id":"t1","type":"hello"}
+  - wait-serial: '"type":"hello_response"'
+  - write-serial: |
+      {"id":"t2","type":"heartbeat"}
+  - wait-serial: '"type":"heartbeat_response"'
+  - write-serial: |
+      {"id":"t3","type":"status"}
+  - wait-serial: '"state":"ready"'
+
+  # ---- SIM-003: scent channel pine (GPIO18) -----------------------------
+  # intensity 100 also drives fan PWM to full duty -> D23 reads 1 (SIM-008)
+  - write-serial: |
+      {"id":"c1","type":"activate","payload":{"cartridge":"pine","intensity":100,"duration":2}}
+  - wait-serial: '"id":"c1","type":"ack"'
+  - expect-pin: { part-id: esp, name: D18, value: 1 }
+  - expect-pin: { part-id: esp, name: D5, value: 0 }
+  - expect-pin: { part-id: esp, name: D21, value: 0 }
+  - expect-pin: { part-id: esp, name: D19, value: 0 }
+  - expect-pin: { part-id: esp, name: D22, value: 0 }
+  - expect-pin: { part-id: esp, name: D23, value: 1 }   # fan on (full duty)
+  - delay: 2600ms                                        # duration 2 s + margin
+  - expect-pin: { part-id: esp, name: D18, value: 0 }   # timer ended
+  - expect-pin: { part-id: esp, name: D23, value: 0 }   # fan off
+
+  # ---- SIM-004: scent channel cold_mint (GPIO5) -------------------------
+  - write-serial: |
+      {"id":"c2","type":"activate","payload":{"cartridge":"cold_mint","intensity":50,"duration":2}}
+  - wait-serial: '"id":"c2","type":"ack"'
+  - expect-pin: { part-id: esp, name: D5, value: 1 }
+  - expect-pin: { part-id: esp, name: D18, value: 0 }
+  - delay: 2600ms
+  - expect-pin: { part-id: esp, name: D5, value: 0 }
+
+  # ---- SIM-005: scent channel petrichor (GPIO21) ------------------------
+  - write-serial: |
+      {"id":"c3","type":"activate","payload":{"cartridge":"petrichor","intensity":50,"duration":2}}
+  - wait-serial: '"id":"c3","type":"ack"'
+  - expect-pin: { part-id: esp, name: D21, value: 1 }
+  - expect-pin: { part-id: esp, name: D19, value: 0 }
+  - delay: 2600ms
+  - expect-pin: { part-id: esp, name: D21, value: 0 }
+
+  # ---- SIM-006: scent channel sea_breeze (GPIO19) -----------------------
+  - write-serial: |
+      {"id":"c4","type":"activate","payload":{"cartridge":"sea_breeze","intensity":50,"duration":2}}
+  - wait-serial: '"id":"c4","type":"ack"'
+  - expect-pin: { part-id: esp, name: D19, value: 1 }
+  - expect-pin: { part-id: esp, name: D22, value: 0 }
+  - delay: 2600ms
+  - expect-pin: { part-id: esp, name: D19, value: 0 }
+
+  # ---- SIM-007: scent channel smoke (GPIO22) ----------------------------
+  - write-serial: |
+      {"id":"c5","type":"activate","payload":{"cartridge":"smoke","intensity":50,"duration":2}}
+  - wait-serial: '"id":"c5","type":"ack"'
+  - expect-pin: { part-id: esp, name: D22, value: 1 }
+  - delay: 2600ms
+  - expect-pin: { part-id: esp, name: D22, value: 0 }
+
+  # ---- SIM-008: fan control via stop (fan runs with diffusion only) -----
+  - write-serial: |
+      {"id":"c6","type":"activate","payload":{"cartridge":"pine","intensity":100,"duration":5}}
+  - wait-serial: '"id":"c6","type":"ack"'
+  - expect-pin: { part-id: esp, name: D23, value: 1 }
+  - write-serial: |
+      {"id":"c7","type":"stop"}
+  - wait-serial: '"id":"c7","type":"ack"'
+  - expect-pin: { part-id: esp, name: D18, value: 0 }
+  - expect-pin: { part-id: esp, name: D23, value: 0 }
+
+  # ---- SIM-009: invalid commands rejected, outputs stay safe ------------
+  - write-serial: |
+      {"id":"b1","type":"activate","payload":{"cartridge":"rain","intensity":50,"duration":2}}
+  - wait-serial: '"error":"invalid_cartridge"'
+  - write-serial: |
+      {"id":"b2","type":"activate","payload":{"cartridge":"pine","intensity":150,"duration":2}}
+  - wait-serial: '"error":"invalid_intensity"'
+  - write-serial: |
+      {"id":"b3","type":"activate","payload":{"cartridge":"pine","intensity":50.5,"duration":2}}
+  - wait-serial: '"error":"invalid_intensity"'
+  - write-serial: |
+      {"id":"b4","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":0}}
+  - wait-serial: '"error":"invalid_duration"'
+  - write-serial: |
+      {"id":"b5","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":11}}
+  - wait-serial: '"error":"invalid_duration"'
+  - expect-pin: { part-id: esp, name: D18, value: 0 }
+  - expect-pin: { part-id: esp, name: D5, value: 0 }
+  - expect-pin: { part-id: esp, name: D21, value: 0 }
+  - expect-pin: { part-id: esp, name: D19, value: 0 }
+  - expect-pin: { part-id: esp, name: D22, value: 0 }
+
+  # ---- SIM-010: malformed input rejected safely -------------------------
+  - write-serial: |
+      this is not json
+  - wait-serial: '"error":"invalid_json"'
+  # over-long line (> 511 chars): exactly one nack for the whole line
+  - write-serial: >
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  - wait-serial: '"error":"invalid_json"'
+  - write-serial: |
+      {"id":"b9","type":"dance"}
+  - wait-serial: '"error":"invalid_command"'
+  - write-serial: |
+      {"id":"b10","type":"activate"}
+  - wait-serial: '"error":"invalid_payload"'
+  - expect-pin: { part-id: esp, name: D18, value: 0 }
+  - expect-pin: { part-id: esp, name: D23, value: 0 }
+
+  # ---- SIM-012: dedupe / replace / reconnect semantics ------------------
+  # same-id resend must ack WITHOUT re-firing: duration 3 s from the first
+  # ack; the resend lands ~0.2 s later, so a re-fire would still be running
+  # at +3.0 s after the resend. Deduped -> pin LOW at the check below.
+  - write-serial: |
+      {"id":"d1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":3}}
+  - wait-serial: '"id":"d1","type":"ack"'
+  - expect-pin: { part-id: esp, name: D18, value: 1 }
+  - write-serial: |
+      {"id":"d1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":3}}
+  - wait-serial: '"id":"d1","type":"ack"'
+  - delay: 3000ms
+  - expect-pin: { part-id: esp, name: D18, value: 0 }
+  # hello resets lastId: the SAME id d1 must fire again after a new hello
+  - write-serial: |
+      {"id":"t9","type":"hello"}
+  - wait-serial: '"type":"hello_response"'
+  - write-serial: |
+      {"id":"d1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":2}}
+  - wait-serial: '"id":"d1","type":"ack"'
+  - expect-pin: { part-id: esp, name: D18, value: 1 }
+  - write-serial: |
+      {"id":"c8","type":"stop"}
+  - wait-serial: '"id":"c8","type":"ack"'
+  # replace: new-id activate while running switches the valve, one timer
+  - write-serial: |
+      {"id":"e1","type":"activate","payload":{"cartridge":"sea_breeze","intensity":50,"duration":5}}
+  - wait-serial: '"id":"e1","type":"ack"'
+  - expect-pin: { part-id: esp, name: D19, value: 1 }
+  - write-serial: |
+      {"id":"e2","type":"activate","payload":{"cartridge":"petrichor","intensity":50,"duration":2}}
+  - wait-serial: '"id":"e2","type":"ack"'
+  - expect-pin: { part-id: esp, name: D19, value: 0 }
+  - expect-pin: { part-id: esp, name: D21, value: 1 }
+  - delay: 2500ms
+  - expect-pin: { part-id: esp, name: D21, value: 0 }
+
+  # ---- SIM-011: reset returns outputs to the safe state (run last) ------
+  - write-serial: |
+      {"id":"f1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":5}}
+  - wait-serial: '"id":"f1","type":"ack"'
+  - expect-pin: { part-id: esp, name: D18, value: 1 }
+  - write-serial: |
+      {"id":"r1","type":"reset"}
+  - wait-serial: '"id":"r1","type":"ack"'
+  # ESP.restart() -> boot banner again
+  - wait-serial: '[scenesense] firmware 1.0.0 ready'
+  - expect-pin: { part-id: esp, name: D18, value: 0 }
+  - expect-pin: { part-id: esp, name: D5, value: 0 }
+  - expect-pin: { part-id: esp, name: D21, value: 0 }
+  - expect-pin: { part-id: esp, name: D19, value: 0 }
+  - expect-pin: { part-id: esp, name: D22, value: 0 }
+  - expect-pin: { part-id: esp, name: D2, value: 1 }

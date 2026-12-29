@@ -1,0 +1,10 @@
+# Wokwi project config for the SceneSense ESP32 diffuser firmware.
+# Paths are relative to this file (Wokwi docs: docs.wokwi.com/vscode/project-config).
+# Build first (from the repo root):
+#   arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir simulation/wokwi/build firmware/scenesense_esp32
+# Toolchain pins: esp32 core 2.0.17 (2.x only — ledcSetup/ledcAttachPin were
+# removed in 3.x), ArduinoJson 6.21.5. See firmware/README.md.
+[wokwi]
+version = 1
+firmware = 'build/scenesense_esp32.ino.bin'
+elf = 'build/scenesense_esp32.ino.elf'
