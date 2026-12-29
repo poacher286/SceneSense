@@ -60,6 +60,21 @@ Toolchain: Arduino IDE or `arduino-cli` with the ESP32 core.
    arduino-esp32 3.x core (see step 1) or ArduinoJson 7 installed — report
    the exact error back rather than editing the contract.
 
+## Simulation (Wokwi)
+
+The sketch runs unmodified in the Wokwi ESP32 simulation — see
+`simulation/wokwi/README.md` for setup/run instructions, the SIM-001..SIM-012
+test plan (`simulation/wokwi/test-plan.md`), and what the simulation cannot
+prove. Quick start from the repo root:
+
+```
+arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir simulation/wokwi/build firmware/scenesense_esp32
+```
+
+then open `simulation/wokwi/` in VS Code with the Wokwi extension and run
+`Wokwi: Start Simulator`. The firmware compile gate (pinned arduino-cli
+1.6.1 / esp32 core 2.0.17 / ArduinoJson 6.21.5) is in `.github/workflows/ci.yml`.
+
 ## Hardware validation checklist (owner-gated)
 
 None of these have been performed. Do them in order; tick as you go. Note:

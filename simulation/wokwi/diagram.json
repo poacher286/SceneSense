@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "author": "SceneSense",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+
+    { "type": "wokwi-resistor", "id": "r_pine", "top": 40, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_pine", "top": 30, "left": 450, "attrs": { "color": "green" } },
+    { "type": "wokwi-text", "id": "t_pine", "top": 40, "left": 560, "attrs": { "text": ["VALVE pine (GPIO18)"] } },
+
+    { "type": "wokwi-resistor", "id": "r_cm", "top": 100, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_cm", "top": 90, "left": 450, "attrs": { "color": "cyan" } },
+    { "type": "wokwi-text", "id": "t_cm", "top": 100, "left": 560, "attrs": { "text": ["VALVE cold_mint (GPIO5)"] } },
+
+    { "type": "wokwi-resistor", "id": "r_pet", "top": 160, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_pet", "top": 150, "left": 450, "attrs": { "color": "purple" } },
+    { "type": "wokwi-text", "id": "t_pet", "top": 160, "left": 560, "attrs": { "text": ["VALVE petrichor (GPIO21)"] } },
+
+    { "type": "wokwi-resistor", "id": "r_sb", "top": 220, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_sb", "top": 210, "left": 450, "attrs": { "color": "blue" } },
+    { "type": "wokwi-text", "id": "t_sb", "top": 220, "left": 560, "attrs": { "text": ["VALVE sea_breeze (GPIO19)"] } },
+
+    { "type": "wokwi-resistor", "id": "r_smoke", "top": 280, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_smoke", "top": 270, "left": 450, "attrs": { "color": "white" } },
+    { "type": "wokwi-text", "id": "t_smoke", "top": 280, "left": 560, "attrs": { "text": ["VALVE smoke (GPIO22)"] } },
+
+    { "type": "wokwi-resistor", "id": "r_fan", "top": 340, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_fan", "top": 330, "left": 450, "attrs": { "color": "orange" } },
+    { "type": "wokwi-text", "id": "t_fan", "top": 340, "left": 560, "attrs": { "text": ["FAN PWM (GPIO23) 5kHz 8-bit duty"] } },
+
+    { "type": "wokwi-resistor", "id": "r_status", "top": 400, "left": 300, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_status", "top": 390, "left": 450, "attrs": { "color": "red" } },
+    { "type": "wokwi-text", "id": "t_status", "top": 400, "left": 560, "attrs": { "text": ["STATUS LED (GPIO2) solid=ready 4Hz=diffusing"] } }
+  ],
+  "connections": [
+    ["esp:D18", "r_pine:1", "green", []],
+    ["r_pine:2", "led_pine:A", "green", []],
+    ["led_pine:C", "esp:GND.1", "black", []],
+
+    ["esp:D5", "r_cm:1", "cyan", []],
+    ["r_cm:2", "led_cm:A", "cyan", []],
+    ["led_cm:C", "esp:GND.1", "black", []],
+
+    ["esp:D21", "r_pet:1", "purple", []],
+    ["r_pet:2", "led_pet:A", "purple", []],
+    ["led_pet:C", "esp:GND.1", "black", []],
+
+    ["esp:D19", "r_sb:1", "blue", []],
+    ["r_sb:2", "led_sb:A", "blue", []],
+    ["led_sb:C", "esp:GND.1", "black", []],
+
+    ["esp:D22", "r_smoke:1", "white", []],
+    ["r_smoke:2", "led_smoke:A", "white", []],
+    ["led_smoke:C", "esp:GND.1", "black", []],
+
+    ["esp:D23", "r_fan:1", "orange", []],
+    ["r_fan:2", "led_fan:A", "orange", []],
+    ["led_fan:C", "esp:GND.2", "black", []],
+
+    ["esp:D2", "r_status:1", "red", []],
+    ["r_status:2", "led_status:A", "red", []],
+    ["led_status:C", "esp:GND.2", "black", []]
+  ],
+  "dependencies": {}
+}
