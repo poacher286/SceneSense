@@ -28,7 +28,10 @@ The diagram uses **LED indicators as placeholders** for the MOSFET driver +
 coil/fan load of each channel (Wokwi has no scene-accurate solenoid/blower
 part, and its analog engine is basic by design). No driver stage, 12 V rail,
 fuse, or flyback diode is modeled — those are physical-build concerns
-("Circuit notes" below).
+("Circuit notes" below). The diagram annotates this in-diagram: per-channel
+driver text (AO3400A + flyback + 12 V coil wiring), the power/common-ground
+rules, and the air path are `wokwi-text` blocks around the board, so the
+architecture is readable even though only the GPIO logic is simulated.
 
 ## Prerequisites
 
@@ -64,6 +67,8 @@ points at both. The `build/` directory is gitignored.
 
 ## Open and run (manual mode)
 
+**VS Code (no token needed):**
+
 1. Build the firmware (above).
 2. Open `simulation/wokwi/` as the VS Code workspace folder (it must contain
    `wokwi.toml` + `diagram.json` at its root).
@@ -71,6 +76,19 @@ points at both. The `build/` directory is gitignored.
    shows `[scenesense] firmware 1.0.0 ready`.
 4. Follow [`test-plan.md`](test-plan.md) mode B: type protocol lines into the
    serial monitor and watch the LED indicators.
+
+**Wokwi web editor (no local install):** create a project at
+<https://wokwi.com> (board "ESP32 DevKit V1"), then paste the contents of
+`diagram.json` into the diagram editor tab and the built firmware binary per
+the Wokwi prompt. Note the web editor simulates the diagram only — it does
+not read `wokwi.toml`, so point it at your build output if asked for
+firmware; the VS Code route above is the faithful one.
+
+**Just want to see the layout?** The web editor route above renders the
+whole design from `diagram.json` alone — board, LED channels, and annotation
+blocks; the firmware binary is only needed to *start* the simulation, not to
+view the circuit. (There is no CI screenshot: `wokwi-cli` captures a single
+chip's framebuffer, not the full diagram canvas.)
 
 Serial input quirk: since extension 2.1.0 the VS Code serial terminal sends
 typed lines blindly (no echo; Enter sends line + `\n`, which the firmware
@@ -157,7 +175,8 @@ observations above.
 - **GPIO2 / GPIO5 are strapping pins** on real hardware (flagged in
   `config.h`, `docs/hardware/WIRING.md` §1). Wokwi simulates them as
   ordinary GPIOs; boot behavior on a real board is unverified.
-- **Scenario automation unverified** (alpha API, no token yet) — see above.
+- **Scenario API is alpha** (wokwi-cli 0.29.x): the run is verified green in
+  CI, but a CLI upgrade can break `scenario.yaml` — see "Automated runs".
 - Firmware has never run on physical hardware (issue #20 open).
 
 ## Physical validation handoff
