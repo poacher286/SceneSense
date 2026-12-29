@@ -150,17 +150,22 @@ steps:
   - expect-pin: { part-id: esp, name: D23, value: 0 }
 
   # ---- SIM-012: dedupe / replace / reconnect semantics ------------------
-  # same-id resend must ack WITHOUT re-firing: duration 3 s from the first
-  # ack; the resend lands ~0.2 s later, so a re-fire would still be running
-  # at +3.0 s after the resend. Deduped -> pin LOW at the check below.
+  # same-id resend must ack WITHOUT re-firing. Timeline from the first ack
+  # (t0, duration 3 s -> deduped timer ends t0+3000): explicit 500 ms gap,
+  # resend at ~t0+500, then check at ~t0+3300. Deduped -> valve ended at
+  # t0+3000, reads LOW. Re-fired (bug) -> its timer would end ~t0+3500, so
+  # the valve still reads HIGH at the check and expect-pin 0 FAILS. The
+  # check must land inside the (t0+3000, t0+500+3000) window: keep the two
+  # delays proportional if duration changes.
   - write-serial: |
       {"id":"d1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":3}}
   - wait-serial: '"id":"d1","type":"ack"'
   - expect-pin: { part-id: esp, name: D18, value: 1 }
+  - delay: 500ms
   - write-serial: |
       {"id":"d1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":3}}
   - wait-serial: '"id":"d1","type":"ack"'
-  - delay: 3000ms
+  - delay: 2800ms
   - expect-pin: { part-id: esp, name: D18, value: 0 }
   # hello resets lastId: the SAME id d1 must fire again after a new hello
   - write-serial: |

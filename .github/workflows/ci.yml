@@ -45,8 +45,8 @@ jobs:
   # against the official 1.6.1-checksums.txt), esp32 core 2.0.17 (2.x only —
   # 3.x removed ledcSetup/ledcAttachPin), ArduinoJson 6.21.5 (7.x removed the
   # APIs used). The install/compile sequence was reproduced locally from
-  # scratch on 2026-12-29 (fresh dirs, no config file); GitHub Actions
-  # itself cannot be run locally, so the first PR run is the real check.
+  # scratch on 2026-12-29 (fresh dirs, no config file); the job itself
+  # first ran green on PR #126 (2026-12-29).
   # Note: branch protection on main currently requires lint + test; this
   # job is additive and is not (yet) a required check.
   firmware:

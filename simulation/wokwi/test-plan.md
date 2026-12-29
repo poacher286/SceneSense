@@ -145,7 +145,7 @@ same-id resend on timeout) and the firmware's dedupe-by-id contract.
 
 - **Stimulus:**
   1. `{"id":"d1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":3}}` → ack; pine valve on.
-  2. **Resend the exact same line** (same id `d1`) ~0.2 s later → ack **without re-firing** (timer not extended).
+  2. **Resend the exact same line** (same id `d1`) ~0.5 s later → ack **without re-firing** (timer not extended).
   3. Wait past the original 3 s end → pine valve must be OFF. If the
      duplicate had re-fired, it would still be ON at this check — that is
      the automation assertion.
@@ -156,9 +156,12 @@ same-id resend on timeout) and the firmware's dedupe-by-id contract.
      petrichor on (valve switches, one timer); after ~2 s petrichor off.
 - **Expected output state:** no double diffusion; one valve at a time
   (replace semantics); everything safe at the end.
-- **Automation:** automated in `scenario.yaml`; the dedupe timing margin is
-  ~0.2–0.3 s of **simulated** time — if the check is flaky on first run,
-  widen `duration`/`delay` proportionally and note it.
+- **Automation:** automated in `scenario.yaml`. Timing (from the first ack
+  t0): explicit 500 ms gap, resend at ~t0+0.5 s, pin check ~2.8 s after the
+  resend (~t0+3.3 s) — inside the window (t0+3.0 s deduped timer end,
+  ~t0+3.5 s would-be re-fire end), so a re-fire would still read HIGH and
+  fail the check. If step pacing makes it flaky on first run, scale the two
+  delays proportionally and note it.
 - **Documented risk (brief §6.4):** the host builds fresh command ids per
   app launch and `hello` resets the firmware's dedupe latch, so a reconnect
   with a *reused* id could in principle re-fire. The firmware comment in
