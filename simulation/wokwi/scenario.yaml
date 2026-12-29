@@ -1,18 +1,20 @@
 # SceneSense ESP32 Wokwi automation scenario — SIM-001..SIM-012 in one run.
 #
-# STATUS: UNVERIFIED. Requires WOKWI_CLI_TOKEN (Wokci cloud simulation API)
-# and the Wokwi CLI; the scenario API is alpha per
-# https://docs.wokwi.com/wokwi-ci/automation-scenarios and may change.
+# STATUS: VERIFIED — first full run passed 2026-12-29 in CI (PR #127,
+# wokwi-cli 0.29.1, "Scenario completed successfully"); the `wokwi` CI job
+# re-runs it on every PR. The scenario API is still alpha per
+# https://docs.wokwi.com/wokwi-ci/automation-scenarios and may change —
+# a CLI upgrade can break this file, so treat a red wokwi job as a possible
+# API-drift first, firmware-bug second.
+# Requires WOKWI_CLI_TOKEN (repo secret in CI; local shell env otherwise).
 # Run with (from this directory, firmware built first):
 #   wokwi-cli . --scenario scenario.yaml --timeout 90000
 #
-# Caveats for the first real run (see test-plan.md):
-# - expect-pin "name" uses the diagram pin labels (D18, D5, ...); if the CLI
-#   rejects them, retry with raw GPIO numbers ("18", "5", ...).
-# - The dedupe step (SIM-012) relies on simulated millis() timing; margins
-#   are ~0.2-0.3 s of simulated time.
-# - write-serial feeds the simulated UART input; if the firmware shows no
-#   reaction, check the CLI version's serial-input direction support.
+# Notes from the verified run:
+# - expect-pin "name" accepts the diagram pin labels (D18, D5, ...) as used
+#   here; raw GPIO numbers are the fallback if a future CLI rejects them.
+# - The dedupe step (SIM-012) relies on simulated millis() timing; the
+#   window margins are documented at the step itself.
 
 name: 'SceneSense ESP32 protocol validation (SIM-001..SIM-012)'
 version: 1

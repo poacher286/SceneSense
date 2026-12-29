@@ -9,14 +9,19 @@ directory. Scenario IDs and expected results follow
 
 | Mode | How | Requires | Status |
 |------|-----|----------|--------|
-| **A. Automated** | `wokwi-cli . --scenario scenario.yaml --timeout 90000` (from this directory) | Wokwi CLI + `WOKWI_CLI_TOKEN` (see README "Wokwi CI") | **UNVERIFIED** — `scenario.yaml` was written against the documented alpha scenario API but has never been executed (no token). First run may need pin-name tweaks (noted inside the file). |
+| **A. Automated** | `wokwi-cli . --scenario scenario.yaml --timeout 90000` (from this directory), or the `wokwi` CI job | Wokwi CLI + `WOKWI_CLI_TOKEN` (see README "Wokwi CI") | **VERIFIED** — first full run passed 2026-12-29 in CI (PR #127, wokwi-cli 0.29.1): all 115 steps, "Scenario completed successfully". The CI job re-runs it on every PR. |
 | **B. Manual** | Wokwi for VS Code: build firmware, `Wokwi: Start Simulator`, type protocol lines into the serial monitor, watch the LED indicators | VS Code + Wokwi extension + arduino-cli toolchain (README "Prerequisites") | Procedure below. Fully reproducible without any token. |
 
 Current verification state (2026-12-29): firmware **compiles clean** with the
 pinned toolchain; `diagram.json` passes `wokwi-cli lint` (one info: the ESP32
 DevKit V1 part is flagged "undocumented" by Wokwi's registry — it is a real,
-widely-used board part). **No simulation has been executed yet** — neither
-mode has been run. Everything below is the plan, not a result record.
+widely-used board part). **Mode A has been executed and passed**: the full
+scenario (all 12 SIM IDs, 115 steps) ran green in CI on PR #127
+(run 52546165060, wokwi-cli 0.29.1) — "Scenario completed successfully";
+the `wokwi` CI job re-runs it on every PR, so each run's result is recorded
+there (serial log uploaded as the `wokwi-serial-log` artifact). **Mode B
+(manual) has not been run yet.** Everything below is the plan; the CI run
+log is the result record for mode A.
 
 Per brief §7.1, when a run happens, record for each scenario: actual result,
 pass/fail, and mode (automated/manual). Keep logs out of the repo (`.gitignore`

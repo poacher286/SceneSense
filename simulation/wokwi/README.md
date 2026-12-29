@@ -97,9 +97,10 @@ wokwi-cli . --scenario scenario.yaml --timeout 90000
 
 `scenario.yaml` drives SIM-001..SIM-012 in one simulation run via the
 documented scenario API (`write-serial` / `wait-serial` / `expect-pin`).
-**It is unverified** — the API is alpha and no run has happened yet (no
-token exists). First-run caveats are documented inside the file and in
-test-plan.md.
+**Verified 2026-12-29**: the first full run passed in CI (PR #127, wokwi-cli
+0.29.1 — "Scenario completed successfully"), and the `wokwi` CI job below
+re-runs it on every PR. The scenario API is still alpha; a CLI upgrade can
+break the file, so treat a red `wokwi` job as possible API drift first.
 
 ## Wokwi CI
 
