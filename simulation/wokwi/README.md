@@ -84,9 +84,11 @@ the Wokwi prompt. Note the web editor simulates the diagram only — it does
 not read `wokwi.toml`, so point it at your build output if asked for
 firmware; the VS Code route above is the faithful one.
 
-**Just want to see the layout?** Every CI run of the `wokwi` job uploads a
-`wokwi-diagram-screenshot` artifact (boot state at 3 s) — download it from
-the run's Artifacts section, no token or install needed.
+**Just want to see the layout?** The web editor route above renders the
+whole design from `diagram.json` alone — board, LED channels, and annotation
+blocks; the firmware binary is only needed to *start* the simulation, not to
+view the circuit. (There is no CI screenshot: `wokwi-cli` captures a single
+chip's framebuffer, not the full diagram canvas.)
 
 Serial input quirk: since extension 2.1.0 the VS Code serial terminal sends
 typed lines blindly (no echo; Enter sends line + `\n`, which the firmware
@@ -173,7 +175,8 @@ observations above.
 - **GPIO2 / GPIO5 are strapping pins** on real hardware (flagged in
   `config.h`, `docs/hardware/WIRING.md` §1). Wokwi simulates them as
   ordinary GPIOs; boot behavior on a real board is unverified.
-- **Scenario automation unverified** (alpha API, no token yet) — see above.
+- **Scenario API is alpha** (wokwi-cli 0.29.x): the run is verified green in
+  CI, but a CLI upgrade can break `scenario.yaml` — see "Automated runs".
 - Firmware has never run on physical hardware (issue #20 open).
 
 ## Physical validation handoff

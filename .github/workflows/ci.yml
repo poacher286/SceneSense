@@ -110,14 +110,6 @@ jobs:
         run: >-
           wokwi-cli simulation/wokwi --scenario scenario.yaml
           --timeout 90000 --serial-log-file simulation/wokwi/build/serial.log
-      # Visual record of the diagram: a fresh boot-only run screenshotted at
-      # 3 s (past the ~2 s boot banner; status LED solid, outputs safe).
-      # if: always() so a red scenario still yields the picture.
-      - name: Capture diagram screenshot
-        if: always()
-        run: >-
-          wokwi-cli simulation/wokwi --screenshot-part esp --screenshot-time 3000
-          --screenshot-file simulation/wokwi/build/diagram.png
       # Skipped on failure too: the serial log is the diagnostic for a red
       # scenario run (never contains the token — it is CLI-side only).
       - name: Upload serial log
@@ -126,13 +118,6 @@ jobs:
         with:
           name: wokwi-serial-log
           path: simulation/wokwi/build/serial.log
-          if-no-files-found: ignore
-      - name: Upload diagram screenshot
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: wokwi-diagram-screenshot
-          path: simulation/wokwi/build/diagram.png
           if-no-files-found: ignore
 
   test:
