@@ -37,11 +37,8 @@ jobs:
       - name: Ruff format check
         run: python -m ruff format --check --exclude docs .
 
-  # Compile-only gate for the ESP32 sketch (issue #20). No ESP32 hardware or
-  # Wokwi token in CI; a Wokwi simulation step is deferred until an owner
-  # creates WOKWI_CLI_TOKEN (setup documented in simulation/wokwi/README.md,
-  # brief §8 — deliberately NOT wired up here). Toolchain pins match the
-  # firmware/README.md compile record: arduino-cli 1.6.1 (sha256 verified
+  # Compile-only gate for the ESP32 sketch (issue #20). Toolchain pins match
+  # the firmware/README.md compile record: arduino-cli 1.6.1 (sha256 verified
   # against the official 1.6.1-checksums.txt), esp32 core 2.0.17 (2.x only —
   # 3.x removed ledcSetup/ledcAttachPin), ArduinoJson 6.21.5 (7.x removed the
   # APIs used). The install/compile sequence was reproduced locally from
@@ -70,6 +67,58 @@ jobs:
         run: >-
           arduino-cli compile --fqbn esp32:esp32:esp32
           --output-dir build/fw firmware/scenesense_esp32
+
+  # Wokwi cloud simulation of the real firmware: builds the sketch with the
+  # same pinned toolchain, then runs simulation/wokwi/scenario.yaml
+  # (SIM-001..SIM-012) via wokwi-cli (brief §8). Requires the WOKWI_CLI_TOKEN
+  # repo secret (owner-created 2026-12-29); fork PRs do not receive secrets,
+  # so the job is skipped there with a notice rather than failing (§8.3).
+  # Additive job — not a required check under current branch protection.
+  wokwi:
+    name: wokwi (simulation scenario)
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install arduino-cli 1.6.1 (pinned, checksum-verified)
+        run: |
+          curl -sL -o arduino-cli.tar.gz \
+            https://github.com/arduino/arduino-cli/releases/download/v1.6.1/arduino-cli_1.6.1_Linux_64bit.tar.gz
+          echo "dfc19ec8da960ac5ab8b527a8964ce1ba9252b29bf025971c496efc3294f24c4  arduino-cli.tar.gz" | sha256sum -c -
+          tar -xzf arduino-cli.tar.gz arduino-cli
+          sudo install -m 0755 arduino-cli /usr/local/bin/arduino-cli
+      - name: Install pinned toolchain (esp32 core 2.0.17, ArduinoJson 6.21.5)
+        run: |
+          arduino-cli core install esp32:esp32@2.0.17
+          arduino-cli lib install "ArduinoJson@6.21.5"
+      - name: Build firmware for simulation (wokwi.toml paths)
+        run: >-
+          arduino-cli compile --fqbn esp32:esp32:esp32
+          --output-dir simulation/wokwi/build firmware/scenesense_esp32
+      - name: Install wokwi-cli 0.29.1 (pinned, checksum-verified)
+        run: |
+          curl -sL -o wokwi-cli \
+            https://github.com/wokwi/wokwi-cli/releases/download/v0.29.1/wokwi-cli-linuxstatic-x64
+          echo "3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258  wokwi-cli" | sha256sum -c -
+          chmod +x wokwi-cli
+          sudo install -m 0755 wokwi-cli /usr/local/bin/wokwi-cli
+      - name: Run SIM-001..SIM-012 scenario
+        # 90 s of simulated time; the scenario's sleeps sum to ~15 s, so the
+        # cap is headroom, not a budget. Timeout exits 42 (wokwi-cli default).
+        run: >-
+          wokwi-cli simulation/wokwi --scenario scenario.yaml
+          --timeout 90000 --serial-log-file simulation/wokwi/build/serial.log
+      # Skipped on failure too: the serial log is the diagnostic for a red
+      # scenario run (never contains the token — it is CLI-side only).
+      - name: Upload serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wokwi-serial-log
+          path: simulation/wokwi/build/serial.log
+          if-no-files-found: ignore
 
   test:
     name: test

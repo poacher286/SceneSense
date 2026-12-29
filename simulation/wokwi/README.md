@@ -97,26 +97,26 @@ wokwi-cli . --scenario scenario.yaml --timeout 90000
 
 `scenario.yaml` drives SIM-001..SIM-012 in one simulation run via the
 documented scenario API (`write-serial` / `wait-serial` / `expect-pin`).
-**It is unverified** — the API is alpha and no run has happened yet (no
-token exists). First-run caveats are documented inside the file and in
-test-plan.md.
+**Verified 2026-12-29**: the first full run passed in CI (PR #127, wokwi-cli
+0.29.1 — "Scenario completed successfully"), and the `wokwi` CI job below
+re-runs it on every PR. The scenario API is still alpha; a CLI upgrade can
+break the file, so treat a red `wokwi` job as possible API drift first.
 
-## Wokwi CI (token setup — deferred, owner action)
+## Wokwi CI
 
-No `WOKWI_CLI_TOKEN` exists yet, so no Wokwi step is in CI. The firmware
-**compile-only** job (pinned arduino-cli 1.6.1 + esp32 2.0.17 + ArduinoJson
-6.21.5, checksum-verified download) IS in `.github/workflows/ci.yml`. To
-later add simulation to CI (brief §8):
+The `wokwi` job in `.github/workflows/ci.yml` runs this scenario in CI:
+pinned arduino-cli 1.6.1 + esp32 core 2.0.17 + ArduinoJson 6.21.5 build the
+firmware into `simulation/wokwi/build/`, then checksum-verified wokwi-cli
+0.29.1 runs `scenario.yaml` (90 s simulated-time cap) and uploads the
+serial log as an artifact. It authenticates via the `WOKWI_CLI_TOKEN`
+repository secret (owner-created 2026-12-29) and is **skipped on fork PRs**
+(secrets are unavailable there — brief §8.3). The job is additive; branch
+protection still requires lint + test only.
 
-1. Create an API token at <https://wokwi.com/dashboard/ci>.
-2. Add it as a GitHub repository secret named `WOKWI_CLI_TOKEN`
-   (Settings → Secrets and variables → Actions). Never paste it into chat,
-   commits, logs, or any tracked file.
-3. In the workflow, reference it only via `${{ secrets.WOKWI_CLI_TOKEN }}`
-   and install the CLI per the
-   [official docs](https://docs.wokwi.com/wokwi-ci/cli-installation).
-   Keep it off fork-PR workflows (secrets are unavailable there; skip with
-   a clear message rather than failing).
+Token hygiene (unchanged): never paste the token into chat, commits, logs,
+or any tracked file; the workflow references it only via
+`${{ secrets.WOKWI_CLI_TOKEN }}`. Rotate it at
+<https://wokwi.com/dashboard/ci> if it ever leaks.
 
 ## Circuit notes (physical build — NOT simulated)
 
