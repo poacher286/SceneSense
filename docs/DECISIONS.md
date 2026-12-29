@@ -5,6 +5,69 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-017 — Velxio full-scale simulation committed as the board-level complement; Wokwi CI stays the automated firmware gate; the `.vlx` firmware copy is a disclosed build artifact (#20)
+
+**Date:** 2026-12-29. **Status:** implemented (PR #130, merged 866b96b);
+hardware validation still owner-gated. Refines D-016 rulings 2–3; no Wokwi
+change.
+
+**Decision.** The full-scale Velxio simulation (`simulation/velxio/`, PR #130)
+ships alongside the Wokwi simulation under three rulings:
+
+1. **Two simulations, two roles — complement, not replacement.** Wokwi
+   (`simulation/wokwi/`) remains the automated chip-level regression: it
+   rebuilds the *current* firmware on every PR and asserts protocol/pin
+   semantics (SIM-001..012). Velxio is the on-demand board-level validation:
+   driver stage, gate networks, flybacks, coil/blower stand-ins and the 12 V
+   rail — exactly what Wokwi cannot model — plus real component physics (its
+   circuit-check engine caught two sizing errors during the build: a 0.25 W
+   resistor burning out at 1.31 W, and a 47 Ω fan stand-in pushing 201.9 mA
+   through a 2N7000). Retire condition for the Wokwi CI job: firmware declared
+   bench-stable **and** a replacement gate re-running the protocol session —
+   otherwise automated firmware coverage drops to zero.
+2. **The `.vlx` embeds a firmware copy as a build artifact, with one disclosed
+   deviation from D-016 ruling 2.** D-016's "real firmware unmodified" holds
+   for Wokwi (its toolchain matches the repo pins). Velxio compiles
+   arduino-esp32 core 3.x, which removed the channel-based LEDC API, so the
+   embedded `controller.cpp` carries a version-conditional LEDC sim shim (the
+   core 2.x branch is the original code path). The other five files are
+   verbatim; `gen_fullscale.py` is the source of truth and reproduces the
+   committed `.vlx` byte-for-byte; regenerate it after any firmware change.
+   The repo firmware itself is untouched.
+3. **Stand-ins are disclosed, not hidden; no CI for Velxio.** A 2N7000 stands
+   in for the AO3400A-class driver FET (catalog gap), R+L parts stand in for
+   solenoid/blower loads (wattages corrected after the circuit-check engine
+   caught the first pass), the PSU's 1 A `currentLimit` plays the fuse role,
+   and ArduinoJson 7.x compiles via the deprecated `DynamicJsonDocument`
+   alias. Velxio has no verified headless run path, so this directory is an
+   on-demand validation artifact — no CI job, by decision.
+
+**Evidence.** Full protocol session replayed in the live sim 2026-12-29: boot
+banner, hello, heartbeat, activate, same-id dedupe (ack, no re-fire), mid-run
+replace, status `busy`, stop, all four nack paths, reset (ack → SW_CPU_RESET →
+ready), post-reset activate. Circuit checks clean, SPICE 35 nets, sketch
+259,840 bytes (8%). Byte-identical generator reproduction verified (`cmp`);
+CI green on PR #130 (lint / test / wokwi / firmware). An earlier Circuits
+Nerd prototype (not committed) covered the IRLZ44N 500 mA operating point.
+
+**Reopen if.** (1) `firmware/scenesense_esp32/` changes — regenerate the
+`.vlx` (one command) or the committed snapshot goes stale; (2) Velxio adds a
+headless/CI run path — then weigh it as the firmware regression gate under
+the Wokwi retire condition above; (3) the physical bench contradicts an
+electrical claim the sim made — that is a firmware/hardware investigation,
+and the disclosed stand-ins exist precisely to keep it interpretable; (4) the
+Velxio catalog gains a suitable power FET or motor part — replace the
+2N7000 / R+L stand-ins.
+
+**Related:** D-016 (Wokwi sim + token-gated CI), D-013 (firmware decisions),
+issue #20 (the only open issue — hardware validation),
+`simulation/velxio/README.md` (disclosures + verification record),
+`simulation/wokwi/README.md`, `docs/SceneSense_Hardware_Shopping_List.md`
+§7 Gates 0–4 (the owner's acceptance sequence; both sims are pre-bench
+evidence only).
+
+---
+
 ## D-016 — Wokwi simulation shipped for the ESP32 firmware; `config.h` pin map stays canonical over the doc proposals; CI simulation gated on the owner token (#20)
 
 **Date:** 2026-12-29. **Status:** implemented and CI-verified (PRs #126, #127);

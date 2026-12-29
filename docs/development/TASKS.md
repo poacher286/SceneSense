@@ -90,7 +90,8 @@ Hardware
 
 Prototype designs documented; host-side serial merged (PR #37) and simulation-verified.
 Firmware delivered + compile-verified; Wokwi simulation + CI scenario gate shipped
-(PRs #126/#127, D-016); hardware validation pending (#20 — the only open issue)
+(PRs #126/#127, D-016); Velxio full-scale board-level simulation committed
+(PR #130, D-017); hardware validation pending (#20 — the only open issue)
 
 AI
 
@@ -114,7 +115,7 @@ aspirational by design
 | Initial Application Skeleton | 🟢 — app boots & runs (SS-005) |
 | Screen Capture Working | 🟢 — real display verified 2026-12-10 |
 | AI Scene Recognition | 🟢 — real CLIP zero-shot (SS-009, 2026-12-12) |
-| ESP32 Communication | 🟡 — host side merged (PR #37), simulation-verified; firmware compile-verified + Wokwi CI scenario (D-016); hardware validation pending (#20) |
+| ESP32 Communication | 🟡 — host side merged (PR #37), simulation-verified; firmware compile-verified + Wokwi CI scenario (D-016) + Velxio board-level sim (D-017); hardware validation pending (#20) |
 | First Working Diffuser | ⚪ |
 | Public Alpha | ⚪ |
 | Open Source Release | ⚪ |
@@ -351,9 +352,12 @@ environment; firmware compile-verified 2026-12-26 locally, zero source
 fixes). Wokwi simulation delivered 2026-12-29 (PRs #126/#127): the real
 sketch runs unmodified in `simulation/wokwi/`, CI runs the SIM-001..012
 scenario on every PR (first execution green; token-gated, fork-PR-skipped)
-and a compile-only firmware gate. Checklist: `firmware/README.md`;
-simulation: `simulation/wokwi/README.md` + `test-plan.md`; decisions:
-D-013, D-016.
+and a compile-only firmware gate. Velxio full-scale board-level simulation
+committed 2026-12-29 (PR #130): the real firmware plus the complete driver
+stage in `simulation/velxio/` — on-demand validation, no CI; D-017.
+Checklist: `firmware/README.md`; simulations: `simulation/wokwi/README.md`
++ `test-plan.md`, `simulation/velxio/README.md`; decisions: D-013, D-016,
+D-017.
 
 Tasks:
 
@@ -364,6 +368,9 @@ Tasks:
 - [x] Status reporting (hello/status/heartbeat responses)
 - [x] Wokwi simulation + CI scenario gate (SIM-001..012 verified 2026-12-29;
       logic-level only — proves nothing electrical; D-016)
+- [x] Velxio full-scale board-level simulation (committed PR #130; real
+      firmware + driver stage + circuit physics; on-demand validation,
+      no CI; D-017)
 - [ ] Hardware validation (owner-gated; checklist in `firmware/README.md`;
       acceptance sequence: shopping-list §7 Gates 0–4)
 
