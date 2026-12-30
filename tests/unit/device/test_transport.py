@@ -1,5 +1,9 @@
 """Transport tests (issue #19): simulated canned device + injected-factory serial."""
 
+import json
+import socket
+import threading
+
 from app.device.protocol import (
     build_activate,
     build_heartbeat,
@@ -43,6 +47,58 @@ def test_simulated_transport_nacks_invalid_json():  # Review Focus #5
 def test_simulated_read_line_timeout_returns_none():
     t = SimulatedTransport()
     assert t.read_line(0.05) is None
+
+
+def test_serial_transport_default_factory_opens_url_port():
+    # e2e bridge (app -> Wokwi via RFC2217/socket forwarding) passes URL-form
+    # serial_port strings. pyserial only dispatches URLs through serial_for_url
+    # (serial.Serial treats them as file paths), so the DEFAULT factory must be
+    # URL-capable; plain COM paths must keep working through the same entry.
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    port = srv.getsockname()[1]
+
+    def serve():
+        try:
+            conn, _ = srv.accept()
+        except OSError:
+            return
+        with conn:
+            buf = b""
+            while b"\n" not in buf:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    return
+                buf += chunk
+            msg = json.loads(buf)
+            conn.sendall(
+                to_wire(
+                    {
+                        "id": msg["id"],
+                        "type": "hello_response",
+                        "payload": {
+                            "device": "ESP32",
+                            "firmware": "1.0.0",
+                            "status": "ready",
+                        },
+                    }
+                ).encode()
+            )
+
+    serve_thread = threading.Thread(target=serve, daemon=True)
+    serve_thread.start()
+    transport = None
+    try:
+        transport = SerialTransport(f"socket://127.0.0.1:{port}")
+        transport.write_line(to_wire(build_hello("cmd-1")))
+        resp = parse_message(transport.read_line(1.0))
+        assert is_hello_ready(resp) and resp["id"] == "cmd-1"
+    finally:
+        if transport is not None:
+            transport.close()
+        srv.close()
+        serve_thread.join(timeout=2)
 
 
 def test_serial_transport_uses_injected_factory_and_sets_timeout():
