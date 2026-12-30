@@ -367,6 +367,11 @@ def test_stop_during_inflight_capture_skips_ai_feed(monkeypatch):
         release.set()
         app._capture_thread.join(timeout=5.0)
         app._ai_thread.join(timeout=5.0)
+        if app.sem is not None:
+            # SEM Phase A: start() spawns a daemon "sem-tick" thread and this
+            # test deliberately bypasses app.stop(); stop SEM here so the
+            # thread does not outlive the test.
+            app.sem.stop()
 
     assert not app._capture_thread.is_alive()
     assert not app._ai_thread.is_alive()
@@ -850,6 +855,87 @@ def test_device_bound_config_shipped_defaults_are_quiet():
     app, spy = _app_with_config(ConfigLoader().load())
     app._warn_device_bound_config()
     assert spy.warnings == []
+
+
+# -- SEM Phase A wiring (plan §2: initialize_sem + sem.start) -------------------
+
+
+def test_sem_wired_on_happy_boot(boot):
+    app = boot()
+    assert app.sem is not None
+    # SEM owns the ScentTriggered subscription; the controller (re-pointed)
+    # owns the ScentAction one — one subscriber each (QA-5 re-point).
+    assert app.event_bus.get_metrics("ScentTriggered")["subscribers_count"] == 1
+    assert app.event_bus.get_metrics("ScentAction")["subscribers_count"] == 1
+
+
+def _patch_sem_factory(monkeypatch, broken):
+    """Patch the seam initialize_sem resolves ScentExperienceManager from —
+    module-level in app.bootstrap or in the sem module itself. Returns True
+    when a seam was found (app/ implements initialize_sem)."""
+    import importlib
+
+    for target in ("app.bootstrap", "app.sem.scent_experience_manager"):
+        try:
+            module = importlib.import_module(target)
+        except ImportError:
+            continue
+        if hasattr(module, "ScentExperienceManager"):
+            monkeypatch.setattr(module, "ScentExperienceManager", broken)
+            return True
+    return False
+
+
+def test_degraded_boot_when_sem_fails(boot, monkeypatch, caplog):
+    # SEM failure must degrade, not kill boot; scene and device events
+    # arriving without a SEM must never raise (same rationale as the
+    # decision-engine degraded tests above).
+    def broken_factory(*args, **kwargs):
+        raise RuntimeError("sem exploded")
+
+    assert _patch_sem_factory(monkeypatch, broken_factory), (
+        "no ScentExperienceManager seam found in app/bootstrap or app/sem — "
+        "initialize_sem is not implemented"
+    )
+    with caplog.at_level(logging.ERROR):
+        app = boot()
+    scents = []
+    app.event_bus.subscribe("ScentTriggered", scents.append)
+    app.event_bus.publish(
+        "StableSceneDetectedEvent",
+        {
+            "primary": "Forest",
+            "entered": ["Forest"],
+            "exited": [],
+            "scores": {"Forest": 0.9},
+            "scene": "Forest",
+            "confidence": 0.9,
+            "timestamp": datetime.now(UTC),
+        },
+    )
+    app.event_bus.publish(
+        "DeviceActionOutcome",
+        {
+            "action_id": "sem-1",
+            "action": "release",
+            "outcome": "failed",
+            "error": "timeout",
+            "timestamp": datetime.now(UTC),
+        },
+    )
+    app.event_bus.publish(
+        "DeviceStateChanged", {"connected": False, "timestamp": datetime.now(UTC)}
+    )
+    assert len(scents) == 1  # the decision engine still fires underneath
+
+
+def test_stop_joins_sem_before_device(boot):
+    # Plan §2: stop() stops SEM before the device — teardown must be clean
+    # and idempotent (no stray sem-tick thread outlives stop()).
+    app = boot()
+    app.stop()
+    app.stop()  # idempotent
+    assert not [t for t in threading.enumerate() if t.name == "sem-tick"]
 
 
 def test_start_warns_on_device_bound_config(boot, monkeypatch, caplog):

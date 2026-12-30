@@ -53,3 +53,29 @@ guard confirmed; no deadlock found in the cross-thread publish chain.
 - QA (scenesense-test): testability confirmed — conditions QA-1/2/3/4/5/6 pinned in plan revision 1.
 - Dev (scenesense-dev): technical feasibility confirmed — amendments DEV-1..DEV-5 folded in.
 - PM: PLAN: APPROVED + SPEC: APPROVED (2026-12-30). No Critical findings; no unresolved Important findings; no escalation required (no critical product/hardware decision was unresolvable from repo + spec).
+## Integration rulings (post-implementation, 2026-12-30)
+
+Recorded in full in `docs/DECISIONS.md` D-018 item 16; ledger summary:
+
+- **PM:** FR9 `test_end_to_end_vote_phase_within_500ms` re-point
+  (`tests/integration/test_performance_budget.py`, missed by the plan's QA-5
+  list) RATIFIED — SEM entry confirmation structurally supersedes the
+  pre-SEM endpoint; 0.5 s budget now enforced on the perception chain
+  (first prediction → `ScentTriggered`), wire activate asserted within the
+  confirmation window. `docs/implementation/PERFORMANCE.md` amended.
+- **PM:** `safety_stop` reason extension (D-018 item 15) ratified into the
+  `ScentAction.reason` vocabulary.
+- **PM:** QA interpretations (a)–(d) ratified (exit-debounce tick anchor;
+  in-flight refresh resolves before exit stop; safe-state verification waits
+  for pending best-effort stop; SEM deep-merges partial config dicts).
+- **Dev/QA reconciliation:** dev's single reported failure (integration
+  reason-only filter catching the transition stop) was QA's test bug, fixed
+  by QA in `tests/integration/test_sem_pipeline.py` via the
+  `_transition_releases` release-only helper; QA's final full-suite run:
+  618 passed, 0 failed. Two mid-session dev defects (DEVICE_FAULT
+  pending-expiry unreachable; refresh permanently blocked after dominance
+  drift) were found by QA probes, fixed by dev, and re-verified by QA's
+  pinned tests (`test_sem014_reconnect_verifies_safe_state_until_acked`,
+  `test_sem003_dominance_drift`).
+- **QA item 5 (serial_controller trailing newline):** moot — repo-wide
+  `ruff format --check --exclude docs .` passes (PM gate run, 2026-12-30).

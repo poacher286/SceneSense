@@ -5,6 +5,125 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-018 — Scent Experience Manager Phase A: SEM owns release scheduling between engine and device; C1–C6 rulings and ratified deviations recorded (#135)
+
+**Date:** 2026-12-30. **Status:** implemented (Phase A, branch
+`feat/scent-experience-manager`); nothing physically verified — all timing
+values are development-only defaults pending Phase B hardware validation.
+(Plan/ledger reference this record as "D-013"; that ID is already taken by
+the ESP32 firmware decision, so the SEM record takes the next free ID, D-018.)
+
+**Decision.** The Scent Experience Manager (`app/sem/`, issue #135) ships as
+the only publisher path to device scent output: `DecisionEngine` stays the
+fire authority (untouched), `SerialController` is re-pointed from
+`ScentTriggered` to `ScentAction`, and an 8-state machine with an injectable
+clock sequences entry bursts, adaptive refreshes, purge transitions, exit
+debounce and fault recovery. The round-1 rulings, ratified:
+
+1. **C1 (resend conflict):** the controller's tested same-id retries +
+   reconnect/fresh-id resend for the in-flight activate are KEPT (FR-3);
+   spec §10 "no stale replay" is enforced one layer up (SEM cancels pending
+   scheduling on fault, never re-enqueues pre-fault actions, and requires an
+   acked `status_request` after `DeviceStateChanged connected=true`). A
+   stale `stop` is never resent after link loss.
+2. **C2 (purge expressibility):** Phase A purge = SEM-sequenced `stop` →
+   stop-ack (output-off confirmation) → host-side purge window → target
+   verification → activate. No fan-only/neutral-air wire primitive exists and
+   the mechanical design is pending — purge effectiveness vs residual scent
+   is explicitly PENDING PHYSICAL VALIDATION (spec §8 forbids claiming
+   otherwise). No firmware change.
+3. **C3 (contract naming):** no new scene event (reuse
+   `StableSceneDetectedEvent`); no scent-profile table (durations live in
+   `decision.scene_mappings`); scent/transition actions collapse into ONE
+   `ScentAction` event with an `action_id` correlation field (`sem-N`, not
+   wire `cmd-N`).
+4. **C4 (scheduler):** NO separate ScentScheduler module — the SEM state
+   machine + `tick()` IS the scheduler (single-pending-action rule).
+5. **C5 (deterministic time):** `now_fn=time.monotonic` seam + public
+   `tick()`; tests use FakeClock, zero sleeps; production runs a daemon
+   `sem-tick` thread (the stabilizer publishes only on scene CHANGE, so a
+   300 s refresh has no event to hang off).
+6. **C6 (decision-engine layering):** DecisionEngine untouched; SEM adds
+   only confirmation windows, refresh interval + max-consecutive, exposure
+   budget, purge sequencing, fault/reconnect gating, exit debounce.
+7. **Ratified deviations from spec §4:** `entry.duration_seconds` DROPPED —
+   the entry burst carries the per-scene duration already resolved and
+   validated by `decision.scene_mappings.*.duration` (single source of
+   truth; a second global entry duration would duplicate it).
+   `safety.session_exposure_budget_seconds` + `safety.action_timeout_seconds`
+   ADDED (spec §7/§10 require them and need values); `safety.excluded_scenes`
+   ADDED (env-override excluded as a list, like `sink_labels`).
+8. **`enabled: false` → SEM inert, device silent** — subscribed but every
+   handler no-ops (single code path; no "No subscribers" spam).
+9. **Exposure budget gates REFRESHES only** — confirmed scene entries are
+   user-driven and bounded by scene changes; refreshes are the only
+   unattended repeat source.
+10. **QA-12 startup safe state:** spec §10 bullet 1 (outputs OFF at startup)
+    is satisfied without a startup status_request — the firmware boots its
+    pins low (`controller.cpp:16-20`), the first activate only follows a
+    successful handshake, and SEM starts IDLE publishing nothing until
+    confirmation.
+11. **QA-3a stale confidence (Phase A limitation):** the stabilizer publishes
+    only on set-change/dominance-drift events, so the confidence SEM gates
+    refreshes on is sampled at those events and can be arbitrarily old; true
+    current-confidence gating needs an AI-side feed (Phase C candidate).
+12. **DEV-9 lost-ack undercount (known limitation):** exposure tracks
+    COMMANDED seconds, not device-side truth — a lost-ack resend can make the
+    device fire twice; bounded by `protocol.retries` + one fresh-id resend;
+    pending physical validation. An `acked` release outcome always counts
+    toward exposure whatever state SEM is in (QA-1).
+13. **QA-11 AI-failure stall (known limitation):** if recognition fails, no
+    stable-scene events publish and confirmation/exit logic stalls on stale
+    scene state; bounded by `adaptive_refresh.max_consecutive_refreshes` —
+    unattended refreshes cannot continue indefinitely.
+14. **Pause/loading flags are config-validated no-ops** until a game-state
+    feed exists (Phase C); `safety.excluded_scenes` is the only
+    excluded-state signal Phase A has.
+15. **`ScentAction.reason` gains one value beyond the plan §3 vocabulary:**
+    `safety_stop` — the exit-debounce stop and the fault best-effort stop are
+    not described by the pinned three (confirmed_scene_entry,
+    adaptive_refresh, transition_target). Stops otherwise reuse the pinned
+    vocabulary (the transition's stop carries `transition_target`, per §3 —
+    §7's "(reason: transition)" shorthand was read as prose, not a new
+    vocabulary value; the two QA test files disagree on this point and the
+    pinned §3 contract + SEM-005 settle it). PM ratified the
+    `safety_stop` extension into the vocabulary (2026-12-30).
+16. **PM rulings at integration time (2026-12-30):** (a) the FR9
+    `test_end_to_end_vote_phase_within_500ms` re-point in
+    `tests/integration/test_performance_budget.py` is RATIFIED — SEM's
+    entry confirmation structurally supersedes FR9's pre-SEM endpoint
+    (first prediction → activate on the wire ≤ 0.5 s), so the 0.5 s budget
+    is now enforced on the perception chain (first prediction →
+    `ScentTriggered`, which SEM does not touch) and the wire activate is
+    asserted within the confirmation window; `docs/implementation/
+    PERFORMANCE.md` amended accordingly. (b) QA interpretations
+    (a)–(d) ratified: exit debounce anchors at the first qualifying tick;
+    an in-flight refresh resolves before an exit stop (nothing can be
+    un-sent); safe-state verification waits for a pending best-effort stop
+    to resolve (single-pending rule); SEM deep-merges partial config dicts.
+
+**Evidence.** Plan `docs/superpowers/plans/2026-12-30-scent-experience-manager.md`
+(APPROVED revision 1, after DEV-1..11 / QA-1..12 round-1 findings were ruled
+in `docs/agent-workflow/sem-phase-a/discussions.md`); spec APPROVED. Software
+verification only: deterministic FakeClock unit tests, simulated-transport
+integration, Wokwi SIM-013 (stop/status round-trip, real firmware behaviour).
+NOTHING is physically verified; simulation proves sequencing only.
+
+**Reopen if.** (1) Phase B hardware measurement contradicts a timing default
+— update config (all values are configurable) and this record; (2) a
+neutral-air/purge-fan wire primitive lands in firmware — the C2 sequencing
+can then express a real purge; (3) an AI-side confidence feed lands — retire
+the QA-3a limitation; (4) a game-state feed lands — activate the
+pause/loading gates.
+
+**Related:** D-013 (firmware decisions — the ID this record was planned under),
+D-011 (mixture semantics the engine layer keeps), D-012 (shared scents the
+absorb rule depends on), D-017 (Wokwi/Velxio simulation roles), issue #135
+(SEM Phase A), issue #20 (hardware validation — the Phase B gate),
+`docs/implementation/SCENT_EXPERIENCE_MANAGER.md`.
+
+---
+
 ## D-017 — Velxio full-scale simulation committed as the board-level complement; Wokwi CI stays the automated firmware gate; the `.vlx` firmware copy is a disclosed build artifact (#20)
 
 **Date:** 2026-12-29. **Status:** implemented (PR #130, merged 866b96b);

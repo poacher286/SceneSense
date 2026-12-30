@@ -65,7 +65,8 @@ class SerialTransport:
 
 class SimulatedTransport:
     """Canned ESP32: hello -> ready response, heartbeat -> heartbeat_response,
-    anything else with an id -> ack, unparsable -> nack invalid_json."""
+    status -> status_response (always ready), anything else with an id -> ack,
+    unparsable -> nack invalid_json."""
 
     def __init__(self):
         self._pending: deque[str] = deque()
@@ -104,6 +105,16 @@ class SimulatedTransport:
             )
         elif msg_type == "heartbeat":
             self._respond({"id": msg_id, "type": "heartbeat_response"})
+        elif msg_type == "status":
+            # Sim cannot model busy timing (the Wokwi scenario covers real
+            # busy behaviour); always report ready.
+            self._respond(
+                {
+                    "id": msg_id,
+                    "type": "status_response",
+                    "payload": {"state": "ready", "uptime": 0, "firmware": "1.0.0"},
+                }
+            )
         else:
             self._respond({"id": msg_id, "type": "ack"})
 

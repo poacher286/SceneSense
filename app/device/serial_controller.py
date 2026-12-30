@@ -1,22 +1,33 @@
-"""Serial device controller (issue #19): ScentTriggered -> PROTOCOL.md activate commands.
+"""Serial device controller (issue #19; SEM Phase A #135 re-point):
+ScentAction -> PROTOCOL.md activate / stop / status commands.
+
+Since SEM Phase A the controller subscribes to "ScentAction" (published by
+the Scent Experience Manager — the only publisher path to device scent
+output) instead of "ScentTriggered". Queue entries are (kind, payload) with
+kinds activate/stop/status; every resolved command publishes exactly one
+"DeviceActionOutcome" from the port thread (single resolve point, DEV-10),
+and terminal link loss / recovery publishes "DeviceStateChanged" (DEV-1).
 
 The synchronous core (mapping, conversions, bounded queue) runs on the AI
 thread; exactly one daemon port thread owns all wire I/O: lazy connect +
 handshake gate, same-id retries, reconnect + fresh-id resend, and an idle
 heartbeat. EventBus dispatches subscribers synchronously on the AI thread, so
-nothing blocking ever happens inside on_scent_triggered.
+nothing blocking ever happens inside on_scent_action.
 """
 
 import contextlib
 import queue
 import threading
 import time
+from datetime import UTC, datetime
 
 from app.device.protocol import (
     MessageIds,
     build_activate,
     build_heartbeat,
     build_hello,
+    build_status,
+    build_stop,
     is_hello_ready,
     nack_error_code,
     parse_message,
@@ -42,6 +53,9 @@ SCENT_TO_CARTRIDGE = {
 QUEUE_MAX = 32
 _REQUIRED_KEYS = ("scent", "intensity", "duration")
 
+# ScentAction.action vocabulary (SEM Phase A bus contract).
+_ACTION_KINDS = frozenset({"release", "stop", "status_request"})
+
 _IDLE_POLL_S = (
     0.05  # loop sleep while disconnected/idle; tests assert counts, not wall-clock
 )
@@ -54,6 +68,9 @@ _CONNECT_WARN_INTERVAL_S = 10.0
 _ACK_NACK = frozenset({"ack", "nack"})
 _HELLO_RESPONSE = frozenset({"hello_response"})
 _HB_RESPONSE = frozenset({"heartbeat_response"})
+# A status request resolves on either shape: the protocol's status_response,
+# or a bare ack (plan §3: "accepts status_response or ack matched by id").
+_STATUS_OR_ACK = frozenset({"status_response", "ack"})
 
 # pyserial raises SerialException (an OSError) or ValueError on a dead/closed port.
 _IO_ERRORS = (OSError, ValueError)
@@ -61,6 +78,7 @@ _IO_ERRORS = (OSError, ValueError)
 
 class SerialController:
     def __init__(self, event_bus, config=None, logger=None, transport=None):
+        self.event_bus = event_bus  # DeviceActionOutcome / DeviceStateChanged publisher
         self._config = config if config is not None else {}
         self._logger = logger or device_logger
         self._queue = queue.Queue(maxsize=QUEUE_MAX)
@@ -78,63 +96,148 @@ class SerialController:
         self._connect_warn_next = (
             0.0  # monotonic deadline for the next connect-failure warning
         )
+        # DeviceStateChanged episode bookkeeping (DEV-1): an episode starts
+        # at the first successful handshake; connected=true publishes only
+        # after a terminal loss was reported, connected=false only once per
+        # episode. Lazy connect means no event precedes the first command —
+        # SEM assumes the device healthy at construction (QA-2).
+        self._had_episode = False
+        self._loss_reported = False
         protocol = self._config.get("protocol") or {}
         self._timeout_s = protocol.get("timeout_ms", 1000) / 1000.0
         self._retries = protocol.get("retries", 3)
         self._heartbeat_s = protocol.get("heartbeat_seconds", 5)
-        event_bus.subscribe("ScentTriggered", self.on_scent_triggered)
+        event_bus.subscribe("ScentAction", self.on_scent_action)
 
     # -- synchronous core (AI thread): never blocks, never raises -----------
 
-    def on_scent_triggered(self, data) -> None:
-        """Bus subscriber (runs on the AI thread): convert and enqueue."""
+    def on_scent_action(self, data) -> None:
+        """Bus subscriber (runs on the AI thread): validate and enqueue.
+
+        Validation failures without a correlatable action_id are warned and
+        dropped; a dropped release with a valid action_id resolves its
+        outcome immediately (invalid_channel / device_disabled / queue_full)
+        so SEM never waits out a timeout for a command that never queued
+        (DEV-10)."""
+        if not isinstance(data, dict):
+            self._logger.warning("ScentAction event is not a dict; ignored: %r", data)
+            return
+        action = data.get("action")
+        action_id = data.get("action_id")
+        if action not in _ACTION_KINDS:
+            self._logger.warning(
+                "ScentAction event has unknown action %r; ignored", action
+            )
+            return
+        if not isinstance(action_id, str) or not action_id:
+            self._logger.warning(
+                "ScentAction event has non-string/empty action_id; ignored: %r", data
+            )
+            return
         if self._disabled:
             if not self._drop_warned:
                 self._drop_warned = True
                 self._logger.warning(
                     "scent command dropped: device disabled (simulation off)"
                 )
+            self._publish_outcome(action, action_id, False, "device_disabled")
             return
-        if not isinstance(data, dict) or any(key not in data for key in _REQUIRED_KEYS):
+        if action == "release":
+            payload = self._validate_release(data)
+            if payload is None:
+                return
+            entry = ("activate", payload)
+        elif action == "stop":
+            entry = ("stop", data)
+        else:
+            entry = ("status", data)
+        self._enqueue(entry)
+
+    def _validate_release(self, data):
+        """The pre-SEM ScentTriggered validation, re-pointed at release
+        payloads. Returns the activate payload dict, or None when the command
+        must drop. An unmapped scent additionally resolves its outcome
+        failed/invalid_channel so SEM cannot hang (plan §3)."""
+        if any(key not in data for key in _REQUIRED_KEYS):
             self._logger.warning(
-                "ScentTriggered event missing required keys; ignored: %r", data
+                "ScentAction release missing required keys; ignored: %r", data
             )
-            return
+            return None
         if not isinstance(data["scent"], str):
             self._logger.warning(
-                "ScentTriggered event has non-string scent; ignored: %r",
+                "ScentAction release has non-string scent; ignored: %r",
                 data["scent"],
             )
-            return
+            return None
         cartridge = SCENT_TO_CARTRIDGE.get(data["scent"])
         if cartridge is None:
             self._logger.warning(
                 "No cartridge mapping for scent %r; command dropped", data["scent"]
             )
-            return
+            self._publish_outcome(
+                "release", data["action_id"], False, "invalid_channel"
+            )
+            return None
         try:
             intensity = max(0, min(100, round(float(data["intensity"]) * 100)))
             duration = float(data["duration"])
         except (TypeError, ValueError):
             self._logger.warning(
-                "ScentTriggered event has non-numeric intensity/duration; ignored: %r",
+                "ScentAction release has non-numeric intensity/duration; ignored: %r",
                 data,
             )
-            return
-        self._enqueue((cartridge, intensity, duration))
+            return None
+        return {
+            "action": "release",
+            "action_id": data["action_id"],
+            "cartridge": cartridge,
+            "intensity": intensity,
+            "duration": duration,
+        }
 
-    def _enqueue(self, command) -> None:
+    def _enqueue(self, entry) -> None:
         try:
-            self._queue.put_nowait(command)
+            self._queue.put_nowait(entry)
         except queue.Full:
+            dropped = None
             with contextlib.suppress(
                 queue.Empty
             ):  # pragma: no cover — Full implies non-empty
-                self._queue.get_nowait()  # discard the oldest pending command
+                dropped = self._queue.get_nowait()  # discard the oldest pending command
             self._logger.warning(
                 "Command queue full (%d); dropped oldest scent command", QUEUE_MAX
             )
-            self._queue.put_nowait(command)
+            if dropped is not None and isinstance(dropped, tuple):
+                # DEV-10: the dropped action_id resolves failed immediately.
+                dropped_payload = dropped[1] if isinstance(dropped[1], dict) else {}
+                self._publish_outcome(
+                    dropped_payload.get("action", dropped[0]),
+                    dropped_payload.get("action_id", ""),
+                    False,
+                    "queue_full",
+                )
+            self._queue.put_nowait(entry)
+
+    def _publish_outcome(self, action, action_id, ok, error=None) -> None:
+        """The single outcome resolve point (DEV-10): exactly one
+        DeviceActionOutcome per resolved action, published on the port thread
+        (or the AI thread for never-queued drops)."""
+        self.event_bus.publish(
+            "DeviceActionOutcome",
+            {
+                "action_id": action_id,
+                "action": action,
+                "outcome": "acked" if ok else "failed",
+                "error": None if ok else error,
+                "timestamp": datetime.now(UTC),
+            },
+        )
+
+    def _publish_device_state(self, connected: bool) -> None:
+        self.event_bus.publish(
+            "DeviceStateChanged",
+            {"connected": connected, "timestamp": datetime.now(UTC)},
+        )
 
     # -- lifecycle ------------------------------------------------------------
 
@@ -198,7 +301,7 @@ class SerialController:
                     continue
                 if not self._queue.empty():
                     command = self._queue.get_nowait()
-                    self._send_command(command)
+                    self._process_command(command)
                     last_heartbeat = time.monotonic()
                     continue
                 # Idle: heartbeat when due; else park briefly (wakes on a new command or stop).
@@ -213,6 +316,7 @@ class SerialController:
                     "device loop error: %s; marking device disconnected", exc
                 )
                 self._disconnect()
+                self._report_terminal_loss()
 
     def _warn_connect_failure(self, message, *args) -> None:
         """Throttled connect-failure warning: logs now, or not again until
@@ -236,7 +340,14 @@ class SerialController:
             return False
         if self._handshake():
             self._connected = True
+            self._had_episode = True
             self._connect_warn_next = 0.0
+            if self._loss_reported:
+                # connected=true only on handshake success after a terminal
+                # loss (DEV-1); the first-ever lazy connect publishes nothing
+                # (SEM assumes the device healthy — QA-2).
+                self._loss_reported = False
+                self._publish_device_state(True)
             return True
         return False
 
@@ -246,6 +357,16 @@ class SerialController:
             with contextlib.suppress(_IO_ERRORS):
                 self._transport.close()
             self._transport = None
+
+    def _report_terminal_loss(self) -> None:
+        """Publish connected=false on TERMINAL loss only (DEV-1): once per
+        episode, never inside the mid-command _reconnect path, never on
+        teardown. A transient hiccup that recovers inside one command cycle
+        publishes nothing — the command's own outcome event tells the truth."""
+        if self._loss_reported or not self._had_episode:
+            return
+        self._loss_reported = True
+        self._publish_device_state(False)
 
     def _reconnect(self) -> None:
         self._disconnect()
@@ -283,8 +404,26 @@ class SerialController:
             )
         return False
 
-    def _send_command(self, command) -> bool:
-        cartridge, intensity, duration = command
+    def _process_command(self, entry) -> None:
+        """Port-thread dispatch: one (kind, payload) queue entry -> one wire
+        exchange -> exactly one DeviceActionOutcome (single resolve point)."""
+        kind, payload = entry
+        if kind == "activate":
+            ok, error = self._send_activate(payload)
+        elif kind == "stop":
+            ok, error = self._send_stop(payload)
+        else:
+            ok, error = self._send_status(payload)
+        self._publish_outcome(
+            payload.get("action", kind), payload.get("action_id", ""), ok, error
+        )
+
+    def _send_activate(self, payload) -> tuple[bool, str | None]:
+        """The pre-SEM activate cycle, unchanged in behaviour (C1): same-id
+        retries, reconnect + fresh-id resend. Returns (acked, error)."""
+        cartridge = payload["cartridge"]
+        intensity = payload["intensity"]
+        duration = payload["duration"]
         msg_id = self._ids.next()
         attempts = 1 + self._retries
         dead_link = False
@@ -293,7 +432,7 @@ class SerialController:
             # landing mid-cycle must not pay for another attempt (or the
             # reconnect+resend below, which _handshake's guard now bounds).
             if self._stop_event.is_set():
-                return False
+                return False, "timeout"
             msg = build_activate(
                 msg_id, cartridge, intensity, duration
             )  # SAME id on retries
@@ -322,11 +461,13 @@ class SerialController:
                 continue  # timeout: retry with the same id
             if resp.get("type") == "ack":
                 self._logger.info("activate %s acknowledged", msg_id)
-                return True
+                return True, None
             self._logger.warning(
                 "device NACKed activate %s: %s", msg_id, nack_error_code(resp)
             )
-            return False  # NACK is definitive: never retried
+            return False, nack_error_code(
+                resp
+            ) or "nack"  # NACK is definitive: never retried
         if dead_link:
             # Covers both link-loss causes (write failed above; read died
             # mid-wait); each names its own cause in the warning before.
@@ -344,7 +485,8 @@ class SerialController:
                 msg_id,
                 cartridge,
             )
-            return False
+            self._report_terminal_loss()
+            return False, "link_lost"
         resend_id = self._ids.next()
         msg = build_activate(resend_id, cartridge, intensity, duration)  # FRESH id
         self._logger.info("activate %s resent after reconnect", resend_id)
@@ -352,25 +494,80 @@ class SerialController:
             self._logger.warning(
                 "giving up on activate %s (cartridge %s)", msg_id, cartridge
             )
-            return False
+            self._report_terminal_loss()
+            return False, "link_lost"
         resp = self._wait_for(_ACK_NACK, self._timeout_s, resend_id)
         if resp is not None and resp.get("type") == "ack":
             self._logger.info("resent activate %s acknowledged", resend_id)
-            return True
+            return True, None
         if resp is not None:
             self._logger.warning(
                 "device NACKed resent activate %s: %s", resend_id, nack_error_code(resp)
             )
-            return False
+            return False, nack_error_code(resp) or "nack"
         self._logger.warning(
             "giving up on activate %s (cartridge %s) after resend", msg_id, cartridge
         )
-        return False
+        return False, "timeout"
+
+    def _send_stop(self, payload) -> tuple[bool, str | None]:
+        """stop with same-id retries per protocol.retries. On link loss the
+        outcome is failed immediately — a stale stop is never replayed (C1)."""
+        msg_id = self._ids.next()
+        attempts = 1 + self._retries
+        for attempt in range(attempts):
+            if self._stop_event.is_set():
+                return False, "timeout"
+            msg = build_stop(msg_id)  # SAME id on retries
+            self._logger.debug(
+                "stop %s sent (attempt %d/%d)", msg_id, attempt + 1, attempts
+            )
+            if not self._write(msg):
+                return False, "link_lost"
+            resp = self._wait_for(_ACK_NACK, self._timeout_s, msg_id)
+            if resp is None:
+                if self._transport is None:
+                    # Link died mid-wait: no resend — the loop's lazy
+                    # reconnect serves the NEXT command.
+                    return False, "link_lost"
+                continue  # timeout: retry with the same id
+            if resp.get("type") == "ack":
+                self._logger.info("stop %s acknowledged", msg_id)
+                return True, None
+            self._logger.warning(
+                "device NACKed stop %s: %s", msg_id, nack_error_code(resp)
+            )
+            return False, nack_error_code(resp) or "nack"
+        self._logger.warning(
+            "stop %s timed out after %d attempts; not resending (stale stop)",
+            msg_id,
+            attempts,
+        )
+        return False, "timeout"
+
+    def _send_status(self, payload) -> tuple[bool, str | None]:
+        """status request: accepts status_response or ack matched by id;
+        timeout -> failed. The state payload is logged, not gated (DEV-11)."""
+        msg_id = self._ids.next()
+        msg = build_status(msg_id)
+        self._logger.debug("status %s sent", msg_id)
+        if not self._write(msg):
+            return False, "link_lost"
+        resp = self._wait_for(_STATUS_OR_ACK, self._timeout_s, msg_id)
+        if resp is None:
+            self._logger.warning("status %s timed out", msg_id)
+            return False, "timeout"
+        if resp.get("type") == "status_response":
+            self._logger.info("status %s response: %s", msg_id, resp.get("payload"))
+        else:
+            self._logger.info("status %s acknowledged", msg_id)
+        return True, None
 
     def _send_heartbeat(self) -> None:
         msg = build_heartbeat(self._ids.next())
         self._logger.debug("heartbeat %s sent", msg["id"])
         if not self._write(msg):
+            self._report_terminal_loss()
             return
         resp = self._wait_for(_HB_RESPONSE, self._timeout_s, msg["id"])
         if resp is None:
@@ -378,6 +575,7 @@ class SerialController:
                 "heartbeat %s timed out; marking device disconnected", msg["id"]
             )
             self._disconnect()
+            self._report_terminal_loss()
         else:
             self._logger.debug("heartbeat %s acknowledged", msg["id"])
 

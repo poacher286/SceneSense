@@ -18,11 +18,28 @@ What actually ships today — payload-contract additions on the shipped events:
   `confidence` (mirror `primary`), `timestamp`, plus SS-012's `dominance_shift`
   (bool) and `enter_threshold` (float — the decision engine's ramp-start single
   source of truth).
-- **`ScentTriggered`** (decision engine → device controller; no "Event" suffix —
-  pinned by bootstrap and SS-007 D2): payload `{"scene", "scent", "intensity",
-  "duration", "timestamp"}` plus the optional SS-012 key `presence` (float
-  0..1 — the presence scale at fire time). Deferred re-fires travel the same
-  event on the same channel; SS-012 added no new event type.
+- **`ScentTriggered`** (decision engine → Scent Experience Manager; no
+  "Event" suffix — pinned by bootstrap and SS-007 D2): payload `{"scene",
+  "scent", "intensity", "duration", "timestamp"}` plus the optional SS-012
+  key `presence` (float 0..1 — the presence scale at fire time). Deferred
+  re-fires travel the same event on the same channel; SS-012 added no new
+  event type. Since SEM Phase A (#135) the SEM subscribes to it — the
+  SerialController no longer does.
+- **SEM Phase A events (#135, 2026-12-30)** — three new bus strings (D2
+  convention, no "Event" suffix), documented by dataclasses in
+  `app/events/events.py`; contracts in
+  `docs/implementation/SCENT_EXPERIENCE_MANAGER.md`:
+  - **`ScentAction`** (SEM → SerialController — the only publisher path to
+    device scent output): `{"action": "release"|"stop"|"status_request",
+    "action_id": "sem-N", ...}`; releases carry `scene`/`scent`/`intensity`/
+    `duration`; all carry `reason` (confirmed_scene_entry | adaptive_refresh |
+    transition_target | safety_stop | reconnect_safe_state) and `timestamp`.
+    `action_id` is a host-side correlation id, distinct from wire `cmd-N`.
+  - **`DeviceActionOutcome`** (SerialController → SEM): `{"action_id",
+    "action", "outcome": "acked"|"failed", "error", "timestamp"}` — exactly
+    once per resolved action; missing ack = unsuccessful.
+  - **`DeviceStateChanged`** (SerialController → SEM): `{"connected": bool,
+    "timestamp"}` — published only on terminal episode transitions (DEV-1).
 - **`SceneChangedEvent`** (decision engine → bus; v1's only subscriber is
   bootstrap's placeholder — real consumer pending, UI #28): payload
   `{"previous_scene", "current_scene", "timestamp"}`. `previous_scene` is

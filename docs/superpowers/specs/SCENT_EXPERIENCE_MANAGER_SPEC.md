@@ -560,24 +560,33 @@ Do not implement these as part of the initial SEM task unless required by existi
 
 # 13. Definition of done
 
-- [ ] Existing architecture inspected.
-- [ ] SEM module implemented with clear boundaries.
-- [ ] Existing Decision Engine integration preserved.
-- [ ] Entry burst works.
-- [ ] Adaptive refresh works.
-- [ ] Refresh cooldown works.
-- [ ] Purge transition works.
-- [ ] Pending target updates work.
-- [ ] No simultaneous scent activation.
-- [ ] Device faults handled safely.
-- [ ] Exposure budget enforced.
-- [ ] Configuration is validated.
-- [ ] Unit tests pass.
-- [ ] Integration tests pass.
-- [ ] Existing tests remain passing.
-- [ ] Wokwi validation updated where applicable.
-- [ ] Documentation updated.
-- [ ] Physical calibration items documented as pending.
+- [x] Existing architecture inspected.
+- [x] SEM module implemented with clear boundaries.
+- [x] Existing Decision Engine integration preserved.
+- [x] Entry burst works.
+- [x] Adaptive refresh works.
+- [x] Refresh cooldown works.
+- [x] Purge transition works.
+- [x] Pending target updates work.
+- [x] No simultaneous scent activation.
+- [x] Device faults handled safely.
+- [x] Exposure budget enforced.
+- [x] Configuration is validated.
+- [x] Unit tests pass.
+- [x] Integration tests pass.
+- [x] Existing tests remain passing.
+- [x] Wokwi validation updated where applicable.
+- [x] Documentation updated.
+- [x] Physical calibration items documented as pending.
+
+Verification level (2026-12-30, PM gate): behavioral items are implemented,
+unit-tested (FakeClock, deterministic) and integration-tested against the
+simulated transport; the Wokwi SIM-013 addition is verified by the CI wokwi
+job. NOTHING in this list is physically verified — all timing values are
+development-only defaults pending Phase B hardware validation (issue #20).
+Evidence: full suite 618 passed / coverage 94.06% (gate ≥87); ruff check +
+format clean repo-wide; `DecisionEngine` and `tests/unit/decision/` untouched;
+`firmware/` untouched.
 
 # 14. Claude Code execution instructions
 

@@ -20,6 +20,22 @@ What actually ships today (`app/device/serial_controller.py`):
   replacement semantics that bound a scene change to at most two runs.
 - **Scent → cartridge mapping** (`SCENT_TO_CARTRIDGE`); an unmapped scent is
   logged and dropped. An idle heartbeat keeps the link warm.
+- **SEM Phase A re-point (#135, 2026-12-30):** the controller subscribes
+  `ScentAction` (from the Scent Experience Manager — the only publisher path
+  to device scent output) instead of `ScentTriggered`. Queue entries are
+  `(kind, payload)` with kinds `activate`/`stop`/`status` (wire commands
+  `activate`/`stop`/`status` per PROTOCOL.md; `build_stop`/`build_status`).
+  Every resolved action publishes exactly one `DeviceActionOutcome`
+  (`acked`/`failed` + error) from the single resolve point in the port-thread
+  send paths; never-queued drops (disabled, queue-full, invalid channel)
+  resolve `failed` immediately. `activate` keeps the exact retry / same-id /
+  reconnect+fresh-id-resend logic; `stop` retries with the same id but is
+  never resent after link loss (a stale stop is never replayed);
+  `status_request` accepts `status_response` or `ack` matched by id.
+  `DeviceStateChanged` (`{"connected": bool}`) publishes only on terminal
+  episode transitions (DEV-1). `SimulatedTransport` answers `status` with
+  `status_response {state:"ready", uptime:0, firmware:"1.0.0"}` (the sim
+  cannot model busy timing; Wokwi SIM-013 covers real busy behaviour).
 
 **Everything below describes the Phase-1 design** — port scan/select discovery,
 the `WELCOME` message, and the connection-state machine are original design;

@@ -65,6 +65,17 @@ What actually ships today:
   gains an optional `presence` (float 0..1). The three keys are env-overridable
   by the mechanical `SCENESENSE_*` rule (scalar leaves); `priority` is not —
   it lives under the excluded `decision.scene_mappings` path.
+- **Scent Experience Manager (#135, Phase A, 2026-12-30):** new
+  `scent_experience` section (enabled flag, scene confirmation windows,
+  adaptive refresh, purge transition, safety limits incl.
+  `session_exposure_budget_seconds` / `action_timeout_seconds` /
+  `excluded_scenes`). Full table + validation rules:
+  `docs/implementation/SCENT_EXPERIENCE_MANAGER.md` and D-018. Every timing
+  value is a development-only default pending physical validation.
+  `safety.excluded_scenes` is env-override excluded (list, same treatment as
+  `sink_labels`); `adaptive_refresh.duration_seconds` is validated against
+  the firmware cap (10) — an over-cap value would NACK `invalid_duration` on
+  the wire and fault-loop the SEM (QA-6).
 
 **Everything below describes the Phase-1 vision** — multi-file layout, config
 manager, hot reloading, cloud sync. None of it is implemented; examples may show
