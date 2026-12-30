@@ -98,6 +98,10 @@ or pyserial (`rfc2217://localhost:4000`) — see
 [Wokwi serial port forwarding](https://docs.wokwi.com/vscode/project-config).
 (Do not commit that line; it is a local convenience.)
 
+To run the **full SceneSense pipeline** (screen → capture → AI → decision →
+wire → firmware) against this simulation instead of typing protocol lines by
+hand, see [`simulation/e2e/README.md`](../e2e/README.md).
+
 Board note: the diagram uses `wokwi-esp32-devkit-v1` (the classic ESP32
 DevKit V1, matching the firmware target `esp32:esp32:esp32`). `wokwi-cli
 lint` flags it "undocumented" in Wokwi's parts registry — it is a real,
