@@ -6,8 +6,9 @@ Board-level simulation of the complete diffuser hardware on
 valve channels + fan + status LED, each with a MOSFET driver, gate network,
 flyback diode and coil/blower stand-in, on a 12 V rail with bulk + decoupling.
 Complements [`simulation/wokwi/`](../wokwi/README.md) (chip-level GPIO/protocol
-regression, runs in CI): Velxio adds what Wokwi cannot model — the driver stage
-and real component physics (over-power resistors, over-current FETs are caught).
+regression, CI on manual dispatch since D-019): Velxio adds what Wokwi cannot
+model — the driver stage and real component physics (over-power resistors,
+over-current FETs are caught).
 
 ## Contents
 

@@ -9,7 +9,7 @@ directory. Scenario IDs and expected results follow
 
 | Mode | How | Requires | Status |
 |------|-----|----------|--------|
-| **A. Automated** | `wokwi-cli . --scenario scenario.yaml --timeout 90000` (from this directory), or the `wokwi` CI job | Wokwi CLI + `WOKWI_CLI_TOKEN` (see README "Wokwi CI") | **VERIFIED** — first full run passed 2026-12-29 in CI (PR #127, wokwi-cli 0.29.1): all 115 steps, "Scenario completed successfully". The CI job re-runs it on every PR. |
+| **A. Automated** | `wokwi-cli . --scenario scenario.yaml --timeout 90000` (from this directory), or the `wokwi` CI job | Wokwi CLI + `WOKWI_CLI_TOKEN` (see README "Wokwi CI") | **VERIFIED** — first full run passed 2026-12-29 in CI (PR #127, wokwi-cli 0.29.1): all 115 steps, "Scenario completed successfully". The CI job is manual-only since 2026-12-30 (D-019): dispatch from the Actions tab. |
 | **B. Manual** | Wokwi for VS Code: build firmware, `Wokwi: Start Simulator`, type protocol lines into the serial monitor, watch the LED indicators | VS Code + Wokwi extension + arduino-cli toolchain (README "Prerequisites") | Procedure below. Fully reproducible without any token. |
 
 Current verification state (2026-12-29): firmware **compiles clean** with the
@@ -18,8 +18,9 @@ DevKit V1 part is flagged "undocumented" by Wokwi's registry — it is a real,
 widely-used board part). **Mode A has been executed and passed**: the full
 scenario (all 12 SIM IDs, 115 steps) ran green in CI on PR #127
 (run 52546165060, wokwi-cli 0.29.1) — "Scenario completed successfully";
-the `wokwi` CI job re-runs it on every PR, so each run's result is recorded
-there (serial log uploaded as the `wokwi-serial-log` artifact). **Mode B
+the `wokwi` CI job recorded each run's result there (serial log uploaded as
+the `wokwi-serial-log` artifact); since 2026-12-30 the job is manual-only
+(D-019 — dispatch from the Actions tab, results still land there). **Mode B
 (manual) has not been run yet.** Everything below is the plan; the CI run
 log is the result record for mode A.
 

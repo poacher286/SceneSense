@@ -5,6 +5,31 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-019 — wokwi + firmware CI jobs go manual-only (workflow_dispatch); the PR gate stays lint + test
+
+**Date:** 2026-12-30. **Status:** implemented (branch `chore/ci-manual-sim-jobs`).
+
+**Decision.** The `firmware` (compile-only) and `wokwi` (simulation scenario)
+jobs in `.github/workflows/ci.yml` stop running on pull requests and become
+`workflow_dispatch`-only: trigger them from the Actions tab when `firmware/`
+or `simulation/` changes. PR checks remain lint + test — the two
+branch-protection required checks, unchanged. A manual dispatch also runs
+lint + test (cheap); the simulation jobs are the point of the button.
+
+**Evidence.** Owner directive after PR #136 (all four checks green,
+2026-12-30): both jobs had run on every PR — wokwi ≈ 3.5 min of Actions time
+plus WOKWI_CLI_TOKEN rolling quota per run, and it was the slowest check, so
+PR feedback waited on it; the firmware compile adds ≈ 1 min. Firmware is
+frozen (issue #20) and simulation changes are rare, so per-PR runs bought
+little. Scenario verification stays available on demand: dispatch, or the
+local runbook in `simulation/wokwi/README.md` ("Automated runs").
+
+**Reopen if:** firmware/simulation work resumes at scale (issue #20 hardware
+phase), the owner wants per-PR regression again, or a path-filtered variant
+(only PRs touching `firmware/`/`simulation/`) is preferred over manual-only.
+
+---
+
 ## D-018 — Scent Experience Manager Phase A: SEM owns release scheduling between engine and device; C1–C6 rulings and ratified deviations recorded (#135)
 
 **Date:** 2026-12-30. **Status:** implemented (Phase A, branch

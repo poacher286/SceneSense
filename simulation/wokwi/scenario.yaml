@@ -4,8 +4,10 @@
 # (PR #127, wokwi-cli 0.29.1, "Scenario completed successfully"); SIM-013
 # (stop/status round-trip against the real firmware) plus the SIM-012
 # expect-pin additions first ran 2026-12-30 in the PR #136 wokwi job —
-# "Scenario completed successfully". The `wokwi` CI job re-runs this on
-# every PR. The scenario API is still alpha per
+# "Scenario completed successfully". The `wokwi` CI job is manual-only
+# since 2026-12-30 (D-019): dispatch from the Actions tab when firmware/
+# or simulation/ changes; PRs no longer run it. The scenario API is still
+# alpha per
 # https://docs.wokwi.com/wokwi-ci/automation-scenarios and may change —
 # a CLI upgrade can break this file, so treat a red wokwi job as a possible
 # API-drift first, firmware-bug second.
