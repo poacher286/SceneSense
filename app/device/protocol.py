@@ -76,6 +76,17 @@ def build_heartbeat(message_id: str) -> dict:
     return {"id": message_id, "type": "heartbeat"}
 
 
+def build_stop(message_id: str) -> dict:
+    # PROTOCOL.md Stop: id + type only — no payload, no timestamp.
+    return {"id": message_id, "type": "stop"}
+
+
+def build_status(message_id: str) -> dict:
+    # PROTOCOL.md Status request: id + type only; the device answers with a
+    # status_response {state, uptime, firmware} payload.
+    return {"id": message_id, "type": "status"}
+
+
 def to_wire(msg: dict) -> str:
     return json.dumps(msg, separators=(",", ":")) + "\n"
 

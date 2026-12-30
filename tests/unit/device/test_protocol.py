@@ -6,6 +6,8 @@ from app.device.protocol import (
     build_activate,
     build_heartbeat,
     build_hello,
+    build_status,
+    build_stop,
     is_hello_ready,
     nack_error_code,
     parse_message,
@@ -38,6 +40,22 @@ def test_build_activate_structure():
 
 def test_build_heartbeat_is_minimal():
     assert build_heartbeat("cmd-9") == {"id": "cmd-9", "type": "heartbeat"}
+
+
+def test_build_stop_matches_protocol_doc():
+    # PROTOCOL.md Stop Command: {"id": "cmd-3", "type": "stop"} — no payload,
+    # same minimal envelope as the heartbeat (SEM Phase A plan §2).
+    assert build_stop("cmd-3") == {"id": "cmd-3", "type": "stop"}
+
+
+def test_build_status_matches_protocol_doc():
+    # PROTOCOL.md Status Command (Desktop): {"id": "cmd-4", "type": "status"}.
+    assert build_status("cmd-4") == {"id": "cmd-4", "type": "status"}
+
+
+def test_stop_status_round_trip_the_wire():
+    for msg in (build_stop("cmd-3"), build_status("cmd-4")):
+        assert parse_message(to_wire(msg)) == msg
 
 
 def test_to_wire_is_newline_delimited_json():

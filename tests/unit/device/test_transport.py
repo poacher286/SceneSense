@@ -8,6 +8,7 @@ from app.device.protocol import (
     build_activate,
     build_heartbeat,
     build_hello,
+    build_status,
     is_hello_ready,
     nack_error_code,
     parse_message,
@@ -35,6 +36,19 @@ def test_simulated_heartbeat_returns_heartbeat_response():
     t.write_line(to_wire(build_heartbeat("cmd-3")))
     resp = parse_message(t.read_line(0.2))
     assert resp == {"id": "cmd-3", "type": "heartbeat_response"}
+
+
+def test_simulated_status_returns_status_response():
+    # SEM Phase A plan §2: SimulatedTransport status -> status_response with
+    # the pinned payload (sim cannot model busy timing; Wokwi covers that).
+    t = SimulatedTransport()
+    t.write_line(to_wire(build_status("cmd-4")))
+    resp = parse_message(t.read_line(0.2))
+    assert resp == {
+        "id": "cmd-4",
+        "type": "status_response",
+        "payload": {"state": "ready", "uptime": 0, "firmware": "1.0.0"},
+    }
 
 
 def test_simulated_transport_nacks_invalid_json():  # Review Focus #5

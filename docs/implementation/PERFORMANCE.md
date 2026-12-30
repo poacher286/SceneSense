@@ -26,7 +26,13 @@
   - FR9 `test_end_to_end_vote_phase_within_500ms`: first prediction → activate on
     the wire measured ~0.25–0.27 s against the 0.5 s criterion; FR10
     `test_shipped_config_fits_500ms_vote_budget_arithmetically` pins the same budget
-    arithmetically from `DEFAULT_CONFIG`.
+    arithmetically from `DEFAULT_CONFIG`. **Amended 2026-12-30 (SEM Phase A,
+    D-018 ruling 16):** SEM's entry confirmation sits between `ScentTriggered`
+    and the first wire activate, so FR9's pre-SEM endpoint is structurally
+    superseded — the 0.5 s budget is now enforced on the perception chain
+    (first prediction → `ScentTriggered`) and the wire activate is asserted
+    within the SEM confirmation window; the pre-SEM ~0.25–0.27 s measurement
+    stands as historical.
   - FR7 `test_capture_loop_paces_at_configured_fps`: ~10 iterations/s at
     `capture_fps=10`, accepted in `[5, 16]`. FR8
     `test_capture_loop_skips_missed_deadlines_without_bursting`: fast-phase count 5

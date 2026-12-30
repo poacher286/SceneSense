@@ -1,12 +1,14 @@
-"""End-to-end device pipeline tests (issue #19).
+"""End-to-end device pipeline tests (issue #19; SEM Phase A re-point QA-5).
 
 CLAUDE.md places integration tests in tests/integration/. Two levels:
 1. The real pieces wired the way bootstrap does: EventBus -> SerialController
-   -> SimulatedTransport. A ScentTriggered event reaches the wire as an
-   activate command and its ack is logged (zero hardware).
+   -> SimulatedTransport. A ScentAction release reaches the wire as an
+   activate command and its ack is logged (zero hardware). SEM Phase A:
+   the controller subscribes ScentAction (SEM publishes it), not
+   ScentTriggered.
 2. Bootstrap wiring: initialize_event_bus + initialize_device actually start
-   the controller and own the ScentTriggered subscription (the no-op
-   placeholder block is gone).
+   the controller; SEM owns the ScentTriggered subscription and the
+   controller the ScentAction one.
 """
 
 import logging
@@ -82,15 +84,20 @@ def test_scent_event_reaches_simulated_device_end_to_end():
         "protocol": {"timeout_ms": 200, "retries": 1, "heartbeat_seconds": 5},
     }
     controller = SerialController(bus, config=config, logger=spy, transport=sim)
+    outcomes = []
+    bus.subscribe("DeviceActionOutcome", outcomes.append)
     controller.start()
     try:
         bus.publish(
-            "ScentTriggered",
+            "ScentAction",
             {
+                "action": "release",
+                "action_id": "sem-1",
                 "scene": "Rain",
                 "scent": "Petrichor",
                 "intensity": 0.45,
                 "duration": 3.0,
+                "reason": "confirmed_scene_entry",
                 "timestamp": "2026-12-13T00:00:00Z",
             },
         )
@@ -103,6 +110,10 @@ def test_scent_event_reaches_simulated_device_end_to_end():
         }
         # The ack correlation is logged at INFO with the message id (PROTOCOL.md Logging).
         assert _wait_until(lambda: any("acknowledged" in i for i in spy.infos))
+        # The resolved action publishes exactly one DeviceActionOutcome (plan §3).
+        assert _wait_until(lambda: len(outcomes) == 1), outcomes
+        assert outcomes[0]["action_id"] == "sem-1"
+        assert outcomes[0]["outcome"] == "acked"
     finally:
         controller.stop()
 
@@ -121,9 +132,11 @@ def test_bootstrap_initialize_device_starts_controller():
         assert app.device._running  # start() is wired into initialize_device
         assert app.device._thread is not None
         assert app.device._thread.is_alive()
-        # The controller is the ONLY ScentTriggered subscriber: the no-op
-        # placeholder block is gone (metrics still record via the real one).
-        metrics = app.event_bus.get_metrics("ScentTriggered")
-        assert metrics["subscribers_count"] == 1
+        # SEM Phase A (QA-5 re-point): the device layer subscribes ONLY to
+        # "ScentAction" (the controller). SEM is the ScentTriggered
+        # subscriber, but this test does not initialize SEM — a bus name with
+        # no subscriber ever has no metrics entry at all.
+        assert app.event_bus.get_metrics("ScentAction")["subscribers_count"] == 1
+        assert "error" in app.event_bus.get_metrics("ScentTriggered")
     finally:
         app.stop()

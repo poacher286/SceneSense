@@ -1,8 +1,11 @@
-# SceneSense ESP32 Wokwi automation scenario — SIM-001..SIM-012 in one run.
+# SceneSense ESP32 Wokwi automation scenario — SIM-001..SIM-013 in one run.
 #
-# STATUS: VERIFIED — first full run passed 2026-12-29 in CI (PR #127,
-# wokwi-cli 0.29.1, "Scenario completed successfully"); the `wokwi` CI job
-# re-runs it on every PR. The scenario API is still alpha per
+# STATUS: VERIFIED — SIM-001..SIM-012 first full run passed 2026-12-29 in CI
+# (PR #127, wokwi-cli 0.29.1, "Scenario completed successfully"); SIM-013
+# (stop/status round-trip against the real firmware) plus the SIM-012
+# expect-pin additions first ran 2026-12-30 in the PR #136 wokwi job —
+# "Scenario completed successfully". The `wokwi` CI job re-runs this on
+# every PR. The scenario API is still alpha per
 # https://docs.wokwi.com/wokwi-ci/automation-scenarios and may change —
 # a CLI upgrade can break this file, so treat a red wokwi job as a possible
 # API-drift first, firmware-bug second.
@@ -16,7 +19,7 @@
 # - The dedupe step (SIM-012) relies on simulated millis() timing; the
 #   window margins are documented at the step itself.
 
-name: 'SceneSense ESP32 protocol validation (SIM-001..SIM-012)'
+name: 'SceneSense ESP32 protocol validation (SIM-001..SIM-013)'
 version: 1
 author: 'SceneSense'
 
@@ -180,6 +183,10 @@ steps:
   - write-serial: |
       {"id":"c8","type":"stop"}
   - wait-serial: '"id":"c8","type":"ack"'
+  # mid-diffusion stop proven: the c8 stop landed while d1's valve was high
+  # (D18) with the fan running (D23); both must read LOW after the ack.
+  - expect-pin: { part-id: esp, name: D18, value: 0 }
+  - expect-pin: { part-id: esp, name: D23, value: 0 }
   # replace: new-id activate while running switches the valve, one timer
   - write-serial: |
       {"id":"e1","type":"activate","payload":{"cartridge":"sea_breeze","intensity":50,"duration":5}}
@@ -192,6 +199,27 @@ steps:
   - expect-pin: { part-id: esp, name: D21, value: 1 }
   - delay: 2500ms
   - expect-pin: { part-id: esp, name: D21, value: 0 }
+
+  # ---- SIM-013: stop/status round-trip (SEM transition + safe-state flow) --
+  # Mirrors the SEM Phase A (#135) device contract: mid-run status reports
+  # "busy", stop closes valve + fan (output-OFF confirmation), and status
+  # reports "ready" after the stop. Real firmware behaviour only — the
+  # host-side SimulatedTransport always answers ready (no busy timing).
+  - write-serial: |
+      {"id":"g1","type":"activate","payload":{"cartridge":"pine","intensity":50,"duration":5}}
+  - wait-serial: '"id":"g1","type":"ack"'
+  - expect-pin: { part-id: esp, name: D18, value: 1 }
+  - write-serial: |
+      {"id":"g2","type":"status"}
+  - wait-serial: '"state":"busy"'
+  - write-serial: |
+      {"id":"g3","type":"stop"}
+  - wait-serial: '"id":"g3","type":"ack"'
+  - expect-pin: { part-id: esp, name: D18, value: 0 }   # valve closed
+  - expect-pin: { part-id: esp, name: D23, value: 0 }   # fan stopped
+  - write-serial: |
+      {"id":"g4","type":"status"}
+  - wait-serial: '"state":"ready"'
 
   # ---- SIM-011: reset returns outputs to the safe state (run last) ------
   - write-serial: |

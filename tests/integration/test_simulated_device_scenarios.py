@@ -104,12 +104,20 @@ def _wait_until(predicate, timeout=2.0, interval=0.02):
     return predicate()
 
 
-def _scent(scent="Pine", intensity=0.35, duration=2.0, scene="Forest"):
+def _action(
+    action_id="sem-1", scent="Pine", intensity=0.35, duration=2.0, scene="Forest"
+):
+    """ScentAction release payload (SEM Phase A re-point, QA-5: FR2-FR6 drive
+    the controller through its new ScentAction subscription, not the old
+    ScentTriggered one)."""
     return {
+        "action": "release",
+        "action_id": action_id,
         "scene": scene,
         "scent": scent,
         "intensity": intensity,
         "duration": duration,
+        "reason": "confirmed_scene_entry",
         "timestamp": "2026-12-15T00:00:00Z",
     }
 
@@ -290,12 +298,16 @@ def test_decision_path_reaches_simulated_device(monkeypatch, caplog):
                     "SceneDetectedEvent",
                     {"scene": "Forest", "confidence": 0.9, "scores": {"Forest": 0.9}},
                 )
+            # 10.0 s (was 5.0): SEM Phase A inserts the entry-confirmation
+            # window (2.5 s) + the 1 s tick cadence into this path — worst
+            # case ≈3.5-4.0 s per the plan's test-strategy table, plus CI
+            # margin.
             assert _wait_until(
                 lambda: (
                     len(sims) == 1
                     and any(w["type"] == "activate" for w in sims[0].written)
                 ),
-                timeout=5.0,
+                timeout=10.0,
             ), "no activate reached the simulated device"
             sim = sims[0]
             acts = [w for w in sim.written if w["type"] == "activate"]
@@ -325,7 +337,7 @@ def test_booting_device_gates_handshake_until_ready():
     bus, spy, ctrl = _mk(sim, _FAST_CONFIG)
     ctrl.start()
     try:
-        bus.publish("ScentTriggered", _scent())
+        bus.publish("ScentAction", _action())
         assert _wait_until(
             lambda: any("acknowledged" in i for i in spy.infos), timeout=5.0
         ), spy.infos
@@ -353,7 +365,7 @@ def test_activate_timeout_retries_with_same_id():
     bus, spy, ctrl = _mk(sim, _FAST_CONFIG)
     ctrl.start()
     try:
-        bus.publish("ScentTriggered", _scent())
+        bus.publish("ScentAction", _action())
         assert _wait_until(
             lambda: any("acknowledged" in i for i in spy.infos), timeout=5.0
         ), spy.infos
@@ -374,7 +386,7 @@ def test_reconnect_resends_once_with_fresh_id():
     bus, spy, ctrl = _mk(sim, _FAST_CONFIG)
     ctrl.start()
     try:
-        bus.publish("ScentTriggered", _scent())
+        bus.publish("ScentAction", _action())
         assert _wait_until(
             lambda: any("resent activate" in i for i in spy.infos), timeout=5.0
         ), spy.infos
@@ -404,7 +416,7 @@ def test_heartbeat_while_idle_and_timeout_disconnects():
     bus, spy, ctrl = _mk(sim, _HEARTBEAT_CONFIG)
     ctrl.start()
     try:
-        bus.publish("ScentTriggered", _scent())  # first command connects
+        bus.publish("ScentAction", _action())  # first command connects
         assert _wait_until(
             lambda: any(w["type"] == "heartbeat" for w in sim.written), timeout=3.0
         ), sim.written
@@ -420,14 +432,17 @@ def test_heartbeat_while_idle_and_timeout_disconnects():
     bus, spy, ctrl = _mk(sim, _HEARTBEAT_CONFIG)
     ctrl.start()
     try:
-        bus.publish("ScentTriggered", _scent())
+        bus.publish("ScentAction", _action())
         assert _wait_until(
             lambda: any("timed out" in w for w in spy.warnings), timeout=3.0
         ), spy.warnings
         time.sleep(0.3)  # idle window: the controller must NOT reconnect alone
         assert len([w for w in sim.written if w["type"] == "hello"]) == 1
         bus.publish(
-            "ScentTriggered", _scent(scene="Ocean", scent="SeaBreeze", intensity=0.30)
+            "ScentAction",
+            _action(
+                action_id="sem-2", scene="Ocean", scent="SeaBreeze", intensity=0.30
+            ),
         )
         assert _wait_until(
             lambda: len([w for w in sim.written if w["type"] == "hello"]) == 2,
@@ -455,7 +470,7 @@ def test_nack_codes_are_definitive(code):
     bus, spy, ctrl = _mk(sim, _FAST_CONFIG)
     ctrl.start()
     try:
-        bus.publish("ScentTriggered", _scent())
+        bus.publish("ScentAction", _action())
         assert _wait_until(lambda: any(code in w for w in spy.warnings), timeout=3.0), (
             spy.warnings
         )

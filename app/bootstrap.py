@@ -26,6 +26,7 @@ class Bootstrap:
         self.crash_reporter = None
         self.stabilizer = None  # SceneStabilizer instance (optional module)
         self.decision = None  # DecisionEngine instance (SS-007)
+        self.sem = None  # ScentExperienceManager instance (#135, Phase A)
         self._stop_event = None
         self._capture_thread = None
         self._ai_thread = None
@@ -58,6 +59,10 @@ class Bootstrap:
         self.initialize_ai()
         self.initialize_stabilizer()  # After AI, before capture diagnostics
         self.initialize_decision_engine()  # SS-007: after stabilizer
+        # DEV-6: SEM subscribes after the decision engine and before any
+        # thread starts, so the engine's nested ScentTriggered publish
+        # reaches SEM before SEM's own StableSceneDetectedEvent handler.
+        self.initialize_sem()
 
         self.initialize_capture()
 
@@ -86,6 +91,8 @@ class Bootstrap:
             degraded.append("stabilizer")
         if self.decision is None:
             degraded.append("decision engine")
+        if self.sem is None:
+            degraded.append("sem")
         if degraded:
             print(
                 f"\nSceneSense is ready (DEGRADED: {', '.join(degraded)} unavailable).\n"
@@ -292,6 +299,30 @@ class Bootstrap:
         if self.decision is not None:
             self.decision.on_stable_scene(data)
 
+    def initialize_sem(self):
+        """Initialize the Scent Experience Manager after the decision engine
+        (#135). SEM subscribes to its events in its own constructor — even
+        when disabled (DEV-7/QA-7) — so no placeholder subscription is
+        needed here."""
+        try:
+            from app.sem.scent_experience_manager import ScentExperienceManager
+
+            self.sem = ScentExperienceManager(
+                event_bus=self.event_bus,
+                logger=self.logger,
+                config=self.config.get("scent_experience", {}),
+            )
+            self.sem.start()
+
+            self.logger.info("Scent Experience Manager initialized")
+
+        except ImportError as e:
+            self.logger.error(f"Could not import ScentExperienceManager: {e}")
+            self.sem = None
+        except Exception:
+            self.logger.exception("Failed to initialize scent experience manager")
+            self.sem = None
+
     def initialize_capture(self):
 
         # capture_max_side, monitor_index and capture_backend reach
@@ -427,5 +458,9 @@ class Bootstrap:
             if thread is not None:
                 thread.join(timeout=5.0)
         # After the pipeline threads: no producer emits commands mid-teardown.
+        # SEM stops before the device: its handlers must not react to
+        # port-thread outcomes landing during controller teardown (DEV-8).
+        if self.sem is not None:
+            self.sem.stop()
         if self.device is not None:
             self.device.stop()

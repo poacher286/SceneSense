@@ -164,16 +164,24 @@ def test_capture_loop_skips_missed_deadlines_without_bursting(monkeypatch):
 
 
 def test_end_to_end_vote_phase_within_500ms(monkeypatch):
-    """FR9 (SS-008 vote-phase budget): from the first new-scene prediction
-    (t0) to the activate on the wire (t1), the vote phase + stabilizer +
-    decision + bus + device handoff stays under 0.5 s. The stub AI stays
-    silent until the flag flips; t0 is recorded on the FIRST publish only —
-    the PERFORMANCE.md 'first to third detection' model, so the assertion
-    covers exactly the criterion SS-008 promises. Boot is hermetic
-    (shipped defaults + simulation), device is the recording
-    SimulatedTransport class patch."""
+    """FR9 (SS-008 vote-phase budget), re-pointed for SEM Phase A (QA-5
+    class — the plan's re-point list missed this file): from the first
+    new-scene prediction (t0), the vote phase + stabilizer + decision + bus
+    handoff to the SEM's ScentTriggered subscription stays under 0.5 s.
+
+    SEM Phase A inserts an intentional entry confirmation (2.5 s + tick
+    cadence) between ScentTriggered and the first wire activate, so FR9's
+    pre-SEM endpoint (activate on the wire) is structurally superseded —
+    PM to rule on the PERFORMANCE.md/SS-008 doc contract. The wire activate
+    is still asserted, bounded by that confirmation window instead.
+
+    The stub AI stays silent until the flag flips; t0 is recorded on the
+    FIRST publish only — the PERFORMANCE.md 'first to third detection'
+    model. Boot is hermetic (shipped defaults + simulation), device is the
+    recording SimulatedTransport class patch."""
     _patch_hermetic(monkeypatch)
     activates = []  # (msg, t1)
+    t1_box = []  # first ScentTriggered publish (the FR9 chain endpoint)
 
     class RecordingSim(SimulatedTransport):
         def write_line(self, line):
@@ -204,18 +212,29 @@ def test_end_to_end_vote_phase_within_500ms(monkeypatch):
     _quiet_console_handlers()
     app = Bootstrap(log_level="ERROR")
     app.start()
+    app.event_bus.subscribe(
+        "ScentTriggered",
+        lambda data: t1_box.append(time.perf_counter()),
+    )
     _quiet_console_handlers()
     try:
         flag.set()
+        # FR9 chain: t0 -> ScentTriggered (decision output) under 0.5 s.
         deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and not t1_box:
+            time.sleep(0.01)
+        assert t1_box, "no ScentTriggered within 2 s"
+        dt = t1_box[0] - t0_box[0]
+        assert dt < 0.5, f"SS-008 vote-phase budget blown: {dt:.3f} s"
+        # The first wire activate still arrives — after the SEM entry
+        # confirmation (2.5 s) + tick cadence (~1 s) + margin.
+        deadline = time.monotonic() + 6.0
         while time.monotonic() < deadline and not activates:
             time.sleep(0.01)
-        assert activates, "no activate on the wire within 2 s"
-        msg, t1 = activates[0]
-        dt = t1 - t0_box[0]
+        assert activates, "no activate on the wire within the SEM window"
+        msg, _t1 = activates[0]
         assert msg["payload"]["cartridge"] == "pine", msg  # shipped mapping
         assert len(activates) == 1, activates
-        assert dt < 0.5, f"SS-008 vote-phase budget blown: {dt:.3f} s"
     finally:
         app.stop()
 

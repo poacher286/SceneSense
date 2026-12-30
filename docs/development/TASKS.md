@@ -86,6 +86,13 @@ Pipeline wired end-to-end: capture → AI → stabilizer → decision engine →
 controller (SS-007; SS-010 capture hardening; SS-011 active-scene set; SS-012 mixture
 semantics)
 
+In Progress
+
+#135 Scent Experience Manager Phase A (branch feat/scent-experience-manager): SEM module +
+state machine, ScentAction/DeviceActionOutcome/DeviceStateChanged bus contracts, controller
+stop/status commands, safety config — software-only; timing values pending physical
+validation (D-018)
+
 Hardware
 
 Prototype designs documented; host-side serial merged (PR #37) and simulation-verified.

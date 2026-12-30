@@ -47,3 +47,32 @@ decision:
     # per-scent cooldown crosses labels sharing a scent (accepted cost, D-012).
     Beach: {scent: "SeaBreeze", intensity: 0.30, duration: 2.0}
     Cave: {scent: "Petrichor", intensity: 0.25, duration: 2.0}
+
+scent_experience:  # Scent Experience Manager (issue #135, Phase A)
+  enabled: true
+  scene:
+    entry_confirmation_seconds: 2.5  # target must stay in the active set this long
+    exit_confirmation_seconds: 3.0  # debounce before an unknown-scene stop
+    minimum_confidence: 0.70  # refresh confidence gate (sampled at scene events — QA-3a)
+  entry:
+    enabled: true  # false suppresses the IDLE entry burst only (DEV-11)
+  adaptive_refresh:
+    enabled: true
+    interval_seconds: 300  # since the last completed release
+    duration_seconds: 1.0  # must stay <= the firmware cap (QA-6)
+    max_consecutive_refreshes: 3  # bounds unattended repeats (QA-11)
+    require_scene_stability: true
+  transition:
+    strategy: purge  # the only Phase A value
+    purge_duration_seconds: 8  # host-side window, anchored at the stop ACK (QA-9)
+    minimum_transition_interval_seconds: 10  # SEM-007; anchor moves on acceptance only (QA-8)
+    cancel_pending_transition_on_target_change: true  # latest-wins (SEM-006/018)
+  safety:
+    disable_on_unknown_scene: true
+    disable_on_pause: true  # validated no-op until a game-state feed exists (Phase C)
+    disable_on_loading: true  # validated no-op until a game-state feed exists (Phase C)
+    disable_on_device_error: true
+    enforce_global_exposure_limits: true
+    session_exposure_budget_seconds: 120.0  # gates refreshes only (D-018/DEV-9)
+    action_timeout_seconds: 15.0  # above the controller worst-case cycle ~9 s (DEV-2)
+    excluded_scenes: []  # the only excluded-state signal Phase A has (QA: SEM-009/010)

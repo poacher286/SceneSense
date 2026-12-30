@@ -66,6 +66,44 @@ DEFAULT_CONFIG = {
             "Cave": {"scent": "Petrichor", "intensity": 0.25, "duration": 2.0},
         },
     },
+    # Scent Experience Manager (issue #135, Phase A). ALL timing values are
+    # development defaults only — pending physical validation
+    # (docs/implementation/SCENT_EXPERIENCE_MANAGER.md); the SEM module
+    # mirrors these defaults so a partially configured SEM still runs.
+    "scent_experience": {
+        "enabled": True,
+        "scene": {
+            "entry_confirmation_seconds": 2.5,  # target must stay in the active set this long
+            "exit_confirmation_seconds": 3.0,  # debounce before an unknown-scene stop
+            "minimum_confidence": 0.70,  # refresh confidence gate (sampled at scene events — QA-3a)
+        },
+        "entry": {
+            "enabled": True,  # false suppresses the IDLE entry burst only (DEV-11)
+        },
+        "adaptive_refresh": {
+            "enabled": True,
+            "interval_seconds": 300,  # since the last completed release
+            "duration_seconds": 1.0,  # must stay <= the firmware cap (QA-6)
+            "max_consecutive_refreshes": 3,  # bounds unattended repeats (QA-11)
+            "require_scene_stability": True,
+        },
+        "transition": {
+            "strategy": "purge",  # the only Phase A value
+            "purge_duration_seconds": 8,  # host-side window, anchored at the stop ACK (QA-9)
+            "minimum_transition_interval_seconds": 10,  # SEM-007; anchor moves on acceptance only (QA-8)
+            "cancel_pending_transition_on_target_change": True,  # latest-wins (SEM-006/018)
+        },
+        "safety": {
+            "disable_on_unknown_scene": True,
+            "disable_on_pause": True,  # validated no-op until a game-state feed exists (Phase C)
+            "disable_on_loading": True,  # validated no-op until a game-state feed exists (Phase C)
+            "disable_on_device_error": True,
+            "enforce_global_exposure_limits": True,
+            "session_exposure_budget_seconds": 120.0,  # gates refreshes only (D-018/DEV-9)
+            "action_timeout_seconds": 15.0,  # above the controller worst-case cycle ~9 s (DEV-2)
+            "excluded_scenes": [],  # the only excluded-state signal Phase A has (QA: SEM-009/010)
+        },
+    },
 }
 
 
@@ -89,14 +127,19 @@ def _env_file() -> Path:
 def _env_leaves():
     """Env var name -> (dotted path, default) for every scalar leaf of
     DEFAULT_CONFIG, excluding decision.scene_mappings (open scene vocabulary —
-    env names cannot be derived safely; mappings stay a YAML/UI concern) and
-    sink_labels (list of prompts, same treatment — D-010/#79)."""
+    env names cannot be derived safely; mappings stay a YAML/UI concern),
+    sink_labels (list of prompts, same treatment — D-010/#79) and
+    scent_experience.safety.excluded_scenes (list, same treatment — #135)."""
     leaves = {}
 
     def walk(prefix, data):
         for key, value in data.items():
             path = prefix + key
-            if path in ("decision.scene_mappings", "sink_labels"):
+            if path in (
+                "decision.scene_mappings",
+                "sink_labels",
+                "scent_experience.safety.excluded_scenes",
+            ):
                 continue
             if isinstance(value, dict):
                 walk(path + ".", value)
@@ -173,6 +216,12 @@ def _deep_merge(base: dict, overlay: dict) -> dict:
 
 _LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
+# Mirrors app/device/protocol.py FIRMWARE_MAX_DURATION_S (firmware config.h
+# MAX_DURATION_S): a configured duration above the cap would be NACKed
+# invalid_duration on the wire and fault-loop the SEM (QA-6). Layering:
+# config/ imports nothing from app/ (SS-008), so the value is mirrored here.
+_FIRMWARE_MAX_DURATION_S = 10
+
 
 def _is_int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
@@ -180,6 +229,27 @@ def _is_int(v) -> bool:
 
 def _is_number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _sem_bool(path: str, value) -> None:
+    if not isinstance(value, bool):
+        raise ConfigError(f"{path}: must be a bool (got {value!r})")
+
+
+def _sem_seconds(
+    path: str, value, *, allow_zero: bool = False, cap: int | None = None
+) -> None:
+    """scent_experience seconds validation (SEM-017): durations must be
+    numbers > 0 (confirmation windows may be 0); `cap` rejects values above
+    the firmware duration cap, which the wire would NACK invalid_duration
+    and fault-loop the SEM for (QA-6)."""
+    if not _is_number(value) or value < 0 or (value == 0 and not allow_zero):
+        bound = ">= 0" if allow_zero else "> 0"
+        raise ConfigError(f"{path}: must be a number {bound} (got {value!r})")
+    if cap is not None and value > cap:
+        raise ConfigError(
+            f"{path}: must be <= {cap} (the firmware duration cap; got {value!r})"
+        )
 
 
 def _validate(config: dict) -> None:
@@ -384,6 +454,130 @@ def _validate(config: dict) -> None:
         if priority is not None and not _is_int(priority):
             raise ConfigError(
                 f"{path}.priority: must be an integer or null (got {priority!r})"
+            )
+
+    # scent_experience (issue #135, SEM-017): every key checked with a
+    # dotted-path ConfigError; all values are development-only defaults.
+    sem = config["scent_experience"]
+    if not isinstance(sem, dict):
+        raise ConfigError(
+            f"scent_experience: must be a mapping (got {type(sem).__name__})"
+        )
+    _sem_bool("scent_experience.enabled", sem["enabled"])
+
+    scene = sem["scene"]
+    if not isinstance(scene, dict):
+        raise ConfigError(
+            f"scent_experience.scene: must be a mapping (got {type(scene).__name__})"
+        )
+    _sem_seconds(
+        "scent_experience.scene.entry_confirmation_seconds",
+        scene["entry_confirmation_seconds"],
+        allow_zero=True,
+    )
+    _sem_seconds(
+        "scent_experience.scene.exit_confirmation_seconds",
+        scene["exit_confirmation_seconds"],
+        allow_zero=True,
+    )
+    minimum_confidence = scene["minimum_confidence"]
+    if not _is_number(minimum_confidence) or not 0 <= minimum_confidence <= 1:
+        raise ConfigError(
+            "scent_experience.scene.minimum_confidence: must be a number "
+            f"0..1 (got {minimum_confidence!r})"
+        )
+
+    entry = sem["entry"]
+    if not isinstance(entry, dict):
+        raise ConfigError(
+            f"scent_experience.entry: must be a mapping (got {type(entry).__name__})"
+        )
+    _sem_bool("scent_experience.entry.enabled", entry["enabled"])
+
+    refresh = sem["adaptive_refresh"]
+    if not isinstance(refresh, dict):
+        raise ConfigError(
+            "scent_experience.adaptive_refresh: must be a mapping "
+            f"(got {type(refresh).__name__})"
+        )
+    _sem_bool("scent_experience.adaptive_refresh.enabled", refresh["enabled"])
+    _sem_seconds(
+        "scent_experience.adaptive_refresh.interval_seconds",
+        refresh["interval_seconds"],
+    )
+    _sem_seconds(
+        "scent_experience.adaptive_refresh.duration_seconds",
+        refresh["duration_seconds"],
+        cap=_FIRMWARE_MAX_DURATION_S,
+    )
+    max_refreshes = refresh["max_consecutive_refreshes"]
+    if not _is_int(max_refreshes) or max_refreshes < 0:
+        raise ConfigError(
+            "scent_experience.adaptive_refresh.max_consecutive_refreshes: "
+            f"must be an integer >= 0 (got {max_refreshes!r})"
+        )
+    _sem_bool(
+        "scent_experience.adaptive_refresh.require_scene_stability",
+        refresh["require_scene_stability"],
+    )
+
+    transition = sem["transition"]
+    if not isinstance(transition, dict):
+        raise ConfigError(
+            "scent_experience.transition: must be a mapping "
+            f"(got {type(transition).__name__})"
+        )
+    strategy = transition["strategy"]
+    if strategy != "purge":
+        raise ConfigError(
+            'scent_experience.transition.strategy: must be "purge" '
+            f"(the only Phase A value; got {strategy!r})"
+        )
+    _sem_seconds(
+        "scent_experience.transition.purge_duration_seconds",
+        transition["purge_duration_seconds"],
+    )
+    _sem_seconds(
+        "scent_experience.transition.minimum_transition_interval_seconds",
+        transition["minimum_transition_interval_seconds"],
+    )
+    _sem_bool(
+        "scent_experience.transition.cancel_pending_transition_on_target_change",
+        transition["cancel_pending_transition_on_target_change"],
+    )
+
+    safety = sem["safety"]
+    if not isinstance(safety, dict):
+        raise ConfigError(
+            f"scent_experience.safety: must be a mapping (got {type(safety).__name__})"
+        )
+    for key in (
+        "disable_on_unknown_scene",
+        "disable_on_pause",
+        "disable_on_loading",
+        "disable_on_device_error",
+        "enforce_global_exposure_limits",
+    ):
+        _sem_bool(f"scent_experience.safety.{key}", safety[key])
+    _sem_seconds(
+        "scent_experience.safety.session_exposure_budget_seconds",
+        safety["session_exposure_budget_seconds"],
+    )
+    _sem_seconds(
+        "scent_experience.safety.action_timeout_seconds",
+        safety["action_timeout_seconds"],
+    )
+    excluded = safety["excluded_scenes"]
+    if not isinstance(excluded, list):
+        raise ConfigError(
+            "scent_experience.safety.excluded_scenes: must be a list of "
+            f"strings (got {excluded!r})"
+        )
+    for i, scene_name in enumerate(excluded):
+        if not isinstance(scene_name, str) or not scene_name.strip():
+            raise ConfigError(
+                "scent_experience.safety.excluded_scenes["
+                f"{i}]: must be a non-empty string (got {scene_name!r})"
             )
 
 
