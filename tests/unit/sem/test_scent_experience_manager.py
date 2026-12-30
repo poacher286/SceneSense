@@ -843,13 +843,98 @@ def test_sem012_connected_false_enters_fault():
 def test_sem012_fault_gate_off():
     # disable_on_device_error=false: neither fault trigger (failed outcome
     # for a PENDING action, connected=False) moves the SEM to DEVICE_FAULT.
+    # REV-2 (D-018 item 17): the failed action no longer wedges SEM in the
+    # in-flight state — it soft-resets scheduling and returns to IDLE.
     h = Harness(safety={"disable_on_device_error": False})
     h.stable("Forest", entered=("Forest",))
     release = h.confirm_entry()  # ENTRY_RELEASE, pending
     h.fail(release["action_id"], error="timeout")
-    assert h.state == "ENTRY_RELEASE", h.state
+    assert h.state != "DEVICE_FAULT", h.state
+    assert h.state == "IDLE", h.state  # soft-reset (stuck at ENTRY_RELEASE pre-fix)
     h.connected(False)
+    assert h.state != "DEVICE_FAULT", h.state
+    assert h.state == "IDLE", h.state
+
+
+# --- REV-2: gate-off failure soft-reset (D-018 item 17) ----------------------
+
+
+def test_rev2_gate_off_failed_entry_release_soft_resets_and_re_arms():
+    # A tracked release that fails with fault gating OFF must not wedge SEM:
+    # scheduling soft-resets, state returns to IDLE, and the next confirmed
+    # entry releases normally.
+    h = Harness(safety={"disable_on_device_error": False})
+    h.stable("Forest", entered=("Forest",))
+    release = h.confirm_entry()  # ENTRY_RELEASE, pending, unacked
     assert h.state == "ENTRY_RELEASE", h.state
+    n = len(h.actions)
+    h.fail(release["action_id"], error="timeout")
+    assert h.state != "DEVICE_FAULT", h.state
+    assert h.state == "IDLE", h.state
+    assert len(h.actions) == n  # the failure itself publishes nothing
+    # Scheduling/exit-debounce state is cleared (white-box: the wedge itself
+    # is not observable through the bus).
+    assert h.sem._pending is None
+    assert h.sem._pending_target is None
+    assert h.sem._exit_deadline is None
+    assert h.sem._purge_deadline is None
+    # No wedge, no re-fire: a tick far past the refresh interval stays quiet.
+    h.clock.advance(300.1)
+    h.sem.tick()
+    assert len(h.actions) == n, h.actions
+    # Re-arm: a fresh confirmed entry reaches the wire and sustains.
+    h.trigger("Forest", "Pine")
+    assert h.state == "CONFIRMING", h.state
+    h.clock.advance(_BASE_CONFIG["scene"]["entry_confirmation_seconds"] + 0.1)
+    h.sem.tick()
+    assert len(h.releases) == 2, h.actions
+    h.ack(h.releases[-1]["action_id"])
+    assert h.state == "SUSTAINING", h.state
+
+
+def test_rev2_gate_off_failed_exit_stop_does_not_refire():
+    # A failed exit stop must not re-fire on the next tick (no tight retry
+    # loop): the soft-reset clears the debounced exit deadline, so a retry
+    # is only possible after a fresh entry cycle.
+    h = Harness(safety={"disable_on_device_error": False})
+    h.enter_sustaining()
+    h.stable(None, exited=("Forest",), scores={})
+    h.clock.advance(3.1)
+    h.sem.tick()  # first qualifying tick: the debounce window anchors
+    assert h.stops == [], h.actions
+    h.clock.advance(3.1)
+    h.sem.tick()  # past the debounce: the exit stop is sent
+    assert len(h.stops) == 1, h.actions
+    h.fail(h.stops[-1]["action_id"], action="stop", error="link_lost")
+    assert h.state != "DEVICE_FAULT", h.state
+    assert h.state == "IDLE", h.state
+    n = len(h.actions)
+    for _ in range(3):  # three ticks inside the old debounce window
+        h.clock.advance(1.0)
+        h.sem.tick()
+        assert len(h.actions) == n, h.actions  # no stop re-published
+    h.clock.advance(300.0)
+    h.sem.tick()
+    assert len(h.actions) == n, h.actions
+    assert h.sem._exit_deadline is None  # the window is cleared, not re-armed
+
+
+def test_rev2_gate_off_pending_timeout_soft_resets():
+    # The tick-driven path (a silent device: no outcome ever arrives) takes
+    # the same soft-reset — the wedge REV-2 kills also applies to expiry.
+    h = Harness(safety={"disable_on_device_error": False})
+    h.enter_sustaining()
+    h.clock.advance(300.1)
+    h.sem.tick()  # refresh release sent, unacked
+    assert h.state == "REFRESH_RELEASE", h.state
+    h.clock.advance(_BASE_CONFIG["safety"]["action_timeout_seconds"] + 0.1)
+    h.sem.tick()  # synthesized timeout -> failed
+    assert h.state != "DEVICE_FAULT", h.state
+    assert h.state == "IDLE", h.state
+    n = len(h.actions)
+    h.clock.advance(300.1)
+    h.sem.tick()
+    assert len(h.actions) == n, h.actions  # no re-fire, no wedge
 
 
 def test_sem013_disconnect_mid_release_is_safe():

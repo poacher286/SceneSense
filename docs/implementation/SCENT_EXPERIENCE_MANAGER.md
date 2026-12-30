@@ -49,6 +49,9 @@ TRANSITION_PENDING -> SUSTAINING (candidate rejected/reverted)
 PURGING -> SUSTAINING (target invalid at purge deadline)
 Any state with output possibly on -> DEVICE_FAULT (device failure)
 SUSTAINING/TRANSITION_PENDING/PURGING -> IDLE (exit stop / recovery)
+ENTRY_RELEASE/REFRESH_RELEASE -> IDLE (gate-off soft-reset: a failed
+  tracked action with `safety.disable_on_device_error: false` — REV-2,
+  D-018 item 17; do not "clean up" these edges, they are load-bearing)
 DEVICE_FAULT -> IDLE (safe state verified; fresh start, no replay)
 ```
 
@@ -153,6 +156,16 @@ pre-fault actions — SEM-014/016). Every pending action carries a deadline
 worst-case activate cycle ~9 s, DEV-2/QA-1); expiry with no outcome counts as
 `failed` -> fault path (covers a disabled/silent controller).
 
+**Gating off (`disable_on_device_error: false`, REV-2 / D-018 item 17):** a
+failed tracked action (release, exit stop, or an expired pending) soft-resets
+scheduling and returns to IDLE instead of faulting — no wedge mid-release,
+and a failed exit stop does not re-fire without a fresh debounce window.
+Known consequence, accepted because the config explicitly opts out of fault
+handling: with gating off, a disconnect or failed stop leaves device output
+un-retried (no best-effort stop, no DEVICE_FAULT); the 15 s pending timeout
+and scene-level recovery remain. `_outstanding_releases` is intentionally not
+cleared by the soft-reset — late acks still count toward exposure (QA-1).
+
 **Startup safe state (QA-12):** satisfied without a startup status_request —
 the firmware boots its pins low (`controller.cpp:16-20`), the first activate
 only follows a successful handshake, and SEM starts IDLE publishing nothing
@@ -214,8 +227,9 @@ thread). "Missing ack = unsuccessful" (`outcome: failed`).
 ```
 
 Published only on actual episode transitions (DEV-1): `connected=false` on
-TERMINAL loss only (heartbeat timeout, send give-up paths, loop exception
-net — never inside the mid-command reconnect); `connected=true` only on
+TERMINAL loss only (heartbeat timeout, send give-up paths — including
+`_send_stop`/`_send_status` failing on link loss (REV-1) — loop exception
+net; never inside the mid-command reconnect); `connected=true` only on
 handshake success after a terminal loss. Not published on teardown, and the
 first-ever lazy connect publishes nothing.
 

@@ -523,12 +523,14 @@ class SerialController:
                 "stop %s sent (attempt %d/%d)", msg_id, attempt + 1, attempts
             )
             if not self._write(msg):
+                self._report_terminal_loss()
                 return False, "link_lost"
             resp = self._wait_for(_ACK_NACK, self._timeout_s, msg_id)
             if resp is None:
                 if self._transport is None:
                     # Link died mid-wait: no resend — the loop's lazy
                     # reconnect serves the NEXT command.
+                    self._report_terminal_loss()
                     return False, "link_lost"
                 continue  # timeout: retry with the same id
             if resp.get("type") == "ack":
@@ -552,6 +554,7 @@ class SerialController:
         msg = build_status(msg_id)
         self._logger.debug("status %s sent", msg_id)
         if not self._write(msg):
+            self._report_terminal_loss()
             return False, "link_lost"
         resp = self._wait_for(_STATUS_OR_ACK, self._timeout_s, msg_id)
         if resp is None:

@@ -37,8 +37,10 @@ DEVICE_FAULT = "DEVICE_FAULT"
 _ALLOWED_TRANSITIONS = {
     IDLE: frozenset({CONFIRMING, DEVICE_FAULT}),
     CONFIRMING: frozenset({ENTRY_RELEASE, IDLE, DEVICE_FAULT}),
-    ENTRY_RELEASE: frozenset({SUSTAINING, DEVICE_FAULT}),
-    REFRESH_RELEASE: frozenset({SUSTAINING, DEVICE_FAULT}),
+    # IDLE reachable from ENTRY_RELEASE/REFRESH_RELEASE: REV-2 (D-018 item 17)
+    # gate-off failure soft-resets to IDLE — the old wedge had no way out.
+    ENTRY_RELEASE: frozenset({SUSTAINING, IDLE, DEVICE_FAULT}),
+    REFRESH_RELEASE: frozenset({SUSTAINING, IDLE, DEVICE_FAULT}),
     SUSTAINING: frozenset({REFRESH_RELEASE, TRANSITION_PENDING, IDLE, DEVICE_FAULT}),
     TRANSITION_PENDING: frozenset({PURGING, SUSTAINING, IDLE, DEVICE_FAULT}),
     PURGING: frozenset({ENTRY_RELEASE, SUSTAINING, IDLE, DEVICE_FAULT}),
@@ -757,10 +759,17 @@ class ScentExperienceManager:
             if self.config["safety"]["disable_on_device_error"]:
                 self._enter_fault(error, now)
             else:
+                # REV-2 (D-018 item 17): gate-off failure must not wedge SEM
+                # nor re-fire a failed exit stop every tick — soft-reset
+                # scheduling and return to IDLE, mirroring exit-stop-acked.
+                # Exit re-arms only through a fresh debounce window.
                 self.logger.warning(
-                    "device action failed while %s; fault gating disabled by config",
+                    "device action failed while %s; fault gating disabled by "
+                    "config; soft-resetting scheduling and returning to IDLE",
                     self._state,
                 )
+                self._reset_scheduling()
+                self._set_state(IDLE)
             return
         self._on_acked(pending, now)
 

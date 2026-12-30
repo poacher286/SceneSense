@@ -312,7 +312,10 @@ Any active release state
   -> DEVICE_FAULT (device failure)
 
 Any active state
-  -> IDLE (unknown/menu/loading or safety stop)
+  -> IDLE (unknown/menu/loading or safety stop;
+            also gate-off soft-reset on a failed tracked action —
+            amendment 2026-12-30, D-018 item 17 / REV-2, which makes the
+            ENTRY_RELEASE and REFRESH_RELEASE -> IDLE edges explicit)
 ```
 
 Use explicit transition validation.

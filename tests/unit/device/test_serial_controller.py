@@ -646,6 +646,26 @@ class _ReadFailOnActivate(FakeTransport):
         return super().read_line(timeout)
 
 
+class _WriteFailOnKinds(_AutoSim):
+    """Writes of the listed kinds raise OSError (USB glitch on that send),
+    each kind only on its FIRST write; every later write behaves normally and
+    the inherited _AutoSim keeps answering, so a later command can close the
+    episode with a successful handshake."""
+
+    def __init__(self, kinds):
+        super().__init__()
+        self.kinds = frozenset(kinds)
+        self._raised = set()
+
+    def write_line(self, line):
+        msg = parse_message(line)
+        kind = msg.get("type")
+        if kind in self.kinds and kind not in self._raised:
+            self._raised.add(kind)
+            raise OSError("usb glitch")
+        super().write_line(line)
+
+
 class _WriteFailOnFirstActivate(FakeTransport):
     """First activate write raises OSError (USB brownout mid-write); every
     later write behaves like the base fake."""
@@ -812,6 +832,59 @@ def test_heartbeat_timeout_publishes_connected_false_then_true():
         assert _wait_until(lambda: len(rec.states) == 2, timeout=3.0)
         assert rec.states[1]["connected"] is True
         assert all("timestamp" in s for s in rec.states)
+    finally:
+        engine.stop()
+
+
+def test_stop_link_loss_reports_terminal_episode_and_closes_on_reconnect(
+    make_controller_with_fake,
+):
+    # REV-1 (D-018 item 17): a stop that dies on the link must report the
+    # terminal episode like every other terminal-loss path — exactly one
+    # DeviceStateChanged(connected=false) — and a later successful handshake
+    # publishes connected=true (the episode closes instead of sticking).
+    fake = _WriteFailOnKinds({"stop"})
+    bus, engine, _spy, fake, rec = make_controller_with_fake([], fake=fake)
+    engine.start()
+    try:
+        bus.publish("ScentAction", _stop())
+        assert _wait_until(lambda: len(rec.outcomes) == 1, timeout=3.0)
+        assert rec.outcomes[0]["action"] == "stop"
+        assert rec.outcomes[0]["outcome"] == "failed"
+        assert rec.outcomes[0]["error"] == "link_lost"
+        assert _wait_until(lambda: len(rec.states) == 1, timeout=3.0)
+        assert rec.states[0]["connected"] is False
+        assert engine._loss_reported is True  # episode bookkeeping closed
+        # Idempotency guard: a repeat call inside the same episode publishes
+        # nothing (connected=false is once per episode).
+        engine._report_terminal_loss()
+        assert len(rec.states) == 1
+        # Recovery: the next command reconnects and closes the episode.
+        bus.publish("ScentAction", _release(action_id="sem-1"))
+        assert _wait_until(lambda: len(rec.states) == 2, timeout=3.0)
+        assert rec.states[1]["connected"] is True
+        assert _wait_until(lambda: len(rec.outcomes) == 2, timeout=3.0)
+        assert rec.outcomes[1]["action_id"] == "sem-1"
+        assert rec.outcomes[1]["outcome"] == "acked"
+    finally:
+        engine.stop()
+
+
+def test_status_link_loss_reports_terminal_episode(make_controller_with_fake):
+    # REV-1: the status_request send path is symmetric with the activate and
+    # heartbeat paths — link loss ends the episode with one connected=false.
+    fake = _WriteFailOnKinds({"status"})
+    bus, engine, _spy, fake, rec = make_controller_with_fake([], fake=fake)
+    engine.start()
+    try:
+        bus.publish("ScentAction", _status_request())
+        assert _wait_until(lambda: len(rec.outcomes) == 1, timeout=3.0)
+        assert rec.outcomes[0]["action"] == "status_request"
+        assert rec.outcomes[0]["outcome"] == "failed"
+        assert rec.outcomes[0]["error"] == "link_lost"
+        assert _wait_until(lambda: len(rec.states) == 1, timeout=3.0)
+        assert rec.states[0]["connected"] is False
+        assert engine._loss_reported is True
     finally:
         engine.stop()
 

@@ -95,3 +95,18 @@ No Critical findings. Findings and PM rulings:
 | REV-5 | Minor | Stale `_exit_deadline` across a transition cycle skips the 3 s re-debounce after commit (effect small; stop is correct anyway). | DEFER — recorded; clearing on transition acceptance is a Phase B tidy-up. |
 | REV-6 | Minor | `_FIRMWARE_MAX_DURATION_S` mirrored in `protocol.py` and `config/loader.py`; no drift test. | DEFER — recorded; cheap drift test for Phase B. |
 | REV-7 | Minor | Never-queued drops for malformed release payloads publish no outcome (accurate as documented in DEVICE_CONTROLLER.md; SEM immune in practice; 15 s timeout is the backstop). | DEFER — recorded as accepted-as-documented. |
+
+Fix-pass implementation notes (PM-accepted, 2026-12-30):
+- REV-1 was applied to **three** `link_lost` return sites, not two: `_send_stop`
+  has both a write-side and a mid-wait read-side link-death path, plus
+  `_send_status`'s write-side path. The ruling's intent ("all link-loss
+  return paths of `_send_stop`/`_send_status`") covers all three; idempotency
+  of `_report_terminal_loss()` (via `_loss_reported`) confirmed by code read
+  and probe.
+- REV-2's ruled "return to IDLE" required making the `ENTRY_RELEASE -> IDLE`
+  and `REFRESH_RELEASE -> IDLE` edges explicit in `_ALLOWED_TRANSITIONS`
+  (previously `_set_state(IDLE)` was silently rejected from those states).
+  Spec §6 transition list amended accordingly; gating-on DEVICE_FAULT path
+  untouched. `_outstanding_releases` intentionally not cleared by the
+  soft-reset (matches exit-stop-acked semantics; late acks still count
+  toward exposure per QA-1).
