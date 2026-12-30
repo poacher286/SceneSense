@@ -120,20 +120,23 @@ wokwi-cli . --scenario scenario.yaml --timeout 90000
 `scenario.yaml` drives SIM-001..SIM-012 in one simulation run via the
 documented scenario API (`write-serial` / `wait-serial` / `expect-pin`).
 **Verified 2026-12-29**: the first full run passed in CI (PR #127, wokwi-cli
-0.29.1 — "Scenario completed successfully"), and the `wokwi` CI job below
-re-runs it on every PR. The scenario API is still alpha; a CLI upgrade can
-break the file, so treat a red `wokwi` job as possible API drift first.
+0.29.1 — "Scenario completed successfully"). The `wokwi` CI job below is
+manual-only since 2026-12-30 (D-019) — it no longer re-runs on every PR. The
+scenario API is still alpha; a CLI upgrade can break the file, so treat a red
+`wokwi` job as possible API drift first.
 
-## Wokwi CI
+## Wokwi CI (manual-only)
 
-The `wokwi` job in `.github/workflows/ci.yml` runs this scenario in CI:
-pinned arduino-cli 1.6.1 + esp32 core 2.0.17 + ArduinoJson 6.21.5 build the
+The `wokwi` job in `.github/workflows/ci.yml` runs this scenario on demand —
+**workflow_dispatch only** since 2026-12-30 (D-019). It never runs on PRs
+(per-PR Actions minutes + Wokwi token quota, and it was the slowest check);
+trigger it from the Actions tab when `firmware/` or `simulation/` changes.
+Pinned arduino-cli 1.6.1 + esp32 core 2.0.17 + ArduinoJson 6.21.5 build the
 firmware into `simulation/wokwi/build/`, then checksum-verified wokwi-cli
 0.29.1 runs `scenario.yaml` (90 s simulated-time cap) and uploads the
 serial log as an artifact. It authenticates via the `WOKWI_CLI_TOKEN`
-repository secret (owner-created 2026-12-29) and is **skipped on fork PRs**
-(secrets are unavailable there — brief §8.3). The job is additive; branch
-protection still requires lint + test only.
+repository secret (owner-created 2026-12-29). Branch protection requires
+lint + test only; the job is not a required check.
 
 Token hygiene (unchanged): never paste the token into chat, commits, logs,
 or any tracked file; the workflow references it only via

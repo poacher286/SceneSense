@@ -1,11 +1,20 @@
 name: CI
 
-# Gate for pull requests targeting main. Branch protection on main
-# requires both checks (lint, test) to pass before merging.
+# PR gate: lint + test on pull requests targeting main. Branch protection on
+# main requires both checks to pass before merging.
+#
+# The firmware (compile-only) and wokwi (simulation) jobs are MANUAL-ONLY
+# (owner decision, D-019, 2026-12-30): they ran on every PR before, costing
+# Actions minutes + WOKWI_CLI_TOKEN quota per PR, and wokwi was the slowest
+# check (~3.5 min), so PR feedback waited on it. Trigger them from the
+# Actions tab (CI → "Run workflow") when firmware/ or simulation/ changes;
+# they never run on pull_request events. A manual dispatch also runs lint +
+# test (cheap); the simulation jobs are the point of the button.
 
 on:
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   lint:
@@ -44,11 +53,12 @@ jobs:
   # APIs used). The install/compile sequence was reproduced locally from
   # scratch on 2026-12-29 (fresh dirs, no config file); the job itself
   # first ran green on PR #126 (2026-12-29).
-  # Note: branch protection on main currently requires lint + test; this
-  # job is additive and is not (yet) a required check.
+  # Manual-only since D-019 (2026-12-30): workflow_dispatch runs it, PRs
+  # never do — trigger from the Actions tab when firmware/ changes.
   firmware:
     name: firmware (compile-only)
     runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - name: Install arduino-cli 1.6.1 (pinned, checksum-verified)
@@ -71,13 +81,16 @@ jobs:
   # Wokwi cloud simulation of the real firmware: builds the sketch with the
   # same pinned toolchain, then runs simulation/wokwi/scenario.yaml
   # (SIM-001..SIM-013) via wokwi-cli (brief §8). Requires the WOKWI_CLI_TOKEN
-  # repo secret (owner-created 2026-12-29); fork PRs do not receive secrets,
-  # so the job is skipped there with a notice rather than failing (§8.3).
-  # Additive job — not a required check under current branch protection.
+  # repo secret (owner-created 2026-12-29).
+  # Manual-only since D-019 (2026-12-30): workflow_dispatch runs it, PRs
+  # never do (per-PR Actions minutes + Wokwi token quota, and it was the
+  # slowest check); trigger from the Actions tab when firmware/ or
+  # simulation/ changes. The old fork-PR guard is moot — the job no longer
+  # runs on PR events at all.
   wokwi:
     name: wokwi (simulation scenario)
     runs-on: ubuntu-latest
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch'
     env:
       WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
     steps:

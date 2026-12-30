@@ -357,9 +357,10 @@ Status:
 remains open: hardware validation is owner-gated — no board in the dev
 environment; firmware compile-verified 2026-12-26 locally, zero source
 fixes). Wokwi simulation delivered 2026-12-29 (PRs #126/#127): the real
-sketch runs unmodified in `simulation/wokwi/`, CI runs the SIM-001..012
-scenario on every PR (first execution green; token-gated, fork-PR-skipped)
-and a compile-only firmware gate. Velxio full-scale board-level simulation
+sketch runs unmodified in `simulation/wokwi/`; the SIM-001..012 scenario
+gate + compile-only firmware gate ran on every PR (first executions green;
+token-gated) until 2026-12-30, when both became manual-only (D-019 —
+workflow_dispatch). Velxio full-scale board-level simulation
 committed 2026-12-29 (PR #130): the real firmware plus the complete driver
 stage in `simulation/velxio/` — on-demand validation, no CI; D-017.
 Checklist: `firmware/README.md`; simulations: `simulation/wokwi/README.md`
