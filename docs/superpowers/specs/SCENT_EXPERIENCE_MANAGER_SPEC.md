@@ -1,4 +1,7 @@
-STATUS: DRAFT
+SPEC: APPROVED (2026-12-30 — Phase A scope ratified; QA confirmed testability
+after the pinned semantics in docs/superpowers/plans/2026-12-30-scent-experience-manager.md;
+Dev confirmed technical feasibility; PM final approval. Findings ledger:
+docs/agent-workflow/sem-phase-a/discussions.md)
 
 # SceneSense — Scent Experience Manager
 ## Product Behaviour, Architecture and Implementation Specification
