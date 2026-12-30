@@ -70,7 +70,7 @@ jobs:
 
   # Wokwi cloud simulation of the real firmware: builds the sketch with the
   # same pinned toolchain, then runs simulation/wokwi/scenario.yaml
-  # (SIM-001..SIM-012) via wokwi-cli (brief §8). Requires the WOKWI_CLI_TOKEN
+  # (SIM-001..SIM-013) via wokwi-cli (brief §8). Requires the WOKWI_CLI_TOKEN
   # repo secret (owner-created 2026-12-29); fork PRs do not receive secrets,
   # so the job is skipped there with a notice rather than failing (§8.3).
   # Additive job — not a required check under current branch protection.
@@ -104,7 +104,7 @@ jobs:
           echo "3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258  wokwi-cli" | sha256sum -c -
           chmod +x wokwi-cli
           sudo install -m 0755 wokwi-cli /usr/local/bin/wokwi-cli
-      - name: Run SIM-001..SIM-012 scenario
+      - name: Run SIM-001..SIM-013 scenario
         # 90 s of simulated time; the scenario's sleeps sum to ~15 s, so the
         # cap is headroom, not a budget. Timeout exits 42 (wokwi-cli default).
         run: >-
