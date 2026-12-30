@@ -1,10 +1,12 @@
+STATUS: APPROVED (PLAN: APPROVED, 2026-12-30 — Plannotator, zero annotations; executed inline, merged via PR #132)
+
 # End-to-End Hardware Simulation Runbook — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver a runbook that runs the full SceneSense pipeline — screen → capture → CLIP → stabilizer → decision engine → serial wire → real ESP32 firmware in Wokwi → fan/valve outputs — against the Wokwi-simulated device over RFC2217, with the app-side serial seam proven first by a throwaway spike.
 
-**Architecture:** Documentation-only deliverable (`simulation/e2e/README.md` + one cross-link in `simulation/wokwi/README.md`). No app code changes: `serial_port` config accepts any non-empty string and `SerialTransport` passes it to pyserial, which natively handles `socket://` and `rfc2217://` URLs. A throwaway spike script (never committed; a re-runnable copy is embedded in the runbook appendix) proves the seam — `SCENESENSE_SERIAL_PORT` env → `ConfigLoader` → `SerialController` → pyserial URL → hello/activate/ack round-trip — against a stdlib fake TCP device before the runbook claims it works.
+**Architecture:** Documentation-only deliverable (`simulation/e2e/README.md` + one cross-link in `simulation/wokwi/README.md`). **Correction (shipped in `04d1df9`, PR #132):** this plan claimed no app code changes — the execution spike falsified that: installed pyserial 3.5's `serial.Serial` is the raw win32 class with no URL dispatch, so `SerialTransport`'s default factory became `serial.serial_for_url` (one line + a real-loopback-socket regression test; ledgered ruling — the spec carries the correction paragraph). A throwaway spike script (never committed; a re-runnable copy is embedded in the runbook appendix) proves the seam — `SCENESENSE_SERIAL_PORT` env → `ConfigLoader` → `SerialController` → pyserial URL → hello/activate/ack round-trip — against a stdlib fake TCP device before the runbook claims it works.
 
 **Tech Stack:** Python 3 (repo venv `.venv`), pyserial 3.5 URL handlers, stdlib `socket`/`json` (spike), Wokwi VS Code extension + RFC2217 serial server, PowerShell (user platform), arduino-cli (already installed).
 
@@ -12,7 +14,7 @@
 
 ## Global Constraints
 
-- Zero app code changes; zero new dependencies (design: Goals/Non-goals).
+- Zero app code changes; zero new dependencies (design: Goals/Non-goals). **Amended at execution:** one app-code change shipped (`04d1df9` — `serial_for_url` default factory + regression test); see the Architecture correction.
 - The `rfc2217ServerPort` line in `simulation/wokwi/wokwi.toml` is a local-only edit — **never committed** (existing rule in `simulation/wokwi/README.md`).
 - Never modify `firmware/`. This is not hardware validation: issue #20 stays open; every claim in the runbook is logic-level only (same non-goals as the Wokwi README — no electrical-safety or real-actuator claims).
 - Spike scripts live in `$CLAUDE_JOB_DIR/tmp/e2e_spike/` and are never committed; the runbook appendix embeds the final script text so it stays re-runnable.

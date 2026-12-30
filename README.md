@@ -458,6 +458,12 @@ pip install -r requirements-native.txt
 
 Measured 4K grab drops from ~60.6 ms (mss default) to ~13–17 ms (spike 17.2 ms; the shipped BGRA pass-through measured 13.3/10.0 ms in the D-007 acceptance run); dxcam captures the primary monitor only, and any backend failure falls back to mss for the run. The default install, non-Windows platforms, and CI stay on mss.
 
+**Run the full pipeline without hardware:** three simulation layers exist —
+a full-scale hardware-stage sim in Velxio (`simulation/velxio/`), a
+chip-level ESP32 firmware sim in Wokwi (`simulation/wokwi/`), and the
+end-to-end runbook that drives the real app pipeline against the Wokwi
+firmware over RFC2217 (`simulation/e2e/README.md`).
+
 Run the application.
 
 ```

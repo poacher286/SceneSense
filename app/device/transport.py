@@ -2,7 +2,8 @@
 
 write_line(line) / read_line(timeout) -> str | None / close() / is_open.
 Real: pyserial at 115200 8N1 (PROTOCOL.md). Simulated: canned in-memory device
-so the whole controller is testable without hardware (CI never opens a port).
+so the whole controller is testable without hardware (CI never opens a
+hardware port — the transport URL-dispatch test binds a loopback socket).
 """
 
 import threading
