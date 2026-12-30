@@ -101,6 +101,21 @@ debounce and fault recovery. The round-1 rulings, ratified:
     an in-flight refresh resolves before an exit stop (nothing can be
     un-sent); safe-state verification waits for a pending best-effort stop
     to resolve (single-pending rule); SEM deep-merges partial config dicts.
+17. **Whole-branch review fix-pass rulings (2026-12-30):** the fresh
+    whole-branch reviewer (92c638f..eef78a2) returned no Critical, two
+    Important, five Minor findings. (REV-1, ACCEPT) `SerialController`
+    `_send_stop` / `_send_status` link-loss return paths must call
+    `_report_terminal_loss()`, restoring DEV-1's terminal-episode symmetry —
+    a failed stop/status on a dead link ends the episode and
+    `DeviceStateChanged` consumers must not silently miss it. (REV-2, ACCEPT
+    with chosen behavior) spec §10 was silent on failures when
+    `safety.disable_on_device_error: false`: a failed tracked action with
+    gating off now soft-resets SEM scheduling and returns to IDLE (no wedge
+    mid-release; a failed exit stop no longer re-fires without a fresh
+    debounce window); the DEVICE_FAULT path with gating on is unchanged.
+    Minors REV-3..REV-7 deferred with reasoning in
+    `docs/agent-workflow/sem-phase-a/discussions.md`; REV-3 (Wokwi header
+    honesty) lands in the same pass once SIM-013 goes green on the PR's CI.
 
 **Evidence.** Plan `docs/superpowers/plans/2026-12-30-scent-experience-manager.md`
 (APPROVED revision 1, after DEV-1..11 / QA-1..12 round-1 findings were ruled

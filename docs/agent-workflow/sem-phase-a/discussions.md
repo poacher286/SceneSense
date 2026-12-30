@@ -79,3 +79,19 @@ Recorded in full in `docs/DECISIONS.md` D-018 item 16; ledger summary:
   `test_sem003_dominance_drift`).
 - **QA item 5 (serial_controller trailing newline):** moot — repo-wide
   `ruff format --check --exclude docs .` passes (PM gate run, 2026-12-30).
+
+## Whole-branch review (2026-12-30)
+
+Fresh whole-branch reviewer (opus) on 92c638f..eef78a2 per
+superpowers:requesting-code-review. Verdict: ready to merge WITH fixes.
+No Critical findings. Findings and PM rulings:
+
+| ID | Severity | Description | PM ruling |
+|----|----------|-------------|-----------|
+| REV-1 | Important | `_send_stop` / `_send_status` link-loss return paths never call `_report_terminal_loss()` — asymmetric with DEV-1's pinned terminal-episode contract; `DeviceStateChanged` consumers silently miss the episode and health bookkeeping diverges. Reviewer confirmed with a live probe. | ACCEPT. Fix in one pass: call `_report_terminal_loss()` on both link-loss return paths; QA adds a stop-link-loss test asserting `states == [False]`. |
+| REV-2 | Important | With `safety.disable_on_device_error: false`, a failed tracked action wedges SEM (no state change, no recovery) and a failed exit stop re-fires every tick with no backoff. Spec §10 never defined gate-off failure behavior. | ACCEPT with chosen behavior: a failed tracked action with gating off soft-resets SEM scheduling and returns to IDLE (kills the wedge; exit-stop failure no longer re-fires without a fresh debounce window). DEVICE_FAULT path with gating on unchanged. Spec §10 amended; D-018 item 17. |
+| REV-3 | Minor | Wokwi scenario header still claims "STATUS: VERIFIED ... 2026-12-29" although SIM-013 + SIM-012 pins have never run; `.github/workflows/ci.yml` comment says SIM-001..SIM-012. | DEFER to post-CI: update header + comment in the same pass once SIM-013 goes green on this PR (reviewer's own recommendation). |
+| REV-4 | Minor | `_on_stable_scene` does not isinstance-validate `exited` (a malformed string would corrupt the active set via `set("abc")`). | DEFER — recorded; one-line hardening candidate for Phase B. |
+| REV-5 | Minor | Stale `_exit_deadline` across a transition cycle skips the 3 s re-debounce after commit (effect small; stop is correct anyway). | DEFER — recorded; clearing on transition acceptance is a Phase B tidy-up. |
+| REV-6 | Minor | `_FIRMWARE_MAX_DURATION_S` mirrored in `protocol.py` and `config/loader.py`; no drift test. | DEFER — recorded; cheap drift test for Phase B. |
+| REV-7 | Minor | Never-queued drops for malformed release payloads publish no outcome (accurate as documented in DEVICE_CONTROLLER.md; SEM immune in practice; 15 s timeout is the backstop). | DEFER — recorded as accepted-as-documented. |

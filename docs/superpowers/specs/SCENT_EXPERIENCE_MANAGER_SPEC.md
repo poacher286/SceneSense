@@ -469,6 +469,11 @@ Implement the following:
 - Ensure a single action cannot bypass safety constraints.
 - Treat missing device acknowledgement as an unsuccessful action.
 - Do not report a release as completed until device execution is confirmed.
+- Amendment (2026-12-30, D-018 item 17, whole-branch review REV-2): when
+  fault gating is disabled (`safety.disable_on_device_error: false`), a
+  failed tracked action soft-resets SEM scheduling and returns to IDLE —
+  SEM must not wedge mid-release nor re-fire a failed exit stop without a
+  fresh debounce window. The DEVICE_FAULT path with gating on is unchanged.
 
 The fan must follow a defined safe policy during faults. Do not assume that leaving it running indefinitely is safe.
 
