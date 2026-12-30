@@ -1,7 +1,7 @@
 # End-to-End Hardware Simulation Runbook — Design
 
 **Date:** 2026-12-30
-**Status:** Draft — pending owner approval
+**Status:** ✅ **Approved 2026-12-30** — approved via Plannotator (zero annotations); shipped in PR #132
 **Size:** Small change (one new runbook + one cross-link; throwaway verification spike, not committed)
 
 ## Intent

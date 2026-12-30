@@ -164,8 +164,9 @@ works; the library is a convenience**, see Troubleshooting):
 **Observability note:** mapped durations are 2.0–3.0 s, so the LEDs flash
 briefly — easy to miss. To watch longer, extend a mapping in
 `config.local.yaml` (e.g. `decision.scene_mappings.Fire.duration: 8`). The
-firmware caps continuous activation at 10 s (`FIRMWARE_MAX_DURATION_S`,
-`config.h`); longer durations are NACKed `invalid_duration`.
+firmware NACKs durations above 10 s as `invalid_duration` (cap `MAX_DURATION_S`
+in `config.h`, mirrored host-side as `FIRMWARE_MAX_DURATION_S` in
+`app/device/protocol.py`); the controller's own clamp is belt-and-braces.
 
 **Settings-UI caveat:** a Save in `python -m app.ui` rewrites
 `config.local.yaml` wholesale with the UI's own four fields (`serial_port`,
@@ -194,8 +195,8 @@ directly and skip the UI.
 
 | Symptom | Cause / fix |
 |---------|-------------|
-| No handshake; `handshake attempt ... failed (device not ready)` repeats | Firmware still booting, or **the Wokwi tab is hidden — a hidden tab pauses the sim**. Keep the tab visible; the controller retries with the same id (`protocol.retries: 3`). |
-| `cannot open port 'rfc2217://localhost:4000'` / connection refused | `rfc2217ServerPort = 4000` missing from `wokwi.toml`, or the simulator was not restarted after the edit. |
+| No handshake; `handshake attempt ... failed (device not ready)` repeats | Firmware still booting, or **the Wokwi tab is hidden — a hidden tab pauses the sim**. Keep the tab visible; the controller retries (`protocol.retries: 3` — same id for `activate`, a fresh id per handshake attempt; warnings repeat at most every 10 s). |
+| `cannot open device transport: Could not open port rfc2217://localhost:4000: [WinError 10061]` / connection refused | `rfc2217ServerPort = 4000` missing from `wokwi.toml`, or the simulator was not restarted after the edit. |
 | Port 4000 already in use | Pick another port in `wokwi.toml` and use the same port in `SCENESENSE_SERIAL_PORT`. |
 | `device disabled: no serial_port configured; controller idle` | The env var never landed: typo in the `SCENESENSE_` prefix, or set in a different shell. Env overrides beat `config.local.yaml`. |
 | App runs but the sim never sees anything | `simulation: true` is winning — set `SCENESENSE_SIMULATION = "false"` (step 3d) or `simulation: false` in `config.local.yaml`. |
