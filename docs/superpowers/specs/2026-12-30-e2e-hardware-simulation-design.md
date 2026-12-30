@@ -18,8 +18,18 @@ RFC2217 serial forwarding.
 ## What exists (recon, 2026-12-30)
 
 - `serial_port` config accepts any non-empty string (`config/loader.py`
-  validation), and `SerialTransport` passes it straight to pyserial, which
-  natively handles `rfc2217://host:port` URLs → **zero app code changes**.
+  validation). **Correction (throwaway spike, 2026-12-30):** the original
+  "zero app code changes" claim is falsified — pyserial dispatches
+  `rfc2217://`/`socket://` URLs only through `serial.serial_for_url`, not the
+  `serial.Serial` constructor `SerialTransport` used (Win32 `CreateFile`
+  rejects the URL string). Minimal fix shipped with the runbook: `SerialTransport`
+  default factory → `serial.serial_for_url` (one line; plain COM paths fall
+  through to the native Serial class unchanged; regression test in
+  `tests/unit/device/test_transport.py`). The user-facing story stays
+  config-only. The spike also found the runbook must set
+  `SCENESENSE_SIMULATION=false` — a machine-local `simulation: true` routes
+  the controller to the in-process boilerplate device before `serial_port`
+  is ever consulted (`serial_controller.py` `_factory`).
 - The RFC2217 serial server is a Wokwi VS Code extension feature
   (docs.wokwi.com/vscode/project-config); `simulation/wokwi/README.md`
   already blesses this path (local-only `rfc2217ServerPort` line, never

@@ -21,7 +21,10 @@ class SerialTransport:
     passes a real port. Opens on construction."""
 
     def __init__(self, port: str, baudrate: int = 115200, serial_factory=None):
-        self._ser = (serial_factory or serial.Serial)(port, baudrate, timeout=0)
+        # serial_for_url, not serial.Serial: pyserial dispatches URL-form ports
+        # (socket://, rfc2217:// — the e2e/Wokwi bridge) only through it; plain
+        # COM paths fall through to the native Serial class unchanged.
+        self._ser = (serial_factory or serial.serial_for_url)(port, baudrate, timeout=0)
         self._closed = False
         self._buf = ""  # partial line: readline(timeout) can return a fragment
 
