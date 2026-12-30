@@ -125,7 +125,7 @@ works; the library is a convenience**, see Troubleshooting):
 | `bf_2.jpg` | Ocean | SeaBreeze → `sea_breeze` |
 | `syn_2.jpg` | Rain | Petrichor → `petrichor` |
 | `val_0.jpg` | Snow | ColdMint → `cold_mint` |
-| optional `bf_0.jpg` | Forest+Ocean | Pine+SeaBreeze — SS-012 mixture demo |
+| optional `bf_0.jpg` | Forest+Ocean | Pine+SeaBreeze — SS-012 mixture demo. Both scents fire in priority order, but the firmware runs **one valve at a time** (replace semantics: each `activate` stops the previous cartridge — dedupe/replace note in [`simulation/wokwi/README.md`](../wokwi/README.md)), so expect pine to flash briefly, then sea_breeze to take over — not two LEDs at once |
 
 ### g. Observation guide — three views
 
@@ -144,6 +144,9 @@ works; the library is a convenience**, see Troubleshooting):
 2. **Wokwi serial monitor.** The same protocol JSON on the wire: `activate`
    line in → `ack` out; when idle, heartbeats (`heartbeat` →
    `heartbeat_response`) about every 5 s (`protocol.heartbeat_seconds: 5`).
+   (Unverified under an attached RFC2217 client: if the monitor stays quiet
+   while the app is connected, the app log is the authority — the extension
+   does not document its monitor behavior with a client attached.)
 3. **Sim window.** The channel LED for the fired cartridge (and the fan LED)
    lights for the activation duration. Canonical pin table
    (`firmware/scenesense_esp32/config.h`):
@@ -164,13 +167,21 @@ briefly — easy to miss. To watch longer, extend a mapping in
 firmware caps continuous activation at 10 s (`FIRMWARE_MAX_DURATION_S`,
 `config.h`); longer durations are NACKed `invalid_duration`.
 
+**Settings-UI caveat:** a Save in `python -m app.ui` rewrites
+`config.local.yaml` wholesale with the UI's own four fields (`serial_port`,
+`monitor_index`, `capture_fps`, `simulation` — deliberate, owner ruling
+D-015). Hand-edited keys — the `DEBUG` level above, an extended duration —
+do **not** survive a UI Save: re-add them afterwards, or edit the file
+directly and skip the UI.
+
 ## First-run checklist
 
 - [ ] Serial monitor shows the boot banner `[scenesense] firmware 1.0.0 ready`.
 - [ ] The **first** scene trigger logs `device handshake complete` (lazy
       connect — the first trigger pays the connect cost).
-- [ ] Every `activate` gets an `ack`: app log `activate <id> acknowledged`,
-      Wokwi serial monitor shows the ack JSON.
+- [ ] Every `activate` gets an `ack`: app log `activate <id> acknowledged`
+      (the authority if the Wokwi monitor stays quiet under the connection —
+      see observation-guide view 2).
 - [ ] Sim window: the expected channel LED (and fan) lights during
       activation.
 - [ ] Idle: heartbeats ~every 5 s (DEBUG level shows `heartbeat ... sent` /
@@ -292,6 +303,7 @@ def main() -> None:
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)
     port = srv.getsockname()[1]
+
     def _serve():
         try:
             serve_conn(srv.accept()[0])
