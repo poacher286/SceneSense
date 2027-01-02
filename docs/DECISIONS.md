@@ -5,6 +5,46 @@ Newest first. Each entry: the decision, the date, the evidence, and what would r
 
 ---
 
+## D-020 — Memory-reduction spike: dynamic int8 and bf16 both fail the recognition and latency gates; the fp32 CLIP load path stands, ONNX stays deferred (#141)
+
+**Date:** 2027-01-02. **Status:** decided — no integration; spike closed.
+
+**Decision.** Neither measured memory-reduction variant ships. Dynamic int8
+(`torch.ao.quantization.quantize_dynamic`, qint8 over the 146 Linear layers)
+was 22% faster on CPU (p50 83.0 vs 106.2 ms) but (a) collapsed recognition —
+top-1 agreement with fp32 on only 15/30 calibration renders with a systematic
+bias toward Cave (8 of 15 flips), 2 correct→incorrect flips, max score drift
+0.5016, 7 stabilizer-threshold crossings on ground-truth scores — and (b) did
+not reduce RSS on this Windows host: the fp32→deepcopy→quantize churn leaves
+~240 MB of allocator residue, landing steady-state *above* the fp32 baseline
+(1342.6 vs 1100.4 MB) even though the quantized model's storage is 234 MB vs
+605 MB fp32 (module introspection). bf16 weights saved 204 MB steady
+(896.0 MB) but ran 5.0× slower on CPU (p50 528.1 ms vs the 200 ms budget —
+no optimized bf16 kernels in this torch build) and still failed the drift
+gate (max |Δ| 0.0528; 2 threshold crossings — the silent-behavior-change
+pattern). No app code changed; the fp32 lazy-load path stands.
+
+**Evidence.** Spike 2027-01-02: real `AIEngine` on the production config
+(7 scene labels + 1 sink, D-002 template, D-010 dilution), 300-frame measure
+runs + 30-render × 3-config accuracy run + 12-min leak window, harness in
+the calibration workspace (never committed); full tables in
+`docs/research/MEMORY_QUANTIZATION_EVAL.md`; run JSONs
+(`mem_fp32_baseline/int8_run/bf16_run/acc_v1/leak_fp32.json`) in
+`C:/Users/poach/scenesense-calibration/`. Baseline confirmed ~1.1 GB steady
+RSS, p50 106.2 ms. Gates: int8 failed G1/G2/G3, bf16 failed G1/G3/G4 —
+neither integration-eligible under the plan's decision rule (passing
+G1–G4). Note: `torch.ao.quantization` is deprecated in torch 2.13
+(migration target: torchao).
+
+**Reopen if:** the ~1.1 GB footprint becomes a user-facing problem (then an
+ONNX Runtime spike — new dependency + new inference path, its own decision);
+the D-014 GPU path returns (device choice interacts with both memory and
+latency); or new evidence that an int8 path preserves recognition on this
+model — do not reopen on torchao alone; the accuracy wall, not the API, is
+the blocker.
+
+---
+
 ## D-019 — wokwi + firmware CI jobs go manual-only (workflow_dispatch); the PR gate stays lint + test
 
 **Date:** 2026-12-30. **Status:** implemented (branch `chore/ci-manual-sim-jobs`).
