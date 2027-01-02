@@ -161,7 +161,7 @@ Expected: `mem_acc_v1.json` with per-variant gate verdicts; ~30 renders × 3 con
 
 **Files:**
 - Create: `docs/research/MEMORY_QUANTIZATION_EVAL.md`
-- Modify: `docs/DECISIONS.md` (D-019 entry — read the surrounding entries first and follow their format exactly)
+- Modify: `docs/DECISIONS.md` (D-020 entry — D-019 is taken by the 2026-12-30 CI manual-only ruling; read the surrounding entries first and follow their format exactly)
 
 - [ ] **Step 1: Write the report** — baseline numbers; per-variant table (steady RSS, latency p50/p95, G1–G4 verdicts — every verdict prints its denominator, e.g. "29/30", "15 labeled"); leak findings (model-side + app-level if run); recommendation; ONNX deferral note. Honesty rule: state what was NOT measured (app-level accumulation if skipped; bf16 CPU-kernel caveats).
 
@@ -173,7 +173,7 @@ Expected: `mem_acc_v1.json` with per-variant gate verdicts; ~30 renders × 3 con
 
 ```
 git add -- docs/research/MEMORY_QUANTIZATION_EVAL.md docs/DECISIONS.md
-git commit -m "docs(research): memory-quantization eval + D-019 (issue #141)"
+git commit -m "docs(research): memory-quantization eval + D-020 (issue #141)"
 ```
 
 (The design doc and this plan are already committed on the branch.)

@@ -19,8 +19,8 @@ decision.
   vs growing).
 - Quantify dynamic-int8 and bf16-weight variants: memory, latency, accuracy
   against the fp32 baseline.
-- Record the decision (DECISIONS.md, next number D-019) with the integration
-  go/no-go.
+- Record the decision (DECISIONS.md, next free number D-020 — D-019 was taken
+  2026-12-30 by the CI manual-only ruling) with the integration go/no-go.
 
 ## Non-goals
 
